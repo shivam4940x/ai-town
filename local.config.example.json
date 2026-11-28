@@ -1,0 +1,17 @@
+{
+  "projectsRoot": "~/Projects",
+  "extraAllowedPaths": [],
+  "roles": {},
+  "personalization": {
+    "ownerName": "",
+    "defaultBranch": "main",
+    "commitStyle": "conventional",
+    "preferredSkills": [],
+    "notes": ""
+  },
+  "agents": {
+    "required": ["hc", "agy", "opencode"],
+    "optional": ["kilo", "pi", "hermes", "claude"],
+    "enabled": []
+  }
+}

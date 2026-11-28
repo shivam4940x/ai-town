@@ -1,0 +1,166 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "{{AI_TOWN_ROOT}}/AGENTS.md",
+    "~/.config/opencode/AGENT_MEMORY.md"
+  ],
+  "skills": [
+    "{{AI_TOWN_ROOT}}/skills"
+  ],
+  "plugins": [
+    "@tarquinen/opencode-dcp@3.2.0",
+    "{{AI_TOWN_ROOT}}/plugins"
+  ],
+  "mcp": {
+    "servers": {
+      "agent-memory": {
+        "type": "local",
+        "command": [
+          "agent-memory-mcp"
+        ],
+        "environment": {
+          "MEMORY_DB_PATH": "{{AI_TOWN_ROOT}}/memory/agent-memory-db"
+        }
+      },
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp"
+      },
+      "caveman": {
+        "type": "local",
+        "command": [
+          "{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}"
+        ]
+      }
+    }
+  },
+  "permissions": [
+    {
+      "action": "edit",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "{{AI_TOWN_ROOT}}/memory/**",
+      "effect": "deny"
+    },
+    {
+      "action": "edit",
+      "resource": "{{PROJECTS_ROOT}}/**",
+      "effect": "allow"
+    },
+    {
+      "action": "edit",
+      "resource": "{{AI_TOWN_ROOT}}/temp/reports/**",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "shell",
+      "resource": "pnpm *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "node *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "hc send *",
+      "effect": "allow"
+    },
+    {
+      "action": "generate_image",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "read",
+      "resource": "*.env",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.*",
+      "effect": "deny"
+    },
+    {
+      "action": "read",
+      "resource": "*.env.example",
+      "effect": "allow"
+    },
+    {
+      "action": "glob",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "grep",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "webfetch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "websearch",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "skill",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "subagent",
+      "resource": "*",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "*",
+      "effect": "deny"
+    },
+    {
+      "action": "external_directory",
+      "resource": "{{AI_TOWN_ROOT}}/**",
+      "effect": "allow"
+    },
+    {
+      "action": "external_directory",
+      "resource": "{{PROJECTS_ROOT}}/**",
+      "effect": "allow"
+    },
+    {
+      "action": "question",
+      "resource": "*",
+      "effect": "allow"
+    }
+  ],
+  "policies": [
+    {
+      "action": "tool.use",
+      "resource": "generate_image:*",
+      "effect": "deny"
+    }
+  ]
+}

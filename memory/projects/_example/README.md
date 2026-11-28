@@ -1,0 +1,22 @@
+# Example Project — Project Memory
+
+Short summary of the project (domain, purpose, and key users).
+
+## Repo
+`<PROJECTS_ROOT>/example-project`
+
+## Tech Stack
+- **Runtime / Language:** e.g. TypeScript / Node.js
+- **Framework:** e.g. Next.js / Express / Fastify
+- **Database:** e.g. PostgreSQL / SQLite
+
+## Architecture & Conventions
+- Key directories, entry points, and module boundaries
+- Auth, permissions, and multi-tenancy notes (if applicable)
+
+## Commands
+- `pnpm dev`, `pnpm build`, `pnpm test`, `pnpm lint`
+
+## Notes
+- Ongoing module notes: `./notes.md`
+- When using the shared `agent-memory` DB, always tag stores with `project:example-project` and filter searches by `tags: ["project:example-project"]`.

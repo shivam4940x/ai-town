@@ -1,0 +1,62 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "instructions": [
+    "{{AI_TOWN_ROOT}}/AGENTS.md"
+  ],
+  "skills": {
+    "paths": [
+      "{{AI_TOWN_ROOT}}/skills",
+      "{{HOME}}/.agents/skills"
+    ]
+  },
+  "mcp": {
+    "agent-memory": {
+      "type": "local",
+      "command": [
+        "agent-memory-mcp"
+      ],
+      "environment": {
+        "MEMORY_DB_PATH": "{{AI_TOWN_ROOT}}/memory/agent-memory-db"
+      }
+    },
+    "context7": {
+      "type": "remote",
+      "url": "https://mcp.context7.com/mcp"
+    },
+    "caveman": {
+      "type": "local",
+      "command": [
+        "{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}"
+      ]
+    }
+  },
+  "permission": {
+    "edit": {
+      "*": "deny",
+      "{{AI_TOWN_ROOT}}/temp/reports/**": "allow"
+    },
+    "external_directory": {
+      "*": "deny",
+      "{{AI_TOWN_ROOT}}/**": "allow",
+      "{{PROJECTS_ROOT}}/**": "allow"
+    },
+    "bash": {
+      "*": "deny",
+      "hc send *": "allow",
+      "Test-Path {{AI_TOWN_ROOT}}*": "allow",
+      "Test-Path {{PROJECTS_ROOT}}*": "allow",
+      "Get-Content {{AI_TOWN_ROOT}}*": "allow",
+      "Get-Content {{PROJECTS_ROOT}}*": "allow",
+      "Get-ChildItem {{AI_TOWN_ROOT}}*": "allow",
+      "Get-ChildItem {{PROJECTS_ROOT}}*": "allow",
+      "test -e {{AI_TOWN_ROOT}}*": "allow",
+      "test -e {{PROJECTS_ROOT}}*": "allow",
+      "cat {{AI_TOWN_ROOT}}*": "allow",
+      "cat {{PROJECTS_ROOT}}*": "allow",
+      "ls {{AI_TOWN_ROOT}}*": "allow",
+      "ls {{PROJECTS_ROOT}}*": "allow",
+      "rg * {{AI_TOWN_ROOT}}*": "allow",
+      "rg * {{PROJECTS_ROOT}}*": "allow"
+    }
+  }
+}

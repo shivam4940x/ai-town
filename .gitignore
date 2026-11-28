@@ -1,0 +1,38 @@
+# Session transcripts & runtime state
+sessions/pi/*
+!sessions/pi/.gitkeep
+
+# Binary memory databases, private project memory, backups & temp
+memory/**/agent-memory-db/
+memory/projects/*
+!memory/projects/_example/
+!memory/projects/_example/**
+backups/
+temp/
+temp/device-status.json
+
+# Device-local config, credentials, secrets, and local env overrides
+local.config.json
+.env
+.env.*
+!.env.example
+*auth.json
+*credentials*
+*.key
+*.pem
+
+# Local workspace skill junction (points to skills/)
+.agents/
+
+# Local third-party skills (keep core skills tracked)
+skills/*
+!skills/README.md
+!skills/town-dispatch/
+!skills/town-dispatch/**
+
+# Dependencies, logs, and OS/temp artifacts
+node_modules/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
