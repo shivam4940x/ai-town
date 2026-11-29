@@ -2,53 +2,55 @@
 
 This directory (`<AI_TOWN_ROOT>`) is the **single unified home** for all configs, sessions, skills, MCP servers, plugins, personalizations, and shared memory used across your AI coding agents. See [`rules-and-guidelines.md`](./rules-and-guidelines.md) for the complete town charter, permissions matrix, and operational rules.
 
-## Minimum Requirements & Agent Support
+## Minimum Requirements & Supported Harnesses
 
-- **Minimum Required:** `hc` (Herdr), `agy` (Antigravity), and `opencode` (OpenCode), plus `node`, `git`, and `npx`.
-- **Optional Agents:** `kilo`, `pi`, `hermes`, `claude` (Claude Code), and any custom agents registered in `local.config.json`.
-- **Device Availability:** Always check `temp/device-status.json` (or `hc ls`) before dispatching and skip unavailable optional agents gracefully on secondary machines.
+- **Core Infrastructure (Required):** `hc` (Herdr), `node`, `git`, and `npx`.
+- **Supported Harnesses (Pick Any):** `agy` (Antigravity), `opencode` (OpenCode), `kilo` (Kilo), `pi` (Pi), `hermes` (Hermes), and `claude` (Claude Code).
+- **No Mandatory Agent:** None of the individual harnesses is required on its own — you only need **at least one installed harness** to serve as **Master** (Coordinator/Lead), plus whichever harnesses you want for other roles.
+- **Device Availability:** Always check `temp/device-status.json` (or `hc ls`) before dispatching and skip unavailable harnesses gracefully on secondary machines.
 
-## Default Unassigned Roles & `agy` Onboarding Gate
+## Default Unassigned Roles & Onboarding Gate
 
-- **No Default Roles:** Out of the box, **no agent is assigned a role** (`local.config.json` starts with `"roles": {}`).
-- **Configure via `agy` First:** Whenever `local.config.json` is missing `roles` or `"roles": {}` is empty, **do not assume default roles or dispatch multi-agent work**. Direct the user to configure their setup using **`agy` (Antigravity)** before running delegated workflows.
-- During setup with `agy`, guide the user to define and save into `local.config.json` (then run `node scripts/sync-configs.mjs` and `node scripts/doctor.mjs`):
-  1. **Agent Roles (`roles`):** Assign roles to installed agents (e.g., Coordinator/Lead, Builder, Scout/Reviewer, Ops) — only for agents available on this device.
-  2. **Agent Support (`agents`, `projectsRoot`, `extraAllowedPaths`):** Enable supported agents, project workspace paths, and optional harnesses (`kilo`, `pi`, `hermes`, `claude`).
-  3. **Personalizations (`personalization`):** User preferences such as `ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills` (e.g., `ponytail`, `code-review`, `impeccable`), response verbosity, and workflow notes.
+- **No Default Roles:** Out of the box, **no harness is assigned a role** (`local.config.json` starts with `"roles": {}`).
+- **Configure First (Using Any Installed Harness or `bootstrap.mjs`):** Whenever `local.config.json` is missing `roles` or `"roles": {}` is empty, **do not assume default roles or dispatch multi-agent work**. Guide the user from whichever harness they opened (or via `node scripts/bootstrap.mjs --configure`) to configure `local.config.json` before delegating tasks:
+  1. **Master & Agent Roles (`roles`):** Choose which installed harness acts as `master` (Coordinator/Lead — e.g. `claude`, `opencode`, `agy`, `kilo`, `pi`, or `hermes`) and assign roles (`builder`, `scout`, `ops`) to any other installed harnesses.
+  2. **Harness Support (`agents`, `projectsRoot`, `extraAllowedPaths`):** Enable active harnesses, project workspace paths, and any extra repo directories.
+  3. **Personalizations (`personalization`):** User preferences such as `ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, response verbosity, and workflow `notes`.
+  4. **Sync & Verify:** Run `node scripts/sync-configs.mjs` and `node scripts/doctor.mjs` so each harness receives the permissions matching its configured role.
 
-## Role Boundaries (Applied Once Configured via `agy`)
+## Role Boundaries (Applied Once Configured)
 
-Agents only assume the roles explicitly configured for them in `local.config.json`:
+Harnesses only assume the roles explicitly configured for them in `local.config.json`:
 
 | Role | Typical Access Level | Responsibilities |
 | :--- | :--- | :--- |
-| **Coordinator / Lead** *(configured via `agy`)* | Full `<AI_TOWN_ROOT>` + global config access | Architecture, specs, task briefs, `hc` dispatch, final diff approval, and `local.config.json` management |
-| **Builder (Writer)** | Scoped write/edit/shell in assigned project repos & `temp/reports/` | Implements pre-scoped briefs in assigned project repos and runs targeted tests/lint (never writes to `memory/`) |
-| **Scout / Reviewer (Read-Only)** | Read-only retrieval + writes to `temp/reports/` only | Parallel codebase recon, Context7/pattern lookup, and two-axis `code-review` audits against specs |
-| **Ops / Memory** *(optional)* | Scoped write access to `memory/`, `temp/`, and `skills/` | Memory distillation, skill hygiene, background triage |
+| **Master (`master` / Coordinator)** | Full `<AI_TOWN_ROOT>` + global config access | Architecture, specs, task briefs, `hc` dispatch, final diff approval, and `local.config.json` management |
+| **Builder (`builder`)** | Scoped write/edit/shell in assigned project repos & `temp/reports/` | Implements pre-scoped briefs in assigned project repos and runs targeted tests/lint (never writes to `memory/`) |
+| **Scout / Reviewer (`scout`)** | Read-only retrieval + writes to `temp/reports/` only | Parallel codebase recon, Context7/pattern lookup, and two-axis `code-review` audits against specs |
+| **Ops / Memory (`ops`)** | Scoped write access to `memory/`, `temp/`, and `skills/` | Memory distillation, skill hygiene, background triage |
 
-## Personalizations & Agent Support
+## Personalizations & Harness Support
 
-- **Personalizations (`local.config.json` → `personalization`):** Agents must respect the user's configured `defaultBranch`, `commitStyle`, `preferredSkills`, tone/verbosity, and custom `notes` when present.
-- **Harness Support (`configs/` + `scripts/sync-configs.mjs`):**
-  - Core configs are rendered for `opencode`, `kilo`, and `pi`; optional configs (`herdr-app`, `hermes`, `claude-code`) are synced automatically when installed and skipped cleanly when absent.
+- **Personalizations (`local.config.json` → `personalization`):** Every agent must respect the user's configured `defaultBranch`, `commitStyle`, `preferredSkills`, tone/verbosity, and custom `notes` when present.
+- **Harness Sync (`configs/` + `scripts/sync-configs.mjs`):**
+  - Renders configs for `opencode`, `kilo`, and `pi` (dynamically adapting permissions to each harness's assigned role) and syncs optional harnesses (`herdr-app`, `hermes`, `claude-code`) when installed.
   - Shared skills live in `skills/` (linked at `.agents/skills`), shared MCP definitions in `mcp/mcp.json`, and shared plugins in `plugins/`.
 
 ## Hard Guardrails
 
-1. **Configuration Gate:** If `roles` in `local.config.json` is empty (`{}`), prompt the user to configure roles, agent support, and personalizations using `agy` before delegating tasks.
-2. **Single-Writer Rule:** Only one builder agent may edit a given Git working tree at a time. Parallel writers must use separate `git worktree` checkouts.
-3. **Memory Write-Gate:** Only agents explicitly granted memory-write roles (typically Coordinator/Lead or Ops) may write to `agent-memory-mcp` or `memory/projects/<name>/notes.md`. Builders and Scouts are read-only on `memory/`.
+1. **Configuration Gate:** If `roles` in `local.config.json` is empty (`{}`), prompt the user to choose a `master` and configure roles, harness support, and personalizations before delegating tasks.
+2. **Single-Writer Rule:** Only one writer may edit a given Git working tree at a time. Parallel writers must use separate `git worktree` checkouts.
+3. **Memory Write-Gate:** Only harnesses explicitly granted memory-write roles (`master` or `ops`) may write to `agent-memory-mcp` or `memory/projects/<name>/notes.md`. Builders and Scouts are read-only on `memory/`.
 4. **Handoff Protocol:** All delegated work uses numbered Markdown briefs in `temp/tasks/<id>-<role>.md` and writes results to `temp/reports/<id>-<role>.md`.
 5. **Output & Side-Panel Delivery:** Always save final output responses/commands inside `temp/responses/` and also send/display them in the panel just beside the current one (`hc ls` / `hc send`) so they are easy to copy.
-6. **Device Availability Check:** Before dispatching, check `temp/device-status.json` (or `hc ls`) and skip unavailable agents gracefully on secondary machines.
+6. **Device Availability Check:** Before dispatching, check `temp/device-status.json` (or `hc ls`) and skip unavailable harnesses gracefully on secondary machines.
 
 ## Resource Layout (`<AI_TOWN_ROOT>`)
 
-- `AGENTS.md` — Shared orchestration rules, `agy` onboarding gate, personalizations, and role boundaries
+- `AGENTS.md` — Shared orchestration rules, onboarding gate, personalizations, and role boundaries
+- `rules-and-guidelines.md` — Complete town charter, roles & permissions matrix, and operational guardrails
 - `.env` / `.env.example` — Local `AI_TOWN_ROOT` and optional environment variables (`.env` is gitignored)
-- `local.config.json` / `local.config.example.json` — Device-local paths, agent roles, agent support, and personalizations (`local.config.json` is gitignored)
+- `local.config.json` / `local.config.example.json` — Device-local paths, `roles`, `agents`, and `personalization` (`local.config.json` is gitignored)
 - `configs/` — Portable harness config templates (`opencode/`, `kilo/`, `pi/`, `antigravity/`, `hermes/`, `herdr/`, `claude-code/`)
 - `sessions/` — Session transcripts, state, and handoffs
 - `skills/` — Shared skills for all harnesses

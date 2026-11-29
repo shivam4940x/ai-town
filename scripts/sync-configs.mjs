@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
-import { getHomeDir, getRootDir, loadLocalConfig, parseEnvFile, REQUIRED_DIRS } from './common.mjs';
+import {
+  findMasterAgent,
+  getHomeDir,
+  getRootDir,
+  isMasterRole,
+  loadLocalConfig,
+  parseEnvFile,
+  REQUIRED_DIRS,
+} from './common.mjs';
 
 const REPO_ROOT = getRootDir(import.meta.url);
 const DOT_ENV = parseEnvFile(REPO_ROOT);
@@ -70,6 +78,46 @@ const addKiloExtraPaths = (cfg, paths) => {
   }
 };
 
+const applyOpenCodeRole = (cfg, role, rootDir, projectsDir) => {
+  if (!role || !Array.isArray(cfg.permissions)) return;
+  const normalized = role.trim().toLowerCase();
+  if (isMasterRole(normalized)) {
+    const memoryResource = path.join(rootDir, 'memory', '**');
+    cfg.permissions = cfg.permissions.filter(
+      (rule) => !(rule.action === 'edit' && rule.resource === memoryResource && rule.effect === 'deny'),
+    );
+    cfg.permissions.push(
+      { action: 'edit', resource: path.join(rootDir, '**'), effect: 'allow' },
+      { action: 'shell', resource: '*', effect: 'allow' },
+    );
+  } else if (normalized === 'scout' || normalized === 'reviewer') {
+    const projResource = path.join(projectsDir, '**');
+    cfg.permissions = cfg.permissions.map((rule) =>
+      rule.action === 'edit' && rule.resource === projResource
+        ? { ...rule, effect: 'deny' }
+        : rule,
+    );
+  }
+};
+
+const applyKiloRole = (cfg, role, rootDir, projectsDir) => {
+  if (!role || !cfg.permission) return;
+  const normalized = role.trim().toLowerCase();
+  if (isMasterRole(normalized)) {
+    cfg.permission.edit ??= {};
+    cfg.permission.edit[path.join(rootDir, '**')] = 'allow';
+    cfg.permission.edit[path.join(projectsDir, '**')] = 'allow';
+    cfg.permission.bash = { '*': 'allow' };
+  } else if (normalized === 'builder') {
+    cfg.permission.edit ??= {};
+    cfg.permission.edit[path.join(projectsDir, '**')] = 'allow';
+    cfg.permission.bash ??= {};
+    for (const cmd of ['pnpm *', 'node *', 'git *']) {
+      cfg.permission.bash[cmd] = 'allow';
+    }
+  }
+};
+
 const vars = {
   AI_TOWN_ROOT: ROOT,
   HOME,
@@ -89,12 +137,18 @@ const claudeMdPath = path.join(ROOT, 'configs', 'claude-code', 'CLAUDE.md');
 
 openCodeCfg.mcp = { servers: toMcpMap(canonicalMcp.mcpServers, 'environment') };
 addOpenCodeExtraPaths(openCodeCfg, extraAllowedPaths);
+applyOpenCodeRole(openCodeCfg, roles.opencode, ROOT, PROJECTS_ROOT);
 
 kiloCfg.mcp = toMcpMap(canonicalMcp.mcpServers, 'environment');
 addKiloExtraPaths(kiloCfg, extraAllowedPaths);
+applyKiloRole(kiloCfg, roles.kilo, ROOT, PROJECTS_ROOT);
 
 if (typeof roles.pi === 'string' && roles.pi.trim()) {
   piCfg.role = roles.pi.trim();
+}
+const masterAgent = findMasterAgent(roles);
+if (masterAgent) {
+  piCfg.master = masterAgent;
 }
 
 // Validate Herdr JSON snapshots before syncing

@@ -1,7 +1,7 @@
 # Antigravity (`agy`) Configs
 
-`agy` is one of the minimum required tools (`hc`, `agy`, `opencode`) and serves as the onboarding entry point for AI Town.
+Antigravity (`agy`) is one of AI Town's supported harnesses (`agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude`).
 
-- By default, no agent has an assigned role (`roles: {}` in `local.config.json`).
-- Use `agy` to interactively configure agent roles, personalizations, and enabled optional agents (`kilo`, `pi`, `hermes`, `claude`), then run `node scripts/sync-configs.mjs` and `node scripts/doctor.mjs`.
+- By default, no harness has an assigned role (`"roles": {}` in `local.config.json`).
+- You can assign `agy` as `master` (or any other role) in `local.config.json`, or choose another installed harness (such as `claude` or `opencode`) as `master` instead.
 - Global instructions remain at `~/.gemini/GEMINI.md` and point to `<AI_TOWN_ROOT>` for shared resources.

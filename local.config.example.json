@@ -10,8 +10,7 @@
     "notes": ""
   },
   "agents": {
-    "required": ["hc", "agy", "opencode"],
-    "optional": ["kilo", "pi", "hermes", "claude"],
+    "supported": ["agy", "opencode", "kilo", "pi", "hermes", "claude"],
     "enabled": []
   }
 }

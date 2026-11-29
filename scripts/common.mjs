@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const REQUIRED_DIRS = [
@@ -11,6 +12,10 @@ export const REQUIRED_DIRS = [
   'memory/agent-memory-db',
 ];
 
+export const SUPPORTED_HARNESSES = ['agy', 'opencode', 'kilo', 'pi', 'hermes', 'claude'];
+export const MASTER_ROLE_ALIASES = new Set(['master', 'coordinator', 'lead']);
+export const WORKER_ROLES = ['builder', 'scout', 'ops', 'co-lead'];
+
 export const DEFAULT_PERSONALIZATION = {
   ownerName: '',
   defaultBranch: 'main',
@@ -20,12 +25,37 @@ export const DEFAULT_PERSONALIZATION = {
 };
 
 export const DEFAULT_AGENTS = {
-  required: ['hc', 'agy', 'opencode'],
-  optional: ['kilo', 'pi', 'hermes', 'claude'],
+  supported: [...SUPPORTED_HARNESSES],
   enabled: [],
 };
 
 const isPlainObject = (val) => val !== null && typeof val === 'object' && !Array.isArray(val);
+
+/** Resolve a CLI executable path in PATH using `where.exe` on Windows or `which` on POSIX. */
+export function resolveCommand(cmd) {
+  const locator = process.platform === 'win32' ? 'where.exe' : 'which';
+  const res = spawnSync(locator, [cmd], { encoding: 'utf8' });
+  if (res.status !== 0 || !res.stdout) return null;
+  const firstLine = res.stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .find(Boolean);
+  return firstLine || null;
+}
+
+/** Return true if a role name represents the town Master / Coordinator. */
+export function isMasterRole(role) {
+  return typeof role === 'string' && MASTER_ROLE_ALIASES.has(role.trim().toLowerCase());
+}
+
+/** Find the harness name assigned to the Master role, or null if unassigned. */
+export function findMasterAgent(roles) {
+  if (!isPlainObject(roles)) return null;
+  for (const [agent, role] of Object.entries(roles)) {
+    if (isMasterRole(role)) return agent;
+  }
+  return null;
+}
 
 /** Resolve the repository root from any script inside `scripts/`. */
 export function getRootDir(metaUrl = import.meta.url) {
@@ -144,9 +174,14 @@ export function loadLocalConfig(root) {
     const personalization = isPlainObject(parsed.personalization)
       ? { ...DEFAULT_PERSONALIZATION, ...parsed.personalization }
       : { ...DEFAULT_PERSONALIZATION };
-    const agents = isPlainObject(parsed.agents)
-      ? { ...DEFAULT_AGENTS, ...parsed.agents }
-      : { ...DEFAULT_AGENTS };
+    const enabledAgents =
+      isPlainObject(parsed.agents) && Array.isArray(parsed.agents.enabled)
+        ? parsed.agents.enabled.filter((entry) => typeof entry === 'string' && entry.trim())
+        : [];
+    const supportedAgents =
+      isPlainObject(parsed.agents) && Array.isArray(parsed.agents.supported)
+        ? parsed.agents.supported.filter((entry) => typeof entry === 'string' && entry.trim())
+        : [...SUPPORTED_HARNESSES];
 
     return {
       exists: true,
@@ -156,7 +191,7 @@ export function loadLocalConfig(root) {
       extraAllowedPaths,
       roles,
       personalization,
-      agents,
+      agents: { supported: supportedAgents, enabled: enabledAgents },
       raw: parsed,
     };
   } catch {

@@ -4,49 +4,43 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
+  findMasterAgent,
   getRootDir,
   loadLocalConfig,
   normalizePathForCompare,
   parseEnvFile,
+  resolveCommand,
+  SUPPORTED_HARNESSES,
 } from './common.mjs';
 
 const ROOT = getRootDir(import.meta.url);
-const CORE_CLIS = [
-  { name: 'node', required: true },
-  { name: 'git', required: true },
-  { name: 'npx', required: true },
-  { name: 'hc', required: true },
-];
-const AGENTS = [
-  { name: 'agy', required: true },
-  { name: 'opencode', required: true },
-  { name: 'kilo', required: false },
-  { name: 'pi', required: false },
-  { name: 'hermes', required: false },
-  { name: 'claude', required: false },
-];
+const CORE_CLIS = ['node', 'git', 'npx', 'hc'];
 
-function resolveCommand(cmd) {
-  const locator = process.platform === 'win32' ? 'where.exe' : 'which';
-  const res = spawnSync(locator, [cmd], { encoding: 'utf8' });
-  if (res.status !== 0 || !res.stdout) return null;
-  const firstLine = res.stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find(Boolean);
-  return firstLine || null;
-}
-
-function checkCommandList(specs) {
+function checkCoreClis(names) {
   const results = {};
-  for (const { name, required } of specs) {
+  for (const name of names) {
     const resolvedPath = resolveCommand(name);
-    const tier = required ? 'required' : 'optional';
     results[name] = {
       status: resolvedPath ? 'OK' : 'MISSING',
-      required,
       path: resolvedPath,
-      detail: resolvedPath ? `${resolvedPath} (${tier})` : `not found in PATH (${tier})`,
+      detail: resolvedPath ? `${resolvedPath} (required)` : 'not found in PATH (required)',
+    };
+  }
+  return results;
+}
+
+function checkHarnesses(names, roles) {
+  const results = {};
+  for (const name of names) {
+    const resolvedPath = resolveCommand(name);
+    const assignedRole =
+      typeof roles[name] === 'string' && roles[name].trim() ? roles[name].trim() : null;
+    const roleTag = assignedRole ? `role=${assignedRole}` : 'unassigned';
+    results[name] = {
+      status: resolvedPath ? 'OK' : 'MISSING',
+      path: resolvedPath,
+      role: assignedRole,
+      detail: resolvedPath ? `${resolvedPath} (${roleTag})` : `not found in PATH (${roleTag})`,
     };
   }
   return results;
@@ -76,14 +70,41 @@ function checkLocalConfig(localCfg) {
   return { status: 'OK', detail: `projectsRoot=${localCfg.projectsRoot}` };
 }
 
-function checkRolesConfig(localCfg) {
+function checkInstalledHarnesses(availableAgents) {
+  if (availableAgents.length === 0) {
+    return {
+      status: 'MISSING',
+      detail: `no supported harness found in PATH (need >= 1 of: ${SUPPORTED_HARNESSES.join(', ')})`,
+    };
+  }
+  return {
+    status: 'OK',
+    detail: `${availableAgents.length} available: ${availableAgents.join(', ')}`,
+  };
+}
+
+function checkRolesConfig(localCfg, harnesses) {
   const entries = Object.entries(localCfg.roles || {}).filter(
     ([, role]) => typeof role === 'string' && role.trim().length > 0,
   );
   if (entries.length === 0) {
     return {
       status: 'MISSING',
-      detail: 'no roles assigned yet — configure roles & personalizations via agy',
+      detail:
+        'no roles assigned — open any installed harness or run bootstrap --master <harness>',
+    };
+  }
+  const masterAgent = findMasterAgent(localCfg.roles);
+  if (!masterAgent) {
+    return {
+      status: 'DRIFT',
+      detail: 'roles configured, but no harness is assigned "master"',
+    };
+  }
+  if (harnesses[masterAgent] && harnesses[masterAgent].status !== 'OK') {
+    return {
+      status: 'DRIFT',
+      detail: `assigned master "${masterAgent}" is not installed on this machine`,
     };
   }
   const summary = entries.map(([agent, role]) => `${agent}=${role}`).join(', ');
@@ -146,32 +167,36 @@ function printSection(title, entries) {
 
 const dotEnv = parseEnvFile(ROOT);
 const localCfg = loadLocalConfig(ROOT);
-const coreClis = checkCommandList(CORE_CLIS);
-const agents = checkCommandList(AGENTS);
+const coreClis = checkCoreClis(CORE_CLIS);
+const harnesses = checkHarnesses(SUPPORTED_HARNESSES, localCfg.roles);
+
+const availableAgents = Object.entries(harnesses)
+  .filter(([, info]) => info.status === 'OK')
+  .map(([name]) => name);
+const unavailableAgents = Object.entries(harnesses)
+  .filter(([, info]) => info.status !== 'OK')
+  .map(([name]) => name);
+
 const setup = {
   '.env (AI_TOWN_ROOT)': checkDotEnv(dotEnv),
   'local.config.json': checkLocalConfig(localCfg),
-  'roles & personalization': checkRolesConfig(localCfg),
+  'installed harnesses': checkInstalledHarnesses(availableAgents),
+  'master & roles': checkRolesConfig(localCfg, harnesses),
   '.agents/skills junction': checkSkillsJunction(),
   'sync-configs --check': checkSyncConfigs(),
   'memory/agent-memory-db': checkMemoryDb(),
 };
 
 console.log(`AI Town Doctor — ${ROOT}`);
-printSection('Core CLIs', coreClis);
-printSection('Agents', agents);
+printSection('Core CLIs (Required)', coreClis);
+printSection('Supported Harnesses (Pick Master + Optional Workers)', harnesses);
 printSection('Setup', setup);
 
-const availableAgents = Object.entries(agents)
-  .filter(([, info]) => info.status === 'OK')
-  .map(([name]) => name);
-const unavailableAgents = Object.entries(agents)
+const missingCoreClis = Object.entries(coreClis)
   .filter(([, info]) => info.status !== 'OK')
   .map(([name]) => name);
-const missingRequired = [...Object.entries(coreClis), ...Object.entries(agents)]
-  .filter(([, info]) => info.required && info.status !== 'OK')
-  .map(([name]) => name);
-const rolesConfigured = setup['roles & personalization'].status === 'OK';
+const masterAgent = findMasterAgent(localCfg.roles);
+const rolesConfigured = setup['master & roles'].status === 'OK';
 
 const statusPayload = {
   checkedAt: new Date().toISOString(),
@@ -179,23 +204,21 @@ const statusPayload = {
   platform: process.platform,
   aiTownRoot: ROOT,
   projectsRoot: localCfg.projectsRoot,
-  requiredTools: ['hc', 'agy', 'opencode'],
-  optionalAgents: ['kilo', 'pi', 'hermes', 'claude'],
-  requiredReady: missingRequired.length === 0,
-  missingRequired,
+  requiredClis: CORE_CLIS,
+  supportedHarnesses: SUPPORTED_HARNESSES,
+  requiredReady: missingCoreClis.length === 0 && availableAgents.length > 0,
+  missingRequiredClis: missingCoreClis,
+  masterAgent,
   rolesConfigured,
   roles: localCfg.roles,
   personalization: localCfg.personalization,
   coreClis: Object.fromEntries(
-    Object.entries(coreClis).map(([k, v]) => [
-      k,
-      { status: v.status, required: v.required, path: v.path },
-    ]),
+    Object.entries(coreClis).map(([k, v]) => [k, { status: v.status, path: v.path }]),
   ),
   agents: Object.fromEntries(
-    Object.entries(agents).map(([k, v]) => [
+    Object.entries(harnesses).map(([k, v]) => [
       k,
-      { status: v.status, required: v.required, path: v.path },
+      { status: v.status, role: v.role, path: v.path },
     ]),
   ),
   availableAgents,
