@@ -1,0 +1,278 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, describe, it } from 'node:test';
+import { getRootDir, getUserPrefsDir, loadLocalConfig } from '../scripts/common.mjs';
+import {
+  createContextProvider,
+  formatPersonalContextMarkdown,
+} from '../scripts/adapters/context-provider.mjs';
+import { MARKER_END, MARKER_START, syncConfigs } from '../scripts/sync-configs.mjs';
+
+const REPO_ROOT = getRootDir();
+const tempDirs = [];
+
+function makeTempDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-m2-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function createFakeRepo() {
+  const root = makeTempDir();
+  fs.mkdirSync(path.join(root, 'mcp'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'configs', 'opencode'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'configs', 'kilo'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'configs', 'pi'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'configs', 'herdr'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'configs', 'hermes'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'configs', 'claude-code'), { recursive: true });
+
+  fs.copyFileSync(path.join(REPO_ROOT, 'mcp', 'mcp.json'), path.join(root, 'mcp', 'mcp.json'));
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'configs', 'opencode', 'opencode.json'),
+    path.join(root, 'configs', 'opencode', 'opencode.json'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'configs', 'kilo', 'kilo.jsonc'),
+    path.join(root, 'configs', 'kilo', 'kilo.jsonc'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'configs', 'pi', 'settings.json'),
+    path.join(root, 'configs', 'pi', 'settings.json'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'configs', 'herdr', 'settings.json'),
+    path.join(root, 'configs', 'herdr', 'settings.json'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'configs', 'herdr', 'keys.json'),
+    path.join(root, 'configs', 'herdr', 'keys.json'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'configs', 'hermes', 'config.yaml'),
+    path.join(root, 'configs', 'hermes', 'config.yaml'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'configs', 'claude-code', 'CLAUDE.md'),
+    path.join(root, 'configs', 'claude-code', 'CLAUDE.md'),
+  );
+
+  return root;
+}
+
+after(() => {
+  for (const dir of tempDirs) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('USER_PREFS_DIR resolution & preferences loading', () => {
+  it('resolves AI_TOWN_USER_DIR from .env and prefers USER_PREFS_DIR/local.config.json', () => {
+    const repoRoot = makeTempDir();
+    const userDir = makeTempDir();
+
+    fs.writeFileSync(
+      path.join(repoRoot, '.env'),
+      `AI_TOWN_ROOT=${repoRoot}\nAI_TOWN_USER_DIR=${userDir}\n`,
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(repoRoot, 'local.config.json'),
+      JSON.stringify({ projectsRoot: 'C:\\RepoProjects', personalization: { ownerName: 'RepoUser' } }),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(userDir, 'local.config.json'),
+      JSON.stringify({ projectsRoot: 'C:\\UserProjects', personalization: { ownerName: 'ExternalUser' } }),
+      'utf8',
+    );
+
+    assert.equal(getUserPrefsDir(repoRoot, null, {}), userDir);
+    const cfg = loadLocalConfig(repoRoot, { env: {} });
+    assert.equal(cfg.configPath, path.join(userDir, 'local.config.json'));
+    assert.equal(cfg.personalization.ownerName, 'ExternalUser');
+    assert.equal(fs.existsSync(path.join(repoRoot, 'local.config.json')), true);
+  });
+
+  it('reads preferences/*.md read-only, merges with local.config.json, and bounds markdown', () => {
+    const repoRoot = makeTempDir();
+    const userDir = makeTempDir();
+    const prefsDir = path.join(userDir, 'preferences');
+    fs.mkdirSync(prefsDir, { recursive: true });
+
+    fs.writeFileSync(
+      path.join(repoRoot, 'local.config.json'),
+      JSON.stringify({
+        projectsRoot: 'C:\\Projects',
+        personalization: { ownerName: 'Shivam', commitStyle: 'conventional' },
+      }),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(prefsDir, 'IDENTITY.md'),
+      '# Identity\n<!-- hidden comment -->\nBuilder focused on Windows tooling.\n',
+      'utf8',
+    );
+    fs.writeFileSync(path.join(prefsDir, 'TELOS.md'), '# TELOS\nShip clean M2.\n', 'utf8');
+
+    const provider = createContextProvider({ root: repoRoot, userPrefsDir: userDir });
+    const detected = provider.detect();
+    assert.equal(detected.provider, 'user-preferences');
+    assert.deepEqual(detected.filesFound, ['IDENTITY.md', 'TELOS.md']);
+
+    const ctx = provider.getPersonalContext();
+    assert.equal(ctx.source, 'user-preferences');
+    assert.equal(ctx.ownerName, 'Shivam');
+    assert.match(ctx.documents['IDENTITY.md'], /Builder focused on Windows tooling/);
+
+    const md = formatPersonalContextMarkdown(ctx);
+    assert.match(md, /Owner:\*\* Shivam/);
+    assert.match(md, /## IDENTITY/);
+    assert.match(md, /## TELOS/);
+    assert.doesNotMatch(md, /hidden comment/);
+
+    const bounded = provider.formatPersonalContextMarkdown({ maxChars: 140 });
+    assert.ok(bounded.length <= 145);
+    assert.match(bounded, /\.\.\.\[truncated\]/);
+  });
+
+  it('falls back gracefully to local.config.json when USER_PREFS_DIR is missing', () => {
+    const repoRoot = makeTempDir();
+    const missingUserDir = path.join(makeTempDir(), 'does-not-exist');
+    fs.writeFileSync(
+      path.join(repoRoot, 'local.config.json'),
+      JSON.stringify({
+        projectsRoot: 'C:\\Projects',
+        personalization: { ownerName: 'Standalone', notes: 'Fallback works' },
+      }),
+      'utf8',
+    );
+
+    const provider = createContextProvider({ root: repoRoot, userPrefsDir: missingUserDir });
+    const detected = provider.detect();
+    assert.equal(detected.available, true);
+    assert.equal(detected.provider, 'native');
+    assert.deepEqual(detected.filesFound, []);
+
+    const md = provider.formatPersonalContextMarkdown();
+    assert.match(md, /Standalone/);
+    assert.match(md, /Fallback works/);
+  });
+});
+
+describe('Non-destructive sync-configs.mjs (markers, .ai-town.bak, OpenCode projection)', () => {
+  it('appends CLAUDE.md markers, creates .ai-town.bak once, stays idempotent, and ignores outside edits in --check', () => {
+    const root = createFakeRepo();
+    const homeDir = makeTempDir();
+    const userDir = makeTempDir();
+    const prefsDir = path.join(userDir, 'preferences');
+    fs.mkdirSync(prefsDir, { recursive: true });
+    fs.writeFileSync(path.join(prefsDir, 'IDENTITY.md'), '# Identity\nShip cleanly.\n', 'utf8');
+
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({
+        projectsRoot: 'C:\\Projects',
+        roles: { opencode: 'builder' },
+        personalization: { ownerName: 'Shivam' },
+      }),
+      'utf8',
+    );
+
+    const claudeDir = path.join(homeDir, '.claude');
+    const claudeMdPath = path.join(claudeDir, 'CLAUDE.md');
+    const openCodePath = path.join(homeDir, '.config', 'opencode', 'opencode.json');
+    fs.mkdirSync(claudeDir, { recursive: true });
+    fs.mkdirSync(path.dirname(openCodePath), { recursive: true });
+    fs.writeFileSync(path.join(claudeDir, 'settings.json'), '{}\n', 'utf8');
+    fs.writeFileSync(claudeMdPath, '# My Existing Claude Rules\nKeep me intact.\n', 'utf8');
+    fs.writeFileSync(openCodePath, '{"legacy": true}\n', 'utf8');
+
+    const logs = [];
+    const errs = [];
+    const first = syncConfigs({
+      root,
+      homeDir,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: (m) => logs.push(m),
+      error: (m) => errs.push(m),
+    });
+    assert.equal(first.ok, true);
+
+    // .ai-town.bak created with original contents
+    assert.equal(
+      fs.readFileSync(`${claudeMdPath}.ai-town.bak`, 'utf8'),
+      '# My Existing Claude Rules\nKeep me intact.\n',
+    );
+    assert.equal(fs.readFileSync(`${openCodePath}.ai-town.bak`, 'utf8'), '{"legacy": true}\n');
+
+    // Original CLAUDE.md content preserved alongside marker block
+    const syncedClaude = fs.readFileSync(claudeMdPath, 'utf8');
+    assert.match(syncedClaude, /^# My Existing Claude Rules\nKeep me intact\./);
+    assert.ok(syncedClaude.includes(MARKER_START));
+    assert.ok(syncedClaude.includes(MARKER_END));
+
+    // Projected personal context written and wired into OpenCode instructions
+    const projectedPath = path.join(root, 'temp', 'context', 'personal-context.md');
+    assert.equal(fs.existsSync(projectedPath), true);
+    assert.match(fs.readFileSync(projectedPath, 'utf8'), /Ship cleanly/);
+    const syncedOpenCode = JSON.parse(fs.readFileSync(openCodePath, 'utf8'));
+    assert.ok(syncedOpenCode.instructions.includes(projectedPath));
+
+    // Idempotent second sync makes zero changes
+    const second = syncConfigs({
+      root,
+      homeDir,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(second.synced.length, 0);
+
+    // Editing CLAUDE.md outside markers passes --check and leaves .ai-town.bak untouched
+    const modifiedOutside = syncedClaude.replace('Keep me intact.', 'User edited outside markers.');
+    fs.writeFileSync(claudeMdPath, modifiedOutside, 'utf8');
+    const checkAfterOutsideEdit = syncConfigs({
+      root,
+      homeDir,
+      userPrefsDir: userDir,
+      checkOnly: true,
+      log: () => {},
+      error: (m) => errs.push(m),
+    });
+    assert.equal(checkAfterOutsideEdit.drifted, false);
+
+    // Editing inside markers triggers DRIFT in --check
+    fs.writeFileSync(claudeMdPath, modifiedOutside.replace('Shared Skills:', 'Tampered:'), 'utf8');
+    const checkAfterInsideEdit = syncConfigs({
+      root,
+      homeDir,
+      userPrefsDir: userDir,
+      checkOnly: true,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(checkAfterInsideEdit.drifted, true);
+    assert.ok(checkAfterInsideEdit.driftedTargets.includes(claudeMdPath));
+
+    // Re-syncing preserves outside user edit AND original .ai-town.bak
+    syncConfigs({
+      root,
+      homeDir,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    const repairedClaude = fs.readFileSync(claudeMdPath, 'utf8');
+    assert.match(repairedClaude, /User edited outside markers\./);
+    assert.equal(
+      fs.readFileSync(`${claudeMdPath}.ai-town.bak`, 'utf8'),
+      '# My Existing Claude Rules\nKeep me intact.\n',
+    );
+  });
+});

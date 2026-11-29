@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   findMasterAgent,
   getHomeDir,
@@ -10,13 +11,10 @@ import {
   parseEnvFile,
   REQUIRED_DIRS,
 } from './common.mjs';
+import { createContextProvider } from './adapters/context-provider.mjs';
 
-const REPO_ROOT = getRootDir(import.meta.url);
-const DOT_ENV = parseEnvFile(REPO_ROOT);
-const ROOT = DOT_ENV.values.AI_TOWN_ROOT ? path.resolve(DOT_ENV.values.AI_TOWN_ROOT) : REPO_ROOT;
-const HOME = getHomeDir();
-const CHECK_ONLY = process.argv.includes('--check');
-const { projectsRoot: PROJECTS_ROOT, extraAllowedPaths, roles } = loadLocalConfig(ROOT);
+export const MARKER_START = '<!-- ai-town:start -->';
+export const MARKER_END = '<!-- ai-town:end -->';
 
 const escapeJsonValue = (val) => JSON.stringify(val).slice(1, -1);
 
@@ -36,6 +34,47 @@ const readJsonTemplate = (filePath, vars) => {
   const rendered = renderTemplate(fs.readFileSync(filePath, 'utf8'), vars, { jsonEscape: true });
   return JSON.parse(stripJsonComments(rendered));
 };
+
+/** Wrap a managed section in idempotent ai-town markers. */
+export function buildMarkerBlock(body) {
+  return `${MARKER_START}\n${String(body ?? '').trimEnd()}\n${MARKER_END}`;
+}
+
+/** Extract the marker-bounded ai-town block from an existing file, or null if absent. */
+export function extractMarkerBlock(content) {
+  if (typeof content !== 'string') return null;
+  const startIdx = content.indexOf(MARKER_START);
+  if (startIdx < 0) return null;
+  const endIdx = content.indexOf(MARKER_END, startIdx + MARKER_START.length);
+  if (endIdx < 0) return null;
+  return content.slice(startIdx, endIdx + MARKER_END.length);
+}
+
+/** Merge a marker-bounded block into existing file content without clobbering user text. */
+export function mergeMarkerContent(existing, body) {
+  const block = buildMarkerBlock(body);
+  if (existing === null || existing === undefined) {
+    return `${block}\n`;
+  }
+  const startIdx = existing.indexOf(MARKER_START);
+  const endIdx =
+    startIdx >= 0 ? existing.indexOf(MARKER_END, startIdx + MARKER_START.length) : -1;
+  if (startIdx >= 0 && endIdx >= 0) {
+    return `${existing.slice(0, startIdx)}${block}${existing.slice(endIdx + MARKER_END.length)}`;
+  }
+  if (!existing.trim()) {
+    return `${block}\n`;
+  }
+  const sep = existing.endsWith('\n\n') ? '' : existing.endsWith('\n') ? '\n' : '\n\n';
+  return `${existing}${sep}${block}\n`;
+}
+
+function ensureBackupOnce(targetPath) {
+  const backupPath = `${targetPath}.ai-town.bak`;
+  if (!fs.existsSync(backupPath)) {
+    fs.copyFileSync(targetPath, backupPath);
+  }
+}
 
 const toMcpMap = (mcpServers, envKey) => {
   const result = {};
@@ -118,135 +157,228 @@ const applyKiloRole = (cfg, role, rootDir, projectsDir) => {
   }
 };
 
-const vars = {
-  AI_TOWN_ROOT: ROOT,
-  HOME,
-  PROJECTS_ROOT,
-  EXE_EXT: process.platform === 'win32' ? '.exe' : '',
-};
+/** Render and sync harness configs, personal context, and marker-bounded CLAUDE.md. */
+export function syncConfigs(opts = {}) {
+  const repoRoot = opts.root ? path.resolve(opts.root) : getRootDir();
+  const dotEnv = parseEnvFile(repoRoot);
+  const root = opts.root
+    ? repoRoot
+    : dotEnv.values.AI_TOWN_ROOT
+      ? path.resolve(dotEnv.values.AI_TOWN_ROOT)
+      : repoRoot;
+  const home = opts.homeDir ? path.resolve(opts.homeDir) : getHomeDir();
+  const checkOnly = opts.checkOnly ?? false;
+  const log = opts.log ?? console.log;
+  const error = opts.error ?? console.error;
 
-const canonicalMcp = readJsonTemplate(path.join(ROOT, 'mcp', 'mcp.json'), vars);
-const openCodeCfg = readJsonTemplate(path.join(ROOT, 'configs', 'opencode', 'opencode.json'), vars);
-const kiloCfg = readJsonTemplate(path.join(ROOT, 'configs', 'kilo', 'kilo.jsonc'), vars);
-const piCfg = readJsonTemplate(path.join(ROOT, 'configs', 'pi', 'settings.json'), vars);
+  const localCfg = loadLocalConfig(root, { userPrefsDir: opts.userPrefsDir, dotEnv });
+  const { projectsRoot, extraAllowedPaths, roles } = localCfg;
 
-const herdrSettingsPath = path.join(ROOT, 'configs', 'herdr', 'settings.json');
-const herdrKeysPath = path.join(ROOT, 'configs', 'herdr', 'keys.json');
-const hermesCfgPath = path.join(ROOT, 'configs', 'hermes', 'config.yaml');
-const claudeMdPath = path.join(ROOT, 'configs', 'claude-code', 'CLAUDE.md');
+  const vars = {
+    AI_TOWN_ROOT: root,
+    HOME: home,
+    PROJECTS_ROOT: projectsRoot,
+    EXE_EXT: process.platform === 'win32' ? '.exe' : '',
+  };
 
-openCodeCfg.mcp = { servers: toMcpMap(canonicalMcp.mcpServers, 'environment') };
-addOpenCodeExtraPaths(openCodeCfg, extraAllowedPaths);
-applyOpenCodeRole(openCodeCfg, roles.opencode, ROOT, PROJECTS_ROOT);
+  let drifted = false;
+  const synced = [];
+  const driftedTargets = [];
+  const skipped = [];
 
-kiloCfg.mcp = toMcpMap(canonicalMcp.mcpServers, 'environment');
-addKiloExtraPaths(kiloCfg, extraAllowedPaths);
-applyKiloRole(kiloCfg, roles.kilo, ROOT, PROJECTS_ROOT);
-
-if (typeof roles.pi === 'string' && roles.pi.trim()) {
-  piCfg.role = roles.pi.trim();
-}
-const masterAgent = findMasterAgent(roles);
-if (masterAgent) {
-  piCfg.master = masterAgent;
-}
-
-// Validate Herdr JSON snapshots before syncing
-JSON.parse(stripJsonComments(fs.readFileSync(herdrSettingsPath, 'utf8')));
-JSON.parse(stripJsonComments(fs.readFileSync(herdrKeysPath, 'utf8')));
-
-const hermesCfgRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars);
-const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
-
-const syncTargets = [
-  {
-    target: path.join(HOME, '.config', 'opencode', 'opencode.json'),
-    content: `${JSON.stringify(openCodeCfg, null, 2)}\n`,
-  },
-  {
-    target: path.join(HOME, '.config', 'kilo', 'kilo.jsonc'),
-    content: `${JSON.stringify(kiloCfg, null, 2)}\n`,
-  },
-  {
-    target: path.join(HOME, '.pi', 'agent', 'settings.json'),
-    content: `${JSON.stringify(piCfg, null, 2)}\n`,
-  },
-  {
-    target: path.join(HOME, '.pi', 'agent', 'mcp.json'),
-    content: `${JSON.stringify(canonicalMcp, null, 2)}\n`,
-  },
-  {
-    target: path.join(HOME, '.config', 'herdr-app', 'settings.json'),
-    content: fs.readFileSync(herdrSettingsPath, 'utf8'),
-    guardDir: path.join(HOME, '.config', 'herdr-app'),
-    label: 'Herdr',
-  },
-  {
-    target: path.join(HOME, '.config', 'herdr-app', 'keys.json'),
-    content: fs.readFileSync(herdrKeysPath, 'utf8'),
-    guardDir: path.join(HOME, '.config', 'herdr-app'),
-    label: 'Herdr',
-  },
-  {
-    target: path.join(HOME, '.hermes', 'config.yaml'),
-    content: hermesCfgRendered,
-    guardDir: path.join(HOME, '.hermes'),
-    label: 'Hermes',
-  },
-  {
-    target: path.join(HOME, '.hermes', 'mcp.json'),
-    content: `${JSON.stringify(canonicalMcp, null, 2)}\n`,
-    guardDir: path.join(HOME, '.hermes'),
-    label: 'Hermes',
-  },
-  {
-    target: path.join(HOME, '.claude', 'CLAUDE.md'),
-    content: claudeMdRendered,
-    guardFile: path.join(HOME, '.claude', 'settings.json'),
-    label: 'Claude Code',
-  },
-];
-
-let drifted = false;
-
-for (const relDir of REQUIRED_DIRS) {
-  const dirPath = path.join(ROOT, relDir);
-  if (!fs.existsSync(dirPath)) {
-    if (CHECK_ONLY) {
-      console.error(`MISSING DIR: ${dirPath}`);
-      drifted = true;
-    } else {
-      fs.mkdirSync(dirPath, { recursive: true });
-      console.log(`CREATED DIR: ${dirPath}`);
+  for (const relDir of REQUIRED_DIRS) {
+    const dirPath = path.join(root, relDir);
+    if (!fs.existsSync(dirPath)) {
+      if (checkOnly) {
+        error(`MISSING DIR: ${dirPath}`);
+        drifted = true;
+        driftedTargets.push(dirPath);
+      } else {
+        fs.mkdirSync(dirPath, { recursive: true });
+        log(`CREATED DIR: ${dirPath}`);
+      }
     }
   }
-}
 
-for (const { target, content, guardDir, guardFile, label } of syncTargets) {
-  if (guardDir && !fs.existsSync(guardDir)) {
-    console.log(`SKIP (${label} not installed): ${target}`);
-    continue;
-  }
-  if (guardFile && !fs.existsSync(guardFile)) {
-    console.log(`SKIP (${label} not active): ${target}`);
-    continue;
-  }
-
-  const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
-  if (current !== content) {
-    if (CHECK_ONLY) {
-      console.error(`DRIFT: ${target}`);
+  // Project personal context into temp/context/personal-context.md before wiring OpenCode.
+  const contextProvider = createContextProvider({
+    root,
+    config: localCfg,
+    userPrefsDir: opts.userPrefsDir,
+  });
+  const personalContextPath = path.join(root, 'temp', 'context', 'personal-context.md');
+  const personalContextMd = contextProvider.formatPersonalContextMarkdown();
+  const currentPersonalContext = fs.existsSync(personalContextPath)
+    ? fs.readFileSync(personalContextPath, 'utf8')
+    : null;
+  if (currentPersonalContext !== personalContextMd) {
+    if (checkOnly) {
+      error(`DRIFT: ${personalContextPath}`);
       drifted = true;
+      driftedTargets.push(personalContextPath);
     } else {
-      fs.mkdirSync(path.dirname(target), { recursive: true });
-      fs.writeFileSync(target, content, 'utf8');
-      console.log(`SYNCED: ${target}`);
+      fs.mkdirSync(path.dirname(personalContextPath), { recursive: true });
+      fs.writeFileSync(personalContextPath, personalContextMd, 'utf8');
+      log(`SYNCED: ${personalContextPath}`);
+      synced.push(personalContextPath);
     }
   }
+
+  const canonicalMcp = readJsonTemplate(path.join(root, 'mcp', 'mcp.json'), vars);
+  const openCodeCfg = readJsonTemplate(path.join(root, 'configs', 'opencode', 'opencode.json'), vars);
+  const kiloCfg = readJsonTemplate(path.join(root, 'configs', 'kilo', 'kilo.jsonc'), vars);
+  const piCfg = readJsonTemplate(path.join(root, 'configs', 'pi', 'settings.json'), vars);
+
+  const herdrSettingsPath = path.join(root, 'configs', 'herdr', 'settings.json');
+  const herdrKeysPath = path.join(root, 'configs', 'herdr', 'keys.json');
+  const hermesCfgPath = path.join(root, 'configs', 'hermes', 'config.yaml');
+  const claudeMdPath = path.join(root, 'configs', 'claude-code', 'CLAUDE.md');
+
+  openCodeCfg.mcp = { servers: toMcpMap(canonicalMcp.mcpServers, 'environment') };
+  if (fs.existsSync(personalContextPath) && Array.isArray(openCodeCfg.instructions)) {
+    if (!openCodeCfg.instructions.includes(personalContextPath)) {
+      openCodeCfg.instructions.push(personalContextPath);
+    }
+  }
+  addOpenCodeExtraPaths(openCodeCfg, extraAllowedPaths);
+  applyOpenCodeRole(openCodeCfg, roles.opencode, root, projectsRoot);
+
+  kiloCfg.mcp = toMcpMap(canonicalMcp.mcpServers, 'environment');
+  addKiloExtraPaths(kiloCfg, extraAllowedPaths);
+  applyKiloRole(kiloCfg, roles.kilo, root, projectsRoot);
+
+  if (typeof roles.pi === 'string' && roles.pi.trim()) {
+    piCfg.role = roles.pi.trim();
+  }
+  const masterAgent = findMasterAgent(roles);
+  if (masterAgent) {
+    piCfg.master = masterAgent;
+  }
+
+  JSON.parse(stripJsonComments(fs.readFileSync(herdrSettingsPath, 'utf8')));
+  JSON.parse(stripJsonComments(fs.readFileSync(herdrKeysPath, 'utf8')));
+
+  const hermesCfgRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars);
+  const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
+
+  const syncTargets = [
+    {
+      target: path.join(home, '.config', 'opencode', 'opencode.json'),
+      content: `${JSON.stringify(openCodeCfg, null, 2)}\n`,
+      backupOnce: true,
+    },
+    {
+      target: path.join(home, '.config', 'kilo', 'kilo.jsonc'),
+      content: `${JSON.stringify(kiloCfg, null, 2)}\n`,
+      backupOnce: true,
+    },
+    {
+      target: path.join(home, '.pi', 'agent', 'settings.json'),
+      content: `${JSON.stringify(piCfg, null, 2)}\n`,
+      backupOnce: true,
+    },
+    {
+      target: path.join(home, '.pi', 'agent', 'mcp.json'),
+      content: `${JSON.stringify(canonicalMcp, null, 2)}\n`,
+      backupOnce: true,
+    },
+    {
+      target: path.join(home, '.config', 'herdr-app', 'settings.json'),
+      content: fs.readFileSync(herdrSettingsPath, 'utf8'),
+      guardDir: path.join(home, '.config', 'herdr-app'),
+      label: 'Herdr',
+      backupOnce: true,
+    },
+    {
+      target: path.join(home, '.config', 'herdr-app', 'keys.json'),
+      content: fs.readFileSync(herdrKeysPath, 'utf8'),
+      guardDir: path.join(home, '.config', 'herdr-app'),
+      label: 'Herdr',
+      backupOnce: true,
+    },
+    {
+      target: path.join(home, '.hermes', 'config.yaml'),
+      content: hermesCfgRendered,
+      guardDir: path.join(home, '.hermes'),
+      label: 'Hermes',
+      backupOnce: true,
+    },
+    {
+      target: path.join(home, '.hermes', 'mcp.json'),
+      content: `${JSON.stringify(canonicalMcp, null, 2)}\n`,
+      guardDir: path.join(home, '.hermes'),
+      label: 'Hermes',
+      backupOnce: true,
+    },
+    {
+      target: path.join(home, '.claude', 'CLAUDE.md'),
+      content: claudeMdRendered,
+      guardFile: path.join(home, '.claude', 'settings.json'),
+      label: 'Claude Code',
+      markerBounded: true,
+      backupOnce: true,
+    },
+  ];
+
+  for (const { target, content, guardDir, guardFile, label, markerBounded, backupOnce } of syncTargets) {
+    if (guardDir && !fs.existsSync(guardDir)) {
+      log(`SKIP (${label} not installed): ${target}`);
+      skipped.push(target);
+      continue;
+    }
+    if (guardFile && !fs.existsSync(guardFile)) {
+      log(`SKIP (${label} not active): ${target}`);
+      skipped.push(target);
+      continue;
+    }
+
+    const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
+    if (markerBounded) {
+      const expectedBlock = buildMarkerBlock(content);
+      const currentBlock = extractMarkerBlock(current);
+      if (currentBlock !== expectedBlock) {
+        if (checkOnly) {
+          error(`DRIFT: ${target}`);
+          drifted = true;
+          driftedTargets.push(target);
+        } else {
+          if (current !== null && backupOnce) ensureBackupOnce(target);
+          fs.mkdirSync(path.dirname(target), { recursive: true });
+          fs.writeFileSync(target, mergeMarkerContent(current, content), 'utf8');
+          log(`SYNCED: ${target}`);
+          synced.push(target);
+        }
+      }
+      continue;
+    }
+
+    if (current !== content) {
+      if (checkOnly) {
+        error(`DRIFT: ${target}`);
+        drifted = true;
+        driftedTargets.push(target);
+      } else {
+        if (current !== null && backupOnce) ensureBackupOnce(target);
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, content, 'utf8');
+        log(`SYNCED: ${target}`);
+        synced.push(target);
+      }
+    }
+  }
+
+  log(checkOnly ? (drifted ? 'DRIFT DETECTED' : 'OK: all configs in sync') : 'OK: sync complete');
+  return { ok: !drifted, drifted, synced, driftedTargets, skipped, personalContextPath };
 }
 
-if (CHECK_ONLY && drifted) {
-  process.exit(1);
-}
+const isCli =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
 
-console.log(CHECK_ONLY ? 'OK: all configs in sync' : 'OK: sync complete');
+if (isCli) {
+  const checkOnly = process.argv.includes('--check');
+  const res = syncConfigs({ checkOnly });
+  if (checkOnly && res.drifted) {
+    process.exit(1);
+  }
+}

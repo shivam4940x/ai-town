@@ -29,6 +29,17 @@ export const DEFAULT_AGENTS = {
   enabled: [],
 };
 
+export const DEFAULT_INTEGRATIONS = {
+  preferences: {
+    enabled: true,
+    userDir: '',
+  },
+  herdr: {
+    enabled: true,
+    fallback: 'shell',
+  },
+};
+
 const isPlainObject = (val) => val !== null && typeof val === 'object' && !Array.isArray(val);
 
 /** Resolve a CLI executable path in PATH using `where.exe` on Windows or `which` on POSIX. */
@@ -139,9 +150,54 @@ export function upsertEnvFile(root, updates) {
   return { envPath, created: !existed };
 }
 
-/** Load `local.config.json` if present, falling back to parent folder for `projectsRoot`. */
-export function loadLocalConfig(root) {
-  const configPath = path.join(root, 'local.config.json');
+/** Resolve personal preferences root (`AI_TOWN_USER_DIR` in env/`.env`, else `~/.ai-town`). */
+export function getUserPrefsDir(root = getRootDir(), dotEnv = null, env = process.env) {
+  const fromEnv = typeof env?.AI_TOWN_USER_DIR === 'string' ? env.AI_TOWN_USER_DIR.trim() : '';
+  if (fromEnv) return resolveUserPath(fromEnv);
+  const parsedEnv = dotEnv ?? parseEnvFile(root);
+  const fromDotEnv =
+    typeof parsedEnv?.values?.AI_TOWN_USER_DIR === 'string'
+      ? parsedEnv.values.AI_TOWN_USER_DIR.trim()
+      : '';
+  if (fromDotEnv) return resolveUserPath(fromDotEnv);
+  return path.join(getHomeDir(), '.ai-town');
+}
+
+function normalizeIntegrations(rawIntegrations) {
+  const raw = isPlainObject(rawIntegrations) ? rawIntegrations : {};
+  const rawPrefs = isPlainObject(raw.preferences) ? raw.preferences : {};
+  const rawHerdr = isPlainObject(raw.herdr) ? raw.herdr : {};
+  const rawUserDir = typeof rawPrefs.userDir === 'string' ? rawPrefs.userDir.trim() : '';
+
+  return {
+    preferences: {
+      enabled:
+        typeof rawPrefs.enabled === 'boolean'
+          ? rawPrefs.enabled
+          : DEFAULT_INTEGRATIONS.preferences.enabled,
+      userDir: rawUserDir ? resolveUserPath(rawUserDir) : DEFAULT_INTEGRATIONS.preferences.userDir,
+    },
+    herdr: {
+      enabled:
+        typeof rawHerdr.enabled === 'boolean'
+          ? rawHerdr.enabled
+          : DEFAULT_INTEGRATIONS.herdr.enabled,
+      fallback:
+        typeof rawHerdr.fallback === 'string' && rawHerdr.fallback.trim()
+          ? rawHerdr.fallback.trim().toLowerCase()
+          : DEFAULT_INTEGRATIONS.herdr.fallback,
+    },
+  };
+}
+
+/** Load `local.config.json` from `USER_PREFS_DIR` first, falling back to repo root. */
+export function loadLocalConfig(root, opts = {}) {
+  const userPrefsDir = opts.userPrefsDir
+    ? resolveUserPath(opts.userPrefsDir)
+    : getUserPrefsDir(root, opts.dotEnv, opts.env);
+  const userConfigPath = path.join(userPrefsDir, 'local.config.json');
+  const repoConfigPath = path.join(root, 'local.config.json');
+  const configPath = fs.existsSync(userConfigPath) ? userConfigPath : repoConfigPath;
   const defaultProjectsRoot = path.dirname(root);
 
   if (!fs.existsSync(configPath)) {
@@ -149,11 +205,13 @@ export function loadLocalConfig(root) {
       exists: false,
       valid: false,
       configPath,
+      userPrefsDir,
       projectsRoot: defaultProjectsRoot,
       extraAllowedPaths: [],
       roles: {},
       personalization: { ...DEFAULT_PERSONALIZATION },
       agents: { ...DEFAULT_AGENTS },
+      integrations: normalizeIntegrations(null),
       raw: null,
     };
   }
@@ -187,11 +245,13 @@ export function loadLocalConfig(root) {
       exists: true,
       valid: hasProjectsRoot,
       configPath,
+      userPrefsDir,
       projectsRoot,
       extraAllowedPaths,
       roles,
       personalization,
       agents: { supported: supportedAgents, enabled: enabledAgents },
+      integrations: normalizeIntegrations(parsed.integrations),
       raw: parsed,
     };
   } catch {
@@ -199,11 +259,13 @@ export function loadLocalConfig(root) {
       exists: true,
       valid: false,
       configPath,
+      userPrefsDir,
       projectsRoot: defaultProjectsRoot,
       extraAllowedPaths: [],
       roles: {},
       personalization: { ...DEFAULT_PERSONALIZATION },
       agents: { ...DEFAULT_AGENTS },
+      integrations: normalizeIntegrations(null),
       raw: null,
     };
   }

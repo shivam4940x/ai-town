@@ -12,5 +12,15 @@
   "agents": {
     "supported": ["agy", "opencode", "kilo", "pi", "hermes", "claude"],
     "enabled": []
+  },
+  "integrations": {
+    "preferences": {
+      "enabled": true,
+      "userDir": ""
+    },
+    "herdr": {
+      "enabled": true,
+      "fallback": "shell"
+    }
   }
 }
