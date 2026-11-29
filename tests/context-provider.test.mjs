@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after, describe, it } from 'node:test';
+import { afterAll, describe, it } from 'bun:test';
 import { getRootDir, getUserPrefsDir, loadLocalConfig } from '../scripts/common.mjs';
 import {
   createContextProvider,
@@ -62,7 +62,7 @@ function createFakeRepo() {
   return root;
 }
 
-after(() => {
+afterAll(() => {
   for (const dir of tempDirs) {
     fs.rmSync(dir, { recursive: true, force: true });
   }

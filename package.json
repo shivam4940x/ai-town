@@ -1,0 +1,12 @@
+{
+  "name": "ai-town",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun test tests",
+    "sync": "bun scripts/sync-configs.mjs",
+    "check": "bun scripts/sync-configs.mjs --check",
+    "doctor": "bun scripts/doctor.mjs",
+    "bootstrap": "bun scripts/bootstrap.mjs"
+  }
+}

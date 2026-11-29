@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { after, describe, it } from 'node:test';
+import { afterAll, describe, it } from 'bun:test';
 import { DEFAULT_INTEGRATIONS, getRootDir, loadLocalConfig } from '../scripts/common.mjs';
 import { createContextProvider } from '../scripts/adapters/context-provider.mjs';
 import { createRuntimeAdapter } from '../scripts/adapters/runtime-adapter.mjs';
@@ -16,7 +16,7 @@ function makeTempDir() {
   return dir;
 }
 
-after(() => {
+afterAll(() => {
   for (const dir of tempDirs) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -136,16 +136,17 @@ describe('ContextProvider (self-contained fallback)', () => {
   });
 });
 
-describe('RuntimeAdapter (Windows manual/shell fallback + M3 hc stub)', () => {
-  it('reports shell fallback in probe() when hc is missing or stubbed', () => {
+describe('RuntimeAdapter (Windows manual/shell fallback)', () => {
+  it('reports shell fallback in probe() when hc is missing or disabled', () => {
     const missingHc = createRuntimeAdapter({
       root: REPO_ROOT,
       config: { integrations: DEFAULT_INTEGRATIONS },
       commandResolver: () => null,
     });
     const p1 = missingHc.probe();
-    assert.equal(p1.available, true);
+    assert.equal(p1.available, false);
     assert.equal(p1.runtime, 'shell');
+    assert.equal(p1.state, 'MISSING');
     assert.equal(p1.herdrDetected, false);
 
     const disabledHerdr = createRuntimeAdapter({
@@ -153,7 +154,10 @@ describe('RuntimeAdapter (Windows manual/shell fallback + M3 hc stub)', () => {
       config: { integrations: { ...DEFAULT_INTEGRATIONS, herdr: { enabled: false, fallback: 'shell' } } },
     });
     const p2 = disabledHerdr.probe();
+    assert.equal(p2.available, false);
     assert.equal(p2.runtime, 'shell');
+    assert.equal(p2.state, 'DISABLED');
+    assert.equal(p2.healthy, true);
     assert.equal(p2.degraded, false);
   });
 
@@ -161,12 +165,14 @@ describe('RuntimeAdapter (Windows manual/shell fallback + M3 hc stub)', () => {
     const runtime = createRuntimeAdapter({
       root: REPO_ROOT,
       config: { integrations: DEFAULT_INTEGRATIONS },
+      commandResolver: () => null,
     });
 
     const spawned = runtime.spawn({
       name: 'echo-test',
       command: process.execPath,
       args: ['-e', 'console.log("line1"); console.log("line2");'],
+      bg: false,
     });
     assert.equal(spawned.status, 'done');
     assert.equal(spawned.exitCode, 0);
@@ -188,6 +194,7 @@ describe('RuntimeAdapter (Windows manual/shell fallback + M3 hc stub)', () => {
     const runtime = createRuntimeAdapter({
       root: REPO_ROOT,
       config: { integrations: DEFAULT_INTEGRATIONS },
+      commandResolver: () => null,
     });
 
     const manual = runtime.spawn({

@@ -4,7 +4,7 @@ This directory (`<AI_TOWN_ROOT>`) is the **single unified home** for all configs
 
 ## Minimum Requirements & Supported Harnesses
 
-- **Core Infrastructure (Required):** `hc` (Herdr), `node`, `git`, and `npx`.
+- **Core Infrastructure (Required):** `bun`, `hc` (Herdr), `node`, `git`, and `npx`.
 - **Supported Harnesses (Pick Any):** `agy` (Antigravity), `opencode` (OpenCode), `kilo` (Kilo), `pi` (Pi), `hermes` (Hermes), and `claude` (Claude Code).
 - **No Mandatory Agent:** None of the individual harnesses is required on its own — you only need **at least one installed harness** to serve as **Master** (Coordinator/Lead), plus whichever harnesses you want for other roles.
 - **Device Availability:** Always check `temp/device-status.json` (or `hc ls`) before dispatching and skip unavailable harnesses gracefully on secondary machines.
@@ -12,11 +12,11 @@ This directory (`<AI_TOWN_ROOT>`) is the **single unified home** for all configs
 ## Default Unassigned Roles & Onboarding Gate
 
 - **No Default Roles:** Out of the box, **no harness is assigned a role** (`local.config.json` starts with `"roles": {}`).
-- **Configure First (Using Any Installed Harness or `bootstrap.mjs`):** Whenever `local.config.json` is missing `roles` or `"roles": {}` is empty, **do not assume default roles or dispatch multi-agent work**. Guide the user from whichever harness they opened (or via `node scripts/bootstrap.mjs --configure`) to configure `local.config.json` before delegating tasks:
+- **Configure First (Using Any Installed Harness or `bootstrap.mjs`):** Whenever `local.config.json` is missing `roles` or `"roles": {}` is empty, **do not assume default roles or dispatch multi-agent work**. Guide the user from whichever harness they opened (or via `bun scripts/bootstrap.mjs --configure`) to configure `local.config.json` before delegating tasks:
   1. **Master & Agent Roles (`roles`):** Choose which installed harness acts as `master` (Coordinator/Lead — e.g. `claude`, `opencode`, `agy`, `kilo`, `pi`, or `hermes`) and assign roles (`builder`, `scout`, `ops`) to any other installed harnesses.
   2. **Harness Support (`agents`, `projectsRoot`, `extraAllowedPaths`):** Enable active harnesses, project workspace paths, and any extra repo directories.
   3. **Personalizations (`personalization`):** User preferences such as `ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, response verbosity, and workflow `notes`.
-  4. **Sync & Verify:** Run `node scripts/sync-configs.mjs` and `node scripts/doctor.mjs` so each harness receives the permissions matching its configured role.
+  4. **Sync & Verify:** Run `bun scripts/sync-configs.mjs` and `bun scripts/doctor.mjs` so each harness receives the permissions matching its configured role.
 
 ## Role Boundaries (Applied Once Configured)
 
@@ -42,7 +42,7 @@ Harnesses only assume the roles explicitly configured for them in `local.config.
 2. **Single-Writer Rule:** Only one writer may edit a given Git working tree at a time. Parallel writers must use separate `git worktree` checkouts.
 3. **Memory Write-Gate:** Only harnesses explicitly granted memory-write roles (`master` or `ops`) may write to `agent-memory-mcp` or `memory/projects/<name>/notes.md`. Builders and Scouts are read-only on `memory/`.
 4. **Handoff Protocol:** All delegated work uses numbered Markdown briefs in `temp/tasks/<id>-<role>.md` and writes results to `temp/reports/<id>-<role>.md`.
-5. **Output & Side-Panel Delivery:** Always save final output responses/commands inside `temp/responses/` and also send/display them in the panel just beside the current one (`hc ls` / `hc send`) so they are easy to copy.
+5. **User Response Logging & Side-Panel Delivery (All Harnesses, Repo-Wide Rule):** Across all AI harnesses (`agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude`), whenever a human user interacts, save every final user-facing response inside `temp/responses/` using `dd-mm-yyyy/hh-mm-ss-<title>.md` (or `dd-mm-yyyy/hh-mm-ss.md` if untitled; hyphens replace `:` because Windows forbids `:` in filenames). **Never record A2A (agent-to-agent) responses** (`hc send`, subagent replies, `temp/tasks/`, `temp/reports/`) in `temp/responses/`. When inside Herdr (`hc`), also send/display user-facing outputs in the adjacent panel (`hc ls` / `hc send`) so they are easy to copy. Do not append the response in the panel, instead overwirte the response.
 6. **Device Availability Check:** Before dispatching, check `temp/device-status.json` (or `hc ls`) and skip unavailable harnesses gracefully on secondary machines.
 
 ## Resource Layout (`<AI_TOWN_ROOT>`)

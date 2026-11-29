@@ -1,0 +1,259 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, it } from 'bun:test';
+import { pathToFileURL } from 'node:url';
+import {
+  applyCompactionContext,
+  applyToolExecuteAfter,
+  checkToolExecuteBefore,
+  createGuardrailsPlugin,
+  redactSecrets,
+} from '../plugins/ai-town-guardrails.js';
+import { getRootDir } from '../scripts/common.mjs';
+import { syncConfigs } from '../scripts/sync-configs.mjs';
+
+const REPO_ROOT = getRootDir();
+const tempDirs = [];
+
+function makeTempDir() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-m3-'));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterAll(() => {
+  for (const dir of tempDirs) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe('OpenCode guardrail plugin rules', () => {
+  const homeDir = 'C:\\Users\\tester';
+  const rootDir = 'C:\\Users\\tester\\ai-town';
+  const userPrefsDir = 'C:\\Users\\tester\\.ai-town';
+
+  it('blocks .env, ~/.ssh, and private keys while allowing .env.example', () => {
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'read', args: { filePath: `${rootDir}\\.env` }, homeDir, rootDir, userPrefsDir }),
+      /\.env secret file/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'write', args: { filePath: `${rootDir}\\.env.local` }, homeDir, rootDir, userPrefsDir }),
+      /\.env secret file/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'cat .env' }, homeDir, rootDir, userPrefsDir }),
+      /\.env files/,
+    );
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'read', args: { filePath: `${rootDir}\\.env.example` }, homeDir, rootDir, userPrefsDir }),
+    );
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'bash', args: { command: 'Get-Content .env.example' }, homeDir, rootDir, userPrefsDir }),
+    );
+
+    for (const secretPath of [
+      '~/.ssh/config',
+      `${homeDir}\\.ssh\\known_hosts`,
+      `${rootDir}\\certs\\server.pem`,
+      `${rootDir}\\api.key`,
+      `${homeDir}\\id_rsa`,
+      `${homeDir}\\id_ed25519`,
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'read', args: { filePath: secretPath }, homeDir, rootDir, userPrefsDir }),
+        /prohibited/,
+      );
+    }
+
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'type ~/.ssh/id_ed25519' }, homeDir, rootDir, userPrefsDir }),
+      /prohibited/,
+    );
+  });
+
+  it('blocks writes to USER_PREFS_DIR/preferences/ while allowing reads', () => {
+    const prefFile = `${userPrefsDir}\\preferences\\TELOS.md`;
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'read', args: { filePath: prefFile }, homeDir, rootDir, userPrefsDir }),
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'edit', args: { filePath: prefFile }, homeDir, rootDir, userPrefsDir }),
+      /read-only preferences/,
+    );
+  });
+
+  it('enforces Memory Write-Gate for builder/scout vs master/ops', () => {
+    const memTarget = `${rootDir}\\memory\\projects\\demo\\notes.md`;
+
+    for (const role of ['builder', 'scout', '']) {
+      assert.throws(
+        () =>
+          checkToolExecuteBefore({
+            tool: 'write',
+            args: { filePath: memTarget },
+            homeDir,
+            rootDir,
+            userPrefsDir,
+            role,
+          }),
+        /Memory Write-Gate/,
+      );
+    }
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'read',
+        args: { filePath: memTarget },
+        homeDir,
+        rootDir,
+        userPrefsDir,
+        role: 'builder',
+      }),
+    );
+
+    for (const role of ['master', 'ops']) {
+      assert.doesNotThrow(() =>
+        checkToolExecuteBefore({
+          tool: 'write',
+          args: { filePath: memTarget },
+          homeDir,
+          rootDir,
+          userPrefsDir,
+          role,
+        }),
+      );
+    }
+  });
+
+  it('redacts secret patterns in tool.execute.after', () => {
+    const raw = [
+      '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAtest\n-----END RSA PRIVATE KEY-----',
+      'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdef123456',
+      'OPENAI=sk-proj-abc123def456ghi789jkl012',
+      'GH=ghp_1234567890abcdefghij1234567890ab',
+      'GOOGLE=AIzaSyDummyKeyValue1234567890abcd',
+      'AWS_ID=AKIAIOSFODNN7EXAMPLE',
+      'aws_secret_access_key=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+    ].join('\n');
+
+    const cleaned = redactSecrets(raw);
+    assert.doesNotMatch(cleaned, /BEGIN RSA PRIVATE KEY/);
+    assert.doesNotMatch(cleaned, /eyJhbGciOiJIUzI1NiJ9/);
+    assert.doesNotMatch(cleaned, /sk-proj-abc/);
+    assert.doesNotMatch(cleaned, /ghp_12345/);
+    assert.doesNotMatch(cleaned, /AIzaSyDummy/);
+    assert.doesNotMatch(cleaned, /AKIAIOSFODNN7EXAMPLE/);
+    assert.doesNotMatch(cleaned, /wJalrXUtnFEMI/);
+    assert.match(cleaned, /\[REDACTED\]/);
+
+    const out = { output: 'token=ghp_1234567890abcdefghij1234567890ab' };
+    applyToolExecuteAfter({ tool: 'bash', args: { command: 'echo ok' } }, out);
+    assert.equal(out.output, 'token=[REDACTED]');
+  });
+
+  it('tracks modified files and temp/tasks briefs across hooks for compaction recovery', async () => {
+    const plugin = createGuardrailsPlugin({
+      homeDir,
+      rootDir,
+      userPrefsDir,
+      role: 'builder',
+    });
+
+    await plugin['tool.execute.before'](
+      { tool: 'read', callID: 'c1' },
+      { args: { filePath: `${rootDir}\\temp\\tasks\\001-builder.md` } },
+    );
+    await plugin['tool.execute.after'](
+      { tool: 'read', callID: 'c1' },
+      { output: 'Task brief loaded' },
+    );
+
+    await plugin['tool.execute.before'](
+      { tool: 'edit', callID: 'c2' },
+      { args: { filePath: `${rootDir}\\src\\index.js` } },
+    );
+    await plugin['tool.execute.after'](
+      { tool: 'edit', callID: 'c2' },
+      { output: 'Updated src/index.js' },
+    );
+
+    const compactOut = { context: [] };
+    await plugin['experimental.session.compacting']({}, compactOut);
+    assert.equal(compactOut.context.length, 1);
+    assert.match(compactOut.context[0], /001-builder\.md/);
+    assert.match(compactOut.context[0], /index\.js/);
+
+    const emptyOut = { context: [] };
+    applyCompactionContext(emptyOut, { modifiedFiles: new Set(), taskBriefs: new Set() });
+    assert.equal(emptyOut.context.length, 0);
+  });
+
+  it('renders and syncs plugins/ai-town-guardrails.js as valid ESM loadable by Node and OpenCode', async () => {
+    const root = makeTempDir();
+    const home = makeTempDir();
+    const userDir = makeTempDir();
+
+    for (const rel of [
+      'mcp/mcp.json',
+      'configs/opencode/opencode.json',
+      'configs/kilo/kilo.jsonc',
+      'configs/pi/settings.json',
+      'configs/herdr/settings.json',
+      'configs/herdr/keys.json',
+      'configs/hermes/config.yaml',
+      'configs/claude-code/CLAUDE.md',
+      'plugins/ai-town-guardrails.js',
+    ]) {
+      const dst = path.join(root, rel);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(path.join(REPO_ROOT, rel), dst);
+    }
+
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: root, roles: { opencode: 'builder' } }),
+      'utf8',
+    );
+
+    const syncedPluginPath = path.join(home, '.config', 'opencode', 'plugins', 'ai-town-guardrails.js');
+    fs.mkdirSync(path.dirname(syncedPluginPath), { recursive: true });
+    fs.writeFileSync(syncedPluginPath, '// legacy plugin\n', 'utf8');
+
+    const res = syncConfigs({
+      root,
+      homeDir: home,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(res.ok, true);
+    assert.equal(fs.readFileSync(`${syncedPluginPath}.ai-town.bak`, 'utf8'), '// legacy plugin\n');
+
+    const checkRes = syncConfigs({
+      root,
+      homeDir: home,
+      userPrefsDir: userDir,
+      checkOnly: true,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(checkRes.drifted, false);
+
+    // Import rendered file directly to verify valid Windows path escaping & ESM exports
+    const mod = await import(`${pathToFileURL(syncedPluginPath).href}?t=${Date.now()}`);
+    const hooks = await mod.default({ directory: root });
+    await assert.rejects(
+      () =>
+        hooks['tool.execute.before'](
+          { tool: 'write', callID: 'm1' },
+          { args: { filePath: path.join(root, 'memory', 'projects', 'app', 'notes.md') } },
+        ),
+      /Memory Write-Gate/,
+    );
+  });
+});

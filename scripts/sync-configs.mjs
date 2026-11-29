@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -260,6 +260,14 @@ export function syncConfigs(opts = {}) {
 
   const hermesCfgRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars);
   const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
+  const guardrailsSrc = path.join(root, 'plugins', 'ai-town-guardrails.js');
+  const guardrailsRendered = fs.existsSync(guardrailsSrc)
+    ? fs
+        .readFileSync(guardrailsSrc, 'utf8')
+        .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
+        .replace(/\{\{AI_TOWN_USER_DIR\}\}/g, escapeJsonValue(localCfg.userPrefsDir))
+        .replace(/\{\{OPENCODE_ROLE\}\}/g, escapeJsonValue(String(roles.opencode || '').trim()))
+    : null;
 
   const syncTargets = [
     {
@@ -267,6 +275,15 @@ export function syncConfigs(opts = {}) {
       content: `${JSON.stringify(openCodeCfg, null, 2)}\n`,
       backupOnce: true,
     },
+    ...(guardrailsRendered !== null
+      ? [
+          {
+            target: path.join(home, '.config', 'opencode', 'plugins', 'ai-town-guardrails.js'),
+            content: guardrailsRendered,
+            backupOnce: true,
+          },
+        ]
+      : []),
     {
       target: path.join(home, '.config', 'kilo', 'kilo.jsonc'),
       content: `${JSON.stringify(kiloCfg, null, 2)}\n`,

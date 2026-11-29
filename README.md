@@ -4,7 +4,7 @@ Portable multi-agent orchestration hub unifying configs, skills, MCP servers, pl
 
 ## Requirements
 
-- **Core Infrastructure (Required):** `hc` (Herdr), `node`, `git`, and `npx`
+- **Core Infrastructure:** `bun`, `hc` (Herdr), `git`, `node`, and `npx`
 - **Supported Harnesses (Pick Any):** `agy` (Antigravity), `opencode` (OpenCode), `kilo` (Kilo), `pi` (Pi), `hermes` (Hermes), and `claude` (Claude Code)
 - **Zero Lock-In:** No single harness is mandatory — choose **any installed harness** as your `master` (Coordinator/Lead), such as `claude`, `opencode`, `agy`, `kilo`, `pi`, or `hermes`.
 
@@ -13,17 +13,17 @@ Portable multi-agent orchestration hub unifying configs, skills, MCP servers, pl
 ```sh
 git clone <repo-url> ai-town
 cd ai-town
-node scripts/bootstrap.mjs
+bun scripts/bootstrap.mjs
 # optional flags for non-interactive or quick setup:
-node scripts/bootstrap.mjs --master claude --role opencode=builder --projects-root ~/Projects
+bun scripts/bootstrap.mjs --master claude --role opencode=builder --projects-root ~/Projects
 # skip prompts with defaults:
-node scripts/bootstrap.mjs --yes
+bun scripts/bootstrap.mjs --yes
 ```
 
 1. **`bootstrap.mjs`** detects the repo root and writes `.env` (`AI_TOWN_ROOT=...`, see [`.env.example`](./.env.example)), runs an interactive setup wizard in a terminal (or accepts `--projects-root`, `--master`, `--role <harness>=<role>`, `--configure`, `--yes`) to let you choose which harnesses to keep, which harness is `master`, worker roles, and personalizations in `local.config.json`, initializes gitignored runtime directories (`temp/`, `sessions/pi/`, `memory/agent-memory-db/`), links `.agents/skills` → `skills/`, renders configs via `sync-configs.mjs`, and runs `doctor.mjs`.
-2. **Configure `master`, roles & personalizations:** By default, **no harness has an assigned role** (`"roles": {}` in `local.config.json`). Open **any installed harness** (or pass `--master <harness>` to `bootstrap.mjs`) to configure which harness is `master`, assign worker roles (`builder`, `scout`, `ops`), and set personalizations (`defaultBranch`, `commitStyle`, `preferredSkills`, custom notes), then run `node scripts/sync-configs.mjs` and `node scripts/doctor.mjs`.
-3. **`doctor.mjs`** checks required CLIs (`node`, `git`, `npx`, `hc`), installed harnesses, `.env`, `master & roles` configuration, and config sync health, then writes `temp/device-status.json`.
-4. **`sync-configs.mjs`** renders `{{AI_TOWN_ROOT}}`, `{{HOME}}`, `{{PROJECTS_ROOT}}`, and `{{EXE_EXT}}` into each installed harness's home config directory and adjusts permissions to match the roles configured in `local.config.json`. Run `node scripts/sync-configs.mjs --check` to verify no drift.
+2. **Configure `master`, roles & personalizations:** By default, **no harness has an assigned role** (`"roles": {}` in `local.config.json`). Open **any installed harness** (or pass `--master <harness>` to `bootstrap.mjs`) to configure which harness is `master`, assign worker roles (`builder`, `scout`, `ops`), and set personalizations (`defaultBranch`, `commitStyle`, `preferredSkills`, custom notes), then run `bun scripts/sync-configs.mjs` and `bun scripts/doctor.mjs` (or `bun run sync` / `bun run doctor`).
+3. **`doctor.mjs`** checks core CLIs, installed harnesses, `.env`, `master & roles` configuration, and config sync health, then writes `temp/device-status.json`.
+4. **`sync-configs.mjs`** renders `{{AI_TOWN_ROOT}}`, `{{HOME}}`, `{{PROJECTS_ROOT}}`, and `{{EXE_EXT}}` into each installed harness's home config directory and adjusts permissions to match the roles configured in `local.config.json`. Run `bun scripts/sync-configs.mjs --check` (or `bun run check`) to verify no drift.
 
 ## Local Environment & Configuration
 
@@ -71,3 +71,5 @@ Example role assignment (using Claude Code as Master and OpenCode as Builder):
 ## License
 
 [MIT License](./LICENSE)
+
+See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for third-party open-source attributions.
