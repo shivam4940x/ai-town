@@ -9,7 +9,9 @@ import {
   applyToolExecuteAfter,
   checkToolExecuteBefore,
   createGuardrailsPlugin,
+  detectGitCheckoutKind,
   redactSecrets,
+  resolveRealPath,
 } from '../plugins/ai-town-guardrails.js';
 import { getRootDir } from '../scripts/common.mjs';
 import { syncConfigs } from '../scripts/sync-configs.mjs';
@@ -254,6 +256,227 @@ describe('OpenCode guardrail plugin rules', () => {
           { args: { filePath: path.join(root, 'memory', 'projects', 'app', 'notes.md') } },
         ),
       /Memory Write-Gate/,
+    );
+  });
+});
+
+// ── M5 Tests: Junction Escape, detectGitCheckoutKind, Destructive Shell, Worktree ──────────────
+
+import {
+  detectGitCheckoutKind,
+  resolveRealPath,
+} from '../plugins/ai-town-guardrails.js';
+
+describe('M5 guardrail hardening', () => {
+  const homeDir = 'C:\\Users\\tester';
+  const rootDir = 'C:\\Users\\tester\\ai-town';
+  const userPrefsDir = 'C:\\Users\\tester\\.ai-town';
+
+  // ── detectGitCheckoutKind ────────────────────────────────────────────────────
+
+  it('detectGitCheckoutKind: primary checkout (.git dir)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-gck-'));
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    assert.equal(detectGitCheckoutKind(tmpDir), 'primary');
+    // A file inside the primary checkout
+    fs.writeFileSync(path.join(tmpDir, 'file.txt'), 'x');
+    assert.equal(detectGitCheckoutKind(path.join(tmpDir, 'file.txt')), 'primary');
+  });
+
+  it('detectGitCheckoutKind: worktree (.git file)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-gck-'));
+    tempDirs.push(tmpDir);
+    fs.writeFileSync(path.join(tmpDir, '.git'), 'gitdir: /main/.git/worktrees/feature');
+    assert.equal(detectGitCheckoutKind(tmpDir), 'worktree');
+  });
+
+  it('detectGitCheckoutKind: none (no .git anywhere)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-gck-'));
+    tempDirs.push(tmpDir);
+    // Isolated temp dir with no .git
+    assert.equal(detectGitCheckoutKind(tmpDir), 'none');
+  });
+
+  // ── Destructive shell guard ──────────────────────────────────────────────────
+
+  it('blocks git reset --hard', () => {
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'git reset --hard HEAD~1' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+      /git reset --hard/,
+    );
+  });
+
+  it('blocks git push --force and git push -f', () => {
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'git push origin main --force' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+      /git push --force/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'git push -f origin main' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+      /git push --force/,
+    );
+  });
+
+  it('blocks rm -rf targeting home, root, or drive root', () => {
+    for (const cmd of [
+      'rm -rf $HOME',
+      'rm -rf ~',
+      'rm -rf %USERPROFILE%',
+      'rm -rf /',
+      'rm -rf C:\\',
+      `rm -rf ${homeDir}`,
+      `rm -rf ${rootDir}`,
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({
+          tool: 'bash',
+          args: { command: cmd },
+          homeDir, rootDir, userPrefsDir,
+        }),
+        /destructive recursive deletion/,
+        `expected block for: ${cmd}`,
+      );
+    }
+  });
+
+  it('blocks Remove-Item -Recurse -Force targeting home/root', () => {
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'Remove-Item -Recurse -Force $env:USERPROFILE' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+      /destructive recursive deletion/,
+    );
+  });
+
+  it('allows safe rm -rf on a subdir (not home/root/drive)', () => {
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'rm -rf ./dist' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+    );
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'rm -rf ./node_modules' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+    );
+  });
+
+  it('allows git reset --soft HEAD~1 (not destructive)', () => {
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'git reset --soft HEAD~1' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+    );
+  });
+
+  // ── Worktree / Single-Writer check ───────────────────────────────────────────
+
+  it('worktree check: blocks builder write in primary checkout when AI_TOWN_WORKTREE_REQUIRED=1', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-wt-'));
+    tempDirs.push(tmpDir);
+    // Create a primary checkout (.git dir)
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    fs.writeFileSync(targetFile, '');
+
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'write',
+        args: { filePath: targetFile },
+        homeDir: os.homedir(),
+        rootDir: tmpDir,
+        userPrefsDir: path.join(os.homedir(), '.ai-town'),
+        role: 'builder',
+        env: { AI_TOWN_WORKTREE_REQUIRED: '1' },
+      }),
+      /Single-Writer Rule/,
+    );
+  });
+
+  it('worktree check: allows builder write in worktree (.git file) when AI_TOWN_WORKTREE_REQUIRED=1', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-wt-'));
+    tempDirs.push(tmpDir);
+    // Create a worktree (.git file)
+    fs.writeFileSync(path.join(tmpDir, '.git'), 'gitdir: /main/.git/worktrees/feat');
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    fs.writeFileSync(targetFile, '');
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'write',
+        args: { filePath: targetFile },
+        homeDir: os.homedir(),
+        rootDir: tmpDir,
+        userPrefsDir: path.join(os.homedir(), '.ai-town'),
+        role: 'builder',
+        env: { AI_TOWN_WORKTREE_REQUIRED: '1' },
+      }),
+    );
+  });
+
+  it('worktree check: allows master role to write in primary checkout when AI_TOWN_WORKTREE_REQUIRED=1', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-wt-'));
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    fs.writeFileSync(targetFile, '');
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'write',
+        args: { filePath: targetFile },
+        homeDir: os.homedir(),
+        rootDir: tmpDir,
+        userPrefsDir: path.join(os.homedir(), '.ai-town'),
+        role: 'master',
+        env: { AI_TOWN_WORKTREE_REQUIRED: '1' },
+      }),
+    );
+  });
+
+  it('worktree check: allows builder write to temp/reports/ in primary checkout when AI_TOWN_WORKTREE_REQUIRED=1', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-wt-'));
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    const reportsDir = path.join(tmpDir, 'temp', 'reports');
+    fs.mkdirSync(reportsDir, { recursive: true });
+    const targetFile = path.join(reportsDir, '001-builder.md');
+    fs.writeFileSync(targetFile, '');
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'write',
+        args: { filePath: targetFile },
+        homeDir: os.homedir(),
+        rootDir: tmpDir,
+        userPrefsDir: path.join(os.homedir(), '.ai-town'),
+        role: 'builder',
+        env: { AI_TOWN_WORKTREE_REQUIRED: '1' },
+      }),
     );
   });
 });

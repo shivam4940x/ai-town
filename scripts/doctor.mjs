@@ -7,14 +7,34 @@ import {
   findMasterAgent,
   getRootDir,
   loadLocalConfig,
+  normalizeDoctor,
   normalizePathForCompare,
   parseEnvFile,
   resolveCommand,
   SUPPORTED_HARNESSES,
 } from './common.mjs';
+import { createRuntimeAdapter } from './adapters/runtime-adapter.mjs';
+import { createContextProvider } from './adapters/context-provider.mjs';
 
 const ROOT = getRootDir(import.meta.url);
-const CORE_CLIS = ['node', 'git', 'npx', 'hc'];
+
+// Core CLIs: only bun + git are strictly required.
+const CORE_CLIS = ['bun', 'git'];
+// Optional / harness-dependent.
+const OPTIONAL_CLIS = ['node', 'npx'];
+
+// ── CLI argument parsing ──────────────────────────────────────────────────────
+
+const args = process.argv.slice(2);
+const declineIdx = args.indexOf('--decline');
+const undeclineIdx = args.indexOf('--undecline');
+
+if (declineIdx !== -1 || undeclineIdx !== -1) {
+  await runDeclineCommand({ args, declineIdx, undeclineIdx });
+  process.exit(0);
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 function checkCoreClis(names) {
   const results = {};
@@ -29,9 +49,37 @@ function checkCoreClis(names) {
   return results;
 }
 
-function checkHarnesses(names, roles) {
+function checkOptionalClis(names, declined) {
   const results = {};
   for (const name of names) {
+    if (declined.includes(name)) {
+      results[name] = { status: 'DECLINED', path: null, detail: `${name} check declined by user` };
+      continue;
+    }
+    const resolvedPath = resolveCommand(name);
+    results[name] = {
+      status: resolvedPath ? 'OK' : 'MISSING',
+      path: resolvedPath,
+      detail: resolvedPath
+        ? `${resolvedPath} (optional / harness-dependent)`
+        : `${name} not found in PATH (optional — required if opencode or npm-based MCPs are enabled)`,
+    };
+  }
+  return results;
+}
+
+function checkHarnesses(names, roles, declined) {
+  const results = {};
+  for (const name of names) {
+    if (declined.includes(name)) {
+      results[name] = {
+        status: 'DECLINED',
+        path: null,
+        role: null,
+        detail: `${name} check declined by user`,
+      };
+      continue;
+    }
     const resolvedPath = resolveCommand(name);
     const assignedRole =
       typeof roles[name] === 'string' && roles[name].trim() ? roles[name].trim() : null;
@@ -48,7 +96,7 @@ function checkHarnesses(names, roles) {
 
 function checkDotEnv(dotEnv) {
   if (!dotEnv.exists) {
-    return { status: 'MISSING', detail: '.env not found (run node scripts/bootstrap.mjs)' };
+    return { status: 'MISSING', detail: '.env not found (run bun scripts/bootstrap.mjs)' };
   }
   const envVal = dotEnv.values.AI_TOWN_ROOT;
   if (!envVal) {
@@ -90,8 +138,7 @@ function checkRolesConfig(localCfg, harnesses) {
   if (entries.length === 0) {
     return {
       status: 'MISSING',
-      detail:
-        'no roles assigned — open any installed harness or run bootstrap --master <harness>',
+      detail: 'no roles assigned — open any installed harness or run bootstrap --master <harness>',
     };
   }
   const masterAgent = findMasterAgent(localCfg.roles);
@@ -165,17 +212,73 @@ function printSection(title, entries) {
   }
 }
 
+// ── Decline / Undecline command ───────────────────────────────────────────────
+
+export async function runDeclineCommand({ args, declineIdx, undeclineIdx, root = ROOT }) {
+  const localCfg = loadLocalConfig(root);
+  const configPath = localCfg.configPath;
+
+  // Load raw JSON (create minimal if missing)
+  let raw;
+  if (fs.existsSync(configPath)) {
+    try {
+      raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    } catch {
+      raw = {};
+    }
+  } else {
+    raw = {};
+  }
+
+  if (!raw.doctor || typeof raw.doctor !== 'object') raw.doctor = { declined: [] };
+  if (!Array.isArray(raw.doctor.declined)) raw.doctor.declined = [];
+
+  if (declineIdx !== -1) {
+    const names = args.slice(declineIdx + 1).filter((a) => !a.startsWith('--'));
+    for (const name of names) {
+      if (!raw.doctor.declined.includes(name)) raw.doctor.declined.push(name);
+    }
+    console.log(`[doctor] Declined: ${names.join(', ')}`);
+  }
+
+  if (undeclineIdx !== -1) {
+    const names = args.slice(undeclineIdx + 1).filter((a) => !a.startsWith('--'));
+    raw.doctor.declined = raw.doctor.declined.filter((d) => !names.includes(d));
+    console.log(`[doctor] Un-declined: ${names.join(', ')}`);
+  }
+
+  fs.writeFileSync(configPath, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
+  console.log(`[doctor] Wrote updated config to ${configPath}`);
+}
+
+// ── Main doctor run ───────────────────────────────────────────────────────────
+
 const dotEnv = parseEnvFile(ROOT);
 const localCfg = loadLocalConfig(ROOT);
-const coreClis = checkCoreClis(CORE_CLIS);
-const harnesses = checkHarnesses(SUPPORTED_HARNESSES, localCfg.roles);
+const declined = localCfg.doctor?.declined ?? [];
 
+// Core CLIs: bun + git (required)
+const coreClis = checkCoreClis(CORE_CLIS);
+
+// Optional CLIs: node, npx
+const optionalClis = checkOptionalClis(OPTIONAL_CLIS, declined);
+
+// Harnesses
+const harnesses = checkHarnesses(SUPPORTED_HARNESSES, localCfg.roles, declined);
 const availableAgents = Object.entries(harnesses)
   .filter(([, info]) => info.status === 'OK')
   .map(([name]) => name);
 const unavailableAgents = Object.entries(harnesses)
   .filter(([, info]) => info.status !== 'OK')
   .map(([name]) => name);
+
+// hc (HERDR) — via RuntimeAdapter probe
+const herdrAdapter = createRuntimeAdapter({ integrations: localCfg.integrations });
+const herdrProbe = await herdrAdapter.probe();
+
+// Context provider — detect personal preferences
+const contextProvider = createContextProvider({ root: ROOT });
+const prefsDetect = contextProvider.detect ? contextProvider.detect() : { rootPath: null, provider: 'native', filesFound: [] };
 
 const setup = {
   '.env (AI_TOWN_ROOT)': checkDotEnv(dotEnv),
@@ -187,16 +290,40 @@ const setup = {
   'memory/agent-memory-db': checkMemoryDb(),
 };
 
+const hcStatus = {
+  status: herdrProbe.state,
+  runtime: herdrProbe.runtime,
+  detail: herdrProbe.reason
+    ? `hc ${herdrProbe.state}: ${herdrProbe.reason} (falling back to manual/shell mode)`
+    : herdrProbe.state === 'READY'
+      ? `hc READY (${herdrProbe.runtime})`
+      : `hc ${herdrProbe.state} — falling back to manual/shell mode`,
+};
+
+// ── Print ─────────────────────────────────────────────────────────────────────
+
 console.log(`AI Town Doctor — ${ROOT}`);
-printSection('Core CLIs (Required)', coreClis);
+printSection('Core CLIs (Required: bun, git)', coreClis);
+printSection('Optional CLIs (node, npx — required only for opencode or npm-based MCPs)', optionalClis);
 printSection('Supported Harnesses (Pick Master + Optional Workers)', harnesses);
+console.log('\nHERDR (hc) — Recommended Optional Runtime');
+console.log(`  [${hcStatus.status.padEnd(8)}] ${'hc'.padEnd(24)} ${hcStatus.detail}`);
 printSection('Setup', setup);
+
+if (declined.length > 0) {
+  console.log(`\nDeclined checks: ${declined.join(', ')} (run "bun scripts/doctor.mjs --undecline <name>" to restore)`);
+}
+
+// ── requiredReady: only bun + git + >= 1 harness required ────────────────────
 
 const missingCoreClis = Object.entries(coreClis)
   .filter(([, info]) => info.status !== 'OK')
   .map(([name]) => name);
 const masterAgent = findMasterAgent(localCfg.roles);
 const rolesConfigured = setup['master & roles'].status === 'OK';
+const requiredReady = missingCoreClis.length === 0 && availableAgents.length > 0;
+
+// ── Write device-status.json ──────────────────────────────────────────────────
 
 const statusPayload = {
   checkedAt: new Date().toISOString(),
@@ -206,14 +333,30 @@ const statusPayload = {
   projectsRoot: localCfg.projectsRoot,
   requiredClis: CORE_CLIS,
   supportedHarnesses: SUPPORTED_HARNESSES,
-  requiredReady: missingCoreClis.length === 0 && availableAgents.length > 0,
+  requiredReady,
   missingRequiredClis: missingCoreClis,
   masterAgent,
   rolesConfigured,
   roles: localCfg.roles,
   personalization: localCfg.personalization,
+  declined,
+  runtime: {
+    state: herdrProbe.state,
+    runtime: herdrProbe.runtime,
+    available: herdrProbe.available,
+    healthy: herdrProbe.healthy,
+    reason: herdrProbe.reason ?? null,
+  },
+  preferences: {
+    dir: prefsDetect.prefsDir ?? prefsDetect.rootPath ?? null,
+    provider: prefsDetect.provider ?? 'native',
+    filesFound: prefsDetect.filesFound ?? [],
+  },
   coreClis: Object.fromEntries(
     Object.entries(coreClis).map(([k, v]) => [k, { status: v.status, path: v.path }]),
+  ),
+  optionalClis: Object.fromEntries(
+    Object.entries(optionalClis).map(([k, v]) => [k, { status: v.status, path: v.path }]),
   ),
   agents: Object.fromEntries(
     Object.entries(harnesses).map(([k, v]) => [

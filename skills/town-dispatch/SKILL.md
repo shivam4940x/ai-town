@@ -64,3 +64,8 @@ Use this skill whenever the configured **`master`** (Coordinator/Lead — any su
    - Preferred: use `hc wait <agent>` (or `hc wait --children any`) from the Master pane—no callback needed. Then read `hc read --lines 60 <agent>` and `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`.
 4. **Never nest `tmux` inside Herdr panes** so Herdr's OSC status indicators (`idle`, `working`, `blocked`, `done`) stay visible.
 5. **Respect Guardrails & Personalizations:** Enforce the Single-Writer Rule, Memory Write-Gate, and any user preferences in `local.config.json` (`personalization`).
+
+## Fallback When `hc` Is `MISSING` or `DEGRADED` (`os error 5`)
+
+- If `hc.exe` is not on `PATH` (`MISSING`) or Windows named-pipe ACL/elevation mismatch blocks `hc ls --json` (`Access is denied` / `os error 5` -> `DEGRADED`), `RuntimeAdapter` (`scripts/adapters/runtime-adapter.mjs`) falls back to manual/shell mode without failing.
+- In fallback mode: write the structured brief to `temp/tasks/<id>-<role>.md` as usual, print the exact command/prompt for the user to run in a separate terminal (or run non-interactive build/test commands via shell), and collect the worker's output from `temp/reports/<id>-<role>.md`.

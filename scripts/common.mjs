@@ -212,6 +212,7 @@ export function loadLocalConfig(root, opts = {}) {
       personalization: { ...DEFAULT_PERSONALIZATION },
       agents: { ...DEFAULT_AGENTS },
       integrations: normalizeIntegrations(null),
+      doctor: normalizeDoctor(null),
       raw: null,
     };
   }
@@ -252,6 +253,7 @@ export function loadLocalConfig(root, opts = {}) {
       personalization,
       agents: { supported: supportedAgents, enabled: enabledAgents },
       integrations: normalizeIntegrations(parsed.integrations),
+      doctor: normalizeDoctor(parsed.doctor),
       raw: parsed,
     };
   } catch {
@@ -266,9 +268,19 @@ export function loadLocalConfig(root, opts = {}) {
       personalization: { ...DEFAULT_PERSONALIZATION },
       agents: { ...DEFAULT_AGENTS },
       integrations: normalizeIntegrations(null),
+      doctor: normalizeDoctor(null),
       raw: null,
     };
   }
+}
+
+/** Normalize the `doctor` config key, ensuring `declined` is always a string array. */
+export function normalizeDoctor(rawDoctor) {
+  if (!isPlainObject(rawDoctor)) return { declined: [] };
+  const declined = Array.isArray(rawDoctor.declined)
+    ? rawDoctor.declined.filter((entry) => typeof entry === 'string' && entry.trim())
+    : [];
+  return { declined };
 }
 
 /** Return home directory consistently. */

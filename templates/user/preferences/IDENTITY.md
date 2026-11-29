@@ -1,3 +1,8 @@
+---
+updated: <!-- YYYY-MM-DD -->
+stale_after_days: 90
+---
+
 # Identity
 
 - **Name:** <!-- Your name or handle -->

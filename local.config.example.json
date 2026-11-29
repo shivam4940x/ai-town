@@ -22,5 +22,8 @@
       "enabled": true,
       "fallback": "shell"
     }
+  },
+  "doctor": {
+    "declined": []
   }
 }

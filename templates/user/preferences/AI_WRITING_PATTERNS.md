@@ -1,3 +1,8 @@
+---
+updated: <!-- YYYY-MM-DD -->
+stale_after_days: 90
+---
+
 # Writing & Output Patterns
 
 - Keep responses concise, scannable, and free of filler or hype.
