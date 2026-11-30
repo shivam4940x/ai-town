@@ -42,6 +42,10 @@
     },
     "bash": {
       "*": "deny",
+      "git log *": "allow",
+      "git show *": "allow",
+      "git status *": "allow",
+      "git diff *": "allow",
       "hc send *": "allow",
       "Test-Path {{AI_TOWN_ROOT}}*": "allow",
       "Test-Path {{PROJECTS_ROOT}}*": "allow",

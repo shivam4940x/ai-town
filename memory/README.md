@@ -1,7 +1,7 @@
 # AI Town — 4-Tier Memory System
 
 This document describes the **four-tier Markdown memory flow** used across all AI Town agents.  
-No new databases are introduced; all memory is plain Markdown files or the existing `agent-memory-mcp` SQLite store.
+No new databases are introduced; all memory is plain Markdown files or the existing `agent-memory-mcp` LanceDB store.
 
 ---
 
@@ -15,7 +15,7 @@ Personal  →  Project  →  Agent  →  Session
 |------|----------|--------|--------|----------|
 | **1 — Personal** | `%USERPROFILE%\.ai-town\preferences\*.md` | User only | All agents (read-only) | Long-lived / stable |
 | **2 — Project** | `memory/projects/<name>/notes.md` | `master` / `ops` | All agents | Per-project, evolves over time |
-| **3 — Agent** | `memory/agent-memory-db/` (SQLite via `agent-memory-mcp`) | `master` / `ops` | All agents | Persistent, tagged by project |
+| **3 — Agent** | `memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`, one shared DB) | `master` / `ops` | All agents | Persistent, tagged by project |
 | **4 — Session** | `temp/context/personal-context.md`, `temp/tasks/`, `temp/reports/` | All agents | All agents | Ephemeral (gitignored) |
 
 ---
@@ -80,15 +80,17 @@ stale_after_days: 30
 
 ---
 
-## Tier 3 — Agent Memory (MCP)
+## Tier 3 — Shared Agent Memory (MCP)
 
-**Path:** `memory/agent-memory-db/` (shared) or `memory/projects/<name>/agent-memory-db/` (isolated)
+**Path:** `memory/agent-memory-db/` — the **only** agent-memory database for the town.
 
-Managed via `agent-memory-mcp`. Binary SQLite + vector index files — excluded from Git.
+Managed via `agent-memory-mcp` (LanceDB). Binary data and vector-index files — excluded from Git.
 
-**When to use isolated vs shared DB:**
-- **Isolated:** Set `MEMORY_DB_PATH=<AI_TOWN_ROOT>/memory/projects/<name>/agent-memory-db` for projects requiring strict separation.
-- **Shared:** Always include `project:<name>` in `tags` on every `store` and filter by it on every `search`.
+**Rules:**
+- Every harness (opencode, kilo, pi, hermes, claude, agy/gemini) MUST set `MEMORY_DB_PATH={{AI_TOWN_ROOT}}/memory/agent-memory-db`. Harness-private or per-project DBs are not allowed.
+- Always include `project:<name>` in `tags` on every `store`, and filter `search`/`recall` with `tags: ["project:<name>"]`.
+- Only `master` and `ops` roles may write memory; `builder` and `scout` are read-only.
+- At session start, `recall` relevant topics before acting; at session end, `store`/`store_batch` durable decisions, fixes, and gotchas.
 
 **Backup (PowerShell):**
 ```powershell
@@ -109,7 +111,7 @@ Copy-Item -Recurse "./memory/agent-memory-db" "./backups/agent-memory-db-$stamp"
 | `temp/reports/<id>-<role>.md` | Agent completion reports |
 | `temp/responses/<dd-mm-yyyy>/<hh-mm-ss>[-title].md` | User-facing response log (all harnesses) |
 
-Session files are transient and cleared between task cycles. The guardrail plugin's compaction hook (`experimental.session.compacting`) injects active task briefs and modified file lists into session recovery context.
+Session files are transient and cleared between task cycles. The guardrail plugin's compaction hook (`ctx.session.hook("compaction")` in OpenCode v2) injects active task briefs and modified file lists into session recovery context.
 
 ---
 
@@ -125,7 +127,7 @@ Before an agent acts on a Tier 1 or Tier 2 file, it should:
 ## Zero New Databases
 
 > [!NOTE]  
-> AI Town intentionally uses **no new databases**. All structured memory is plain Markdown (`notes.md`, `preferences/*.md`) or the existing `agent-memory-mcp` SQLite store. This keeps the system portable, inspectable, and Git-friendly (excluding binary DB files via `.gitignore`).
+> AI Town intentionally uses **no new databases**. All structured memory is plain Markdown (`notes.md`, `preferences/*.md`) or the existing `agent-memory-mcp` LanceDB store. This keeps the system portable, inspectable, and Git-friendly (excluding binary DB files via `.gitignore`).
 
 ---
 

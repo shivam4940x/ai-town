@@ -62,5 +62,5 @@ Harnesses only assume the roles explicitly configured for them in `local.config.
 
 ## Per-Project Memory Rules
 
-- Every project's memory lives in `memory/projects/<project-name>/` (`agent-memory-db/` + `notes.md`) so multiple projects never conflict.
-- When using `agent-memory` in a shared DB, always include `project:<name>` in `tags` on `store` and filter by `tags: ["project:<name>"]` on `search`.
+- Markdown project context lives in `memory/projects/<project-name>/` (`README.md` + `notes.md`). Structured memory lives in **one shared DB**: `memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`). Do not create harness-private or per-project `agent-memory-db/` directories.
+- Every harness MUST set `MEMORY_DB_PATH={{AI_TOWN_ROOT}}/memory/agent-memory-db`. On session start, `recall` relevant topics; on `store`, always tag `project:<name>` and filter `search` by `tags: ["project:<name>"]` so projects never contaminate each other.

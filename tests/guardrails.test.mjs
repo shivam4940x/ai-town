@@ -4,14 +4,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, it } from 'bun:test';
 import { pathToFileURL } from 'node:url';
-import {
+import guardrailsPlugin, {
   applyCompactionContext,
   applyToolExecuteAfter,
   checkToolExecuteBefore,
-  createGuardrailsPlugin,
   detectGitCheckoutKind,
   redactSecrets,
   resolveRealPath,
+  setupGuardrails,
 } from '../plugins/ai-town-guardrails.js';
 import { getRootDir } from '../scripts/common.mjs';
 import { syncConfigs } from '../scripts/sync-configs.mjs';
@@ -25,6 +25,17 @@ function makeTempDir() {
   return dir;
 }
 
+function makeHookContext() {
+  const hooks = {};
+  return {
+    hooks,
+    ctx: {
+      tool: { hook: async (name, cb) => { hooks[`tool.${name}`] = cb; } },
+      session: { hook: async (name, cb) => { hooks[`session.${name}`] = cb; } },
+    },
+  };
+}
+
 afterAll(() => {
   for (const dir of tempDirs) {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -35,6 +46,12 @@ describe('OpenCode guardrail plugin rules', () => {
   const homeDir = 'C:\\Users\\tester';
   const rootDir = 'C:\\Users\\tester\\ai-town';
   const userPrefsDir = 'C:\\Users\\tester\\.ai-town';
+
+  it('exports an OpenCode v2 plugin definition', () => {
+    assert.equal(typeof guardrailsPlugin, 'object');
+    assert.equal(guardrailsPlugin.id, 'ai-town.guardrails');
+    assert.equal(guardrailsPlugin.setup, setupGuardrails);
+  });
 
   it('blocks .env, ~/.ssh, and private keys while allowing .env.example', () => {
     assert.throws(
@@ -131,7 +148,7 @@ describe('OpenCode guardrail plugin rules', () => {
     }
   });
 
-  it('redacts secret patterns in tool.execute.after', () => {
+  it('redacts secret patterns in the v2 execute.after result', () => {
     const raw = [
       '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAtest\n-----END RSA PRIVATE KEY-----',
       'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdef123456',
@@ -152,46 +169,59 @@ describe('OpenCode guardrail plugin rules', () => {
     assert.doesNotMatch(cleaned, /wJalrXUtnFEMI/);
     assert.match(cleaned, /\[REDACTED\]/);
 
-    const out = { output: 'token=ghp_1234567890abcdefghij1234567890ab' };
-    applyToolExecuteAfter({ tool: 'bash', args: { command: 'echo ok' } }, out);
-    assert.equal(out.output, 'token=[REDACTED]');
+    const event = {
+      tool: 'shell',
+      status: 'completed',
+      input: { command: 'echo ok' },
+      result: {
+        content: 'token=ghp_1234567890abcdefghij1234567890ab',
+        output: 'token=sk-proj-abc123def456ghi789jkl012',
+      },
+    };
+    applyToolExecuteAfter(event);
+    assert.equal(event.result.content, 'token=[REDACTED]');
+    assert.equal(event.result.output, 'token=[REDACTED]');
   });
 
-  it('tracks modified files and temp/tasks briefs across hooks for compaction recovery', async () => {
-    const plugin = createGuardrailsPlugin({
-      homeDir,
-      rootDir,
-      userPrefsDir,
-      role: 'builder',
+  it('tracks modified files and temp/tasks briefs across v2 hooks for compaction recovery', async () => {
+    const { hooks, ctx } = makeHookContext();
+    await setupGuardrails(ctx, { homeDir, rootDir, userPrefsDir, role: 'builder' });
+
+    await hooks['tool.execute.before']({
+      tool: 'read',
+      id: 'c1',
+      input: { filePath: `${rootDir}\\temp\\tasks\\001-builder.md` },
+    });
+    await hooks['tool.execute.after']({
+      tool: 'read',
+      id: 'c1',
+      status: 'completed',
+      input: { filePath: `${rootDir}\\temp\\tasks\\001-builder.md` },
+      result: { content: 'Task brief loaded' },
     });
 
-    await plugin['tool.execute.before'](
-      { tool: 'read', callID: 'c1' },
-      { args: { filePath: `${rootDir}\\temp\\tasks\\001-builder.md` } },
-    );
-    await plugin['tool.execute.after'](
-      { tool: 'read', callID: 'c1' },
-      { output: 'Task brief loaded' },
-    );
+    await hooks['tool.execute.before']({
+      tool: 'edit',
+      id: 'c2',
+      input: { filePath: `${rootDir}\\src\\index.js` },
+    });
+    await hooks['tool.execute.after']({
+      tool: 'edit',
+      id: 'c2',
+      status: 'completed',
+      input: { filePath: `${rootDir}\\src\\index.js` },
+      result: { content: 'Updated src/index.js' },
+    });
 
-    await plugin['tool.execute.before'](
-      { tool: 'edit', callID: 'c2' },
-      { args: { filePath: `${rootDir}\\src\\index.js` } },
-    );
-    await plugin['tool.execute.after'](
-      { tool: 'edit', callID: 'c2' },
-      { output: 'Updated src/index.js' },
-    );
+    const compactEvent = { system: [] };
+    await hooks['session.compaction'](compactEvent);
+    assert.equal(compactEvent.system.length, 1);
+    assert.match(compactEvent.system[0].text, /001-builder\.md/);
+    assert.match(compactEvent.system[0].text, /index\.js/);
 
-    const compactOut = { context: [] };
-    await plugin['experimental.session.compacting']({}, compactOut);
-    assert.equal(compactOut.context.length, 1);
-    assert.match(compactOut.context[0], /001-builder\.md/);
-    assert.match(compactOut.context[0], /index\.js/);
-
-    const emptyOut = { context: [] };
-    applyCompactionContext(emptyOut, { modifiedFiles: new Set(), taskBriefs: new Set() });
-    assert.equal(emptyOut.context.length, 0);
+    const emptyEvent = { system: [] };
+    applyCompactionContext(emptyEvent, { modifiedFiles: new Set(), taskBriefs: new Set() });
+    assert.equal(emptyEvent.system.length, 0);
   });
 
   it('renders and syncs plugins/ai-town-guardrails.js as valid ESM loadable by Node and OpenCode', async () => {
@@ -246,26 +276,27 @@ describe('OpenCode guardrail plugin rules', () => {
     });
     assert.equal(checkRes.drifted, false);
 
-    // Import rendered file directly to verify valid Windows path escaping & ESM exports
+    // Import rendered file directly to verify valid Windows path escaping & v2 ESM definition
     const mod = await import(`${pathToFileURL(syncedPluginPath).href}?t=${Date.now()}`);
-    const hooks = await mod.default({ directory: root });
+    assert.equal(mod.default.id, 'ai-town.guardrails');
+    assert.equal(typeof mod.default.setup, 'function');
+    assert.doesNotMatch(fs.readFileSync(syncedPluginPath, 'utf8'), /\{\{[A-Z_]+\}\}/);
+
+    const { hooks, ctx } = makeHookContext();
+    await mod.setupGuardrails(ctx, { rootDir: root, role: 'builder' });
     await assert.rejects(
       () =>
-        hooks['tool.execute.before'](
-          { tool: 'write', callID: 'm1' },
-          { args: { filePath: path.join(root, 'memory', 'projects', 'app', 'notes.md') } },
-        ),
+        hooks['tool.execute.before']({
+          tool: 'write',
+          id: 'm1',
+          input: { filePath: path.join(root, 'memory', 'projects', 'app', 'notes.md') },
+        }),
       /Memory Write-Gate/,
     );
   });
 });
 
 // ── M5 Tests: Junction Escape, detectGitCheckoutKind, Destructive Shell, Worktree ──────────────
-
-import {
-  detectGitCheckoutKind,
-  resolveRealPath,
-} from '../plugins/ai-town-guardrails.js';
 
 describe('M5 guardrail hardening', () => {
   const homeDir = 'C:\\Users\\tester';

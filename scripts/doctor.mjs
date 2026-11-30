@@ -196,11 +196,32 @@ function checkSyncConfigs() {
 }
 
 function checkMemoryDb() {
-  const dbPath = path.join(ROOT, 'memory', 'agent-memory-db');
-  if (!fs.existsSync(dbPath)) {
-    return { status: 'MISSING', detail: `${dbPath} not found` };
+  const canonical = path.join(ROOT, 'memory', 'agent-memory-db');
+  if (!fs.existsSync(canonical)) {
+    return { status: 'MISSING', detail: `${canonical} not found` };
   }
-  return { status: 'OK', detail: dbPath };
+
+  const harnessConfigs = [
+    path.join(os.homedir(), '.config', 'opencode', 'opencode.json'),
+    path.join(os.homedir(), '.config', 'kilo', 'kilo.jsonc'),
+    path.join(os.homedir(), '.pi', 'agent', 'mcp.json'),
+    path.join(os.homedir(), '.hermes', 'mcp.json'),
+    path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json'),
+  ];
+  const drifts = [];
+  for (const cfg of harnessConfigs) {
+    if (!fs.existsSync(cfg)) continue;
+    const match = fs.readFileSync(cfg, 'utf8').match(/"MEMORY_DB_PATH"\s*:\s*"([^"]+)"/);
+    if (!match) continue;
+    const configured = match[1].replace(/\\\\/g, '\\');
+    if (normalizePathForCompare(configured) !== normalizePathForCompare(canonical)) {
+      drifts.push(`${cfg} -> ${configured}`);
+    }
+  }
+  if (drifts.length) {
+    return { status: 'DRIFT', detail: `harness memory DB drift: ${drifts.join('; ')}` };
+  }
+  return { status: 'OK', detail: canonical };
 }
 
 function printSection(title, entries) {

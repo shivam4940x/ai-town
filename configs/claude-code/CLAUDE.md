@@ -7,5 +7,5 @@ Read and follow `{{AI_TOWN_ROOT}}/AGENTS.md` before taking action.
 - **Shared Skills:** `{{AI_TOWN_ROOT}}/skills/`
 - **Shared MCPs:** `{{AI_TOWN_ROOT}}/mcp/mcp.json`
 - **Personal Context:** `{{AI_TOWN_ROOT}}/temp/context/personal-context.md`
-- **Per-Project Memory:** `{{AI_TOWN_ROOT}}/memory/projects/<project-name>/` (`README.md`, `notes.md`, `agent-memory-db/`).
+- **Memory:** Markdown project context in `{{AI_TOWN_ROOT}}/memory/projects/<project-name>/` (`README.md`, `notes.md`). One shared structured DB at `{{AI_TOWN_ROOT}}/memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`); always tag `project:<name>` and never create private DBs.
 - **Handoff Protocol:** Use `{{AI_TOWN_ROOT}}/temp/tasks/<id>-<role>.md` and `{{AI_TOWN_ROOT}}/temp/reports/<id>-<role>.md`.

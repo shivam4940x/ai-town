@@ -332,18 +332,21 @@ function recordTaskBriefsFromText(text, state) {
   }
 }
 
-/** Redact tool outputs and track modified files + temp/tasks briefs for compaction. */
+/** Redact a v2 tool result and track modified files + temp/tasks briefs for compaction. */
 export function applyToolExecuteAfter(
-  input = {},
-  output = {},
+  event = {},
   state = { modifiedFiles: new Set(), taskBriefs: new Set() },
 ) {
-  const toolName = String(input.tool || '').trim().toLowerCase();
-  const args = input.args ?? {};
+  const toolName = String(event.tool || '').trim().toLowerCase();
+  const args = event.input ?? {};
 
-  if (typeof output?.output === 'string') {
-    output.output = redactSecrets(output.output);
-    recordTaskBriefsFromText(output.output, state);
+  if (event.status === 'completed' && event.result && typeof event.result === 'object') {
+    for (const key of ['content', 'output']) {
+      if (typeof event.result[key] === 'string') {
+        event.result[key] = redactSecrets(event.result[key]);
+        recordTaskBriefsFromText(event.result[key], state);
+      }
+    }
   }
 
   for (const p of extractToolPaths(args)) {
@@ -357,19 +360,19 @@ export function applyToolExecuteAfter(
     recordTaskBriefsFromText(args.command, state);
   }
 
-  return output;
+  return event;
 }
 
-/** Inject active task briefs and modified files into compaction recovery context. */
+/** Inject active task briefs and modified files into the v2 compaction system context. */
 export function applyCompactionContext(
-  output = {},
+  event = {},
   state = { modifiedFiles: new Set(), taskBriefs: new Set() },
 ) {
   if (!state.modifiedFiles.size && !state.taskBriefs.size) {
-    return output;
+    return event;
   }
-  if (!Array.isArray(output.context)) {
-    output.context = [];
+  if (!Array.isArray(event.system)) {
+    event.system = [];
   }
 
   const lines = ['[ai-town session recovery]'];
@@ -379,62 +382,57 @@ export function applyCompactionContext(
   if (state.modifiedFiles.size > 0) {
     lines.push(`Modified files: ${[...state.modifiedFiles].slice(-20).join(', ')}`);
   }
-  output.context.push(lines.join('\n'));
-  return output;
+  event.system.push({ type: 'text', text: lines.join('\n') });
+  return event;
 }
 
-/** Create the OpenCode guardrails plugin hooks object. */
-export function createGuardrailsPlugin(opts = {}) {
+/** Resolve guardrail settings from explicit options, environment, and plugin context. */
+function resolveGuardrailOptions(ctx = {}, opts = {}) {
   const homeDir = opts.homeDir ?? os.homedir();
+  const env = opts.env ?? process.env;
   const rootDir =
     opts.rootDir ??
-    (untemplated(DEFAULT_AI_TOWN_ROOT) || process.env.AI_TOWN_ROOT || opts.directory || '');
+    (untemplated(DEFAULT_AI_TOWN_ROOT) ||
+      env.AI_TOWN_ROOT ||
+      ctx.location?.directory ||
+      ctx.directory ||
+      '');
   const userPrefsDir =
     opts.userPrefsDir ??
     (untemplated(DEFAULT_USER_PREFS_DIR) ||
-      process.env.AI_TOWN_USER_DIR ||
+      env.AI_TOWN_USER_DIR ||
       path.join(homeDir, '.ai-town'));
-  const role = opts.role ?? process.env.AI_TOWN_ROLE ?? untemplated(DEFAULT_OPENCODE_ROLE);
+  const role = opts.role ?? env.AI_TOWN_ROLE ?? untemplated(DEFAULT_OPENCODE_ROLE);
+  return { env, homeDir, rootDir, userPrefsDir, role: String(role || '').trim().toLowerCase() };
+}
 
-  const pendingCalls = new Map();
+/** Register guardrails on an OpenCode v2 plugin context. */
+export async function setupGuardrails(ctx = {}, opts = {}) {
+  const settings = resolveGuardrailOptions(ctx, opts);
   const state = {
     modifiedFiles: new Set(),
     taskBriefs: new Set(),
   };
 
-  return {
-    'tool.execute.before': async (input = {}, output = {}) => {
-      const args = output?.args ?? input?.args ?? {};
-      if (input.callID) {
-        pendingCalls.set(input.callID, args);
-      }
-      checkToolExecuteBefore({
-        tool: input.tool,
-        args,
-        env: opts.env ?? process.env,
-        homeDir,
-        rootDir,
-        userPrefsDir,
-        role,
-      });
-    },
+  await ctx.tool.hook('execute.before', async (event = {}) => {
+    checkToolExecuteBefore({
+      tool: event.tool,
+      args: event.input ?? {},
+      ...settings,
+    });
+  });
 
-    'tool.execute.after': async (input = {}, output = {}) => {
-      const rememberedArgs = input.callID ? pendingCalls.get(input.callID) : undefined;
-      if (input.callID) pendingCalls.delete(input.callID);
-      const mergedInput = {
-        ...input,
-        args: input.args ?? rememberedArgs ?? {},
-      };
-      applyToolExecuteAfter(mergedInput, output, state);
-    },
+  await ctx.tool.hook('execute.after', async (event = {}) => {
+    applyToolExecuteAfter(event, state);
+  });
 
-    'experimental.session.compacting': async (_input = {}, output = {}) => {
-      applyCompactionContext(output, state);
-    },
-  };
+  await ctx.session.hook('compaction', async (event = {}) => {
+    applyCompactionContext(event, state);
+  });
 }
 
-export default async function aiTownGuardrails(ctx = {}) {
-  return createGuardrailsPlugin({ directory: ctx.directory || ctx.worktree || '' });
-}
+/** OpenCode v2 plugin definition. */
+export default {
+  id: 'ai-town.guardrails',
+  setup: setupGuardrails,
+};

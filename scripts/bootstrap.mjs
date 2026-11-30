@@ -361,6 +361,7 @@ async function ensureLocalConfig(opts) {
       : existing.projectsRoot;
     const assigned = applyCliOverrides(existing.roles, existing.agents, opts);
     const payload = {
+      ...raw,
       projectsRoot,
       extraAllowedPaths: existing.extraAllowedPaths,
       roles: assigned.roles,
