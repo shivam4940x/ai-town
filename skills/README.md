@@ -17,6 +17,7 @@ Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git*
 - `red-team` - adversarial stress test of plans/designs/diffs.
 - `root-cause-analysis` - structured RCA for bugs/incidents/regressions.
 - `science` - hypothesis-driven debugging and decisive experiments.
+- `self-learning` - capture/reuse durable lessons through ai-town's 4-tier memory with write-gate discipline.
 - `systems-thinking` - loops/delays/incentives/leverage-point analysis.
 - `town-dispatch` - ai-town task brief/report dispatch via Herdr with guardrails.
 
