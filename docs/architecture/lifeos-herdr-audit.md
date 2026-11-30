@@ -3,6 +3,7 @@
 > **Status:** Phase 0 Audit Approved (Windows-First) — Ready for M1 Implementation  
 > **Scope:** Evaluate evolving `ai-town` into a cross-platform control plane bridging optional **LifeOS** (context/memory) and **HERDR** (terminal runtime) without vendoring upstream code, adding frameworks/databases, or breaking standalone `ai-town` workflows.  
 > **Verification Legend:** `[VERIFIED]` = directly observed in repo files, local CLI execution, or primary upstream documentation/issues; `[ASSUMED]` = inferred from adjacent documentation or uninspected upstream internals.
+> **Historical record:** This audit documents the earlier `.mjs` design. First-party sources have since migrated to TypeScript (`.ts`); see `tsconfig.json` and `README.md` for current commands.
 
 ---
 

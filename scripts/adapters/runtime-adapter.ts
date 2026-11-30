@@ -1,10 +1,10 @@
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { DEFAULT_INTEGRATIONS, getRootDir, loadLocalConfig, resolveCommand } from '../common.mjs';
+import { DEFAULT_INTEGRATIONS, getRootDir, loadLocalConfig, resolveCommand } from '../common.js';
 
 const DEFAULT_HC_TIMEOUT_MS = 4000;
 
-function tailLines(text, lines) {
+function tailLines(text: any, lines: any) {
   if (!text) return '';
   if (!Number.isFinite(lines) || lines <= 0) return '';
   const trimmed = text.replace(/(?:\r?\n)+$/, '');
@@ -13,14 +13,14 @@ function tailLines(text, lines) {
   return all.slice(-lines).join('\n');
 }
 
-function formatManualCommand(command, args, taskPrompt) {
+function formatManualCommand(command: any, args: any, taskPrompt: any) {
   const parts = [command, ...args].filter(Boolean);
   const base = parts.join(' ').trim();
   if (!base && taskPrompt) return taskPrompt;
   return taskPrompt ? `${base} — ${taskPrompt}` : base;
 }
 
-function defaultRunner(bin, args, opts = {}) {
+function defaultRunner(bin: any, args: any, opts: any = {}) {
   const res = spawnSync(bin, args, {
     cwd: opts.cwd,
     encoding: 'utf8',
@@ -32,11 +32,11 @@ function defaultRunner(bin, args, opts = {}) {
     stdout: typeof res.stdout === 'string' ? res.stdout : '',
     stderr: typeof res.stderr === 'string' ? res.stderr : '',
     error: res.error ?? null,
-    timedOut: res.error?.code === 'ETIMEDOUT',
+    timedOut: (res.error as NodeJS.ErrnoException | null)?.code === 'ETIMEDOUT',
   };
 }
 
-function parseJsonSafe(raw) {
+function parseJsonSafe(raw: any) {
   if (typeof raw !== 'string' || !raw.trim()) return null;
   try {
     return JSON.parse(raw.trim());
@@ -45,7 +45,7 @@ function parseJsonSafe(raw) {
   }
 }
 
-function extractPipeErrorMessage(res) {
+function extractPipeErrorMessage(res: any) {
   const raw = [res.stderr, res.stdout, res.error?.message].filter(Boolean).join('\n').trim();
   const parsed = parseJsonSafe(res.stderr) ?? parseJsonSafe(res.stdout);
   if (parsed?.error?.message) {
@@ -55,7 +55,7 @@ function extractPipeErrorMessage(res) {
 }
 
 /** Create a RuntimeAdapter wrapping optional HERDR (hc.exe) with a Windows shell/manual fallback. */
-export function createRuntimeAdapter(opts = {}) {
+export function createRuntimeAdapter(opts: any = {}) {
   const root = opts.root ? path.resolve(opts.root) : getRootDir();
   const config = opts.config ?? loadLocalConfig(root);
   const herdrCfg = { ...DEFAULT_INTEGRATIONS.herdr, ...(config.integrations?.herdr || {}) };
@@ -67,14 +67,14 @@ export function createRuntimeAdapter(opts = {}) {
   const runner =
     opts.runner ??
     (opts.executor
-      ? (bin, args, runOpts) => {
+      ? (bin: any, args: any, runOpts: any) => {
           const r = opts.executor(bin, args, runOpts);
           return {
             status: r.status,
             stdout: typeof r.stdout === 'string' ? r.stdout : '',
             stderr: typeof r.stderr === 'string' ? r.stderr : '',
             error: r.error ?? null,
-            timedOut: r.error?.code === 'ETIMEDOUT',
+            timedOut: (r.error as NodeJS.ErrnoException | null)?.code === 'ETIMEDOUT',
           };
         }
       : defaultRunner);
@@ -82,7 +82,7 @@ export function createRuntimeAdapter(opts = {}) {
   const sessions = new Map();
   let counter = 0;
 
-  function requireSession(target) {
+  function requireSession(target: any) {
     const key = typeof target === 'string' ? target.trim() : '';
     const session = sessions.get(key);
     if (!session) {
@@ -179,7 +179,7 @@ export function createRuntimeAdapter(opts = {}) {
     return { runtime: status.runtime, hcPath: status.herdrPath };
   }
 
-  function spawnShell(spec = {}) {
+  function spawnShell(spec: any = {}) {
     counter += 1;
     const id =
       typeof spec.name === 'string' && spec.name.trim() ? spec.name.trim() : `shell-${counter}`;
@@ -264,7 +264,7 @@ export function createRuntimeAdapter(opts = {}) {
     probe,
 
     /** Spawn a terminal via hc.exe when READY, or fall back to Windows shell/manual execution. */
-    spawn(spec = {}) {
+    spawn(spec: any = {}) {
       const { runtime, hcPath } = resolveActiveRuntime();
       if (runtime !== 'herdr') {
         return spawnShell(spec);
@@ -311,7 +311,7 @@ export function createRuntimeAdapter(opts = {}) {
     },
 
     /** Send text into a live hc terminal, or queue manually in shell fallback mode. */
-    send(target, text, sendOpts = {}) {
+    send(target: any, text: any, sendOpts: any = {}) {
       const { runtime, hcPath } = resolveActiveRuntime();
       if (runtime !== 'herdr') {
         const session = requireSession(target);
@@ -347,7 +347,7 @@ export function createRuntimeAdapter(opts = {}) {
     },
 
     /** Wait on an hc terminal/children, or return completion state for shell fallback sessions. */
-    wait(target, waitOpts = {}) {
+    wait(target: any, waitOpts: any = {}) {
       const { runtime, hcPath } = resolveActiveRuntime();
       if (runtime !== 'herdr') {
         const session = requireSession(target);
@@ -389,7 +389,7 @@ export function createRuntimeAdapter(opts = {}) {
     },
 
     /** Read screen/scrollback from an hc terminal, or captured output in shell fallback mode. */
-    read(target, lines = 100) {
+    read(target: any, lines: any = 100) {
       const { runtime, hcPath } = resolveActiveRuntime();
       if (runtime !== 'herdr') {
         const session = requireSession(target);
@@ -417,7 +417,7 @@ export function createRuntimeAdapter(opts = {}) {
     list() {
       const { runtime, hcPath } = resolveActiveRuntime();
       if (runtime !== 'herdr') {
-        return [...sessions.values()].map((s) => ({
+        return [...sessions.values()].map((s: any) => ({
           id: s.id,
           name: s.name,
           runtime: s.runtime,
@@ -437,7 +437,7 @@ export function createRuntimeAdapter(opts = {}) {
         : Array.isArray(parsed?.terminals)
           ? parsed.terminals
           : [];
-      return rows.map((t) => ({
+      return rows.map((t: any) => ({
         id: t.id ?? null,
         name: t.name ?? null,
         runtime: 'herdr',

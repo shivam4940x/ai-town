@@ -24,7 +24,7 @@ Personal  →  Project  →  Agent  →  Session
 
 **Path:** `%USERPROFILE%\.ai-town\preferences\` (default) or `$AI_TOWN_USER_DIR\preferences\`
 
-Loaded by `scripts/adapters/context-provider.mjs` → rendered to `temp/context/personal-context.md` by `bun run sync`.
+Loaded by `scripts/adapters/context-provider.ts` → rendered to `temp/context/personal-context.md` by `bun run sync`.
 
 **Files (starter templates in `templates/user/preferences/`):**
 - `IDENTITY.md` — Name, role, working style
@@ -43,7 +43,7 @@ stale_after_days: 90
 Agents check `updated:` on load; if `stale_after_days` has elapsed, flag the file as stale and ask the user to review before acting.
 
 > [!IMPORTANT]  
-> `preferences/` is **read-only for all AI agents**. The guardrail plugin (`plugins/ai-town-guardrails.js`) blocks any `write`/`edit` tool calls targeting this directory.
+> `preferences/` is **read-only for all AI agents**. The guardrail plugin (`plugins/ai-town-guardrails.ts`) blocks any `write`/`edit` tool calls targeting this directory.
 
 ---
 

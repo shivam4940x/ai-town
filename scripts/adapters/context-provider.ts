@@ -7,7 +7,7 @@ import {
   getUserPrefsDir,
   loadLocalConfig,
   resolveUserPath,
-} from '../common.mjs';
+} from '../common.js';
 
 export const PREFERENCE_FILES = [
   'IDENTITY.md',
@@ -20,25 +20,25 @@ export const PREFERENCE_FILES = [
 const DEFAULT_MAX_CONTEXT_CHARS = 4000;
 const VALID_PROJECT_NAME = /^[A-Za-z0-9._-]+$/;
 
-function readOptionalText(filePath) {
+function readOptionalText(filePath: any) {
   return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
 }
 
-function stripTemplateComments(markdown) {
+function stripTemplateComments(markdown: any) {
   return markdown
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
-function truncateBounded(text, maxChars) {
+function truncateBounded(text: any, maxChars: any) {
   if (text.length <= maxChars) return text;
   const suffix = '\n\n...[truncated]';
   const budget = Math.max(0, maxChars - suffix.length);
   return `${text.slice(0, budget).trimEnd()}${suffix}`;
 }
 
-function resolvePrefsRoot(root, config, explicitUserPrefsDir) {
+function resolvePrefsRoot(root: any, config: any, explicitUserPrefsDir: any) {
   if (typeof explicitUserPrefsDir === 'string' && explicitUserPrefsDir.trim()) {
     return resolveUserPath(explicitUserPrefsDir);
   }
@@ -53,7 +53,7 @@ function resolvePrefsRoot(root, config, explicitUserPrefsDir) {
 }
 
 /** Format a compact, bounded Markdown projection from merged personal context. */
-export function formatPersonalContextMarkdown(input = {}, maybeOpts = {}) {
+export function formatPersonalContextMarkdown(input: any = {}, maybeOpts: any = {}) {
   const isContextObj =
     input &&
     typeof input === 'object' &&
@@ -93,7 +93,7 @@ export function formatPersonalContextMarkdown(input = {}, maybeOpts = {}) {
 }
 
 /** Create a self-contained ContextProvider reading USER_PREFS_DIR/preferences/ + local.config.json. */
-export function createContextProvider(opts = {}) {
+export function createContextProvider(opts: any = {}) {
   const root = opts.root ? path.resolve(opts.root) : getRootDir();
   const config = opts.config ?? loadLocalConfig(root, { userPrefsDir: opts.userPrefsDir });
   const personalization = { ...DEFAULT_PERSONALIZATION, ...(config.personalization || {}) };
@@ -103,8 +103,8 @@ export function createContextProvider(opts = {}) {
   const prefsDir = path.join(userPrefsDir, 'preferences');
 
   function readPreferenceDocs() {
-    const documents = {};
-    const filesFound = [];
+    const documents: Record<string, string> = {};
+    const filesFound: string[] = [];
     if (!prefsEnabled || !fs.existsSync(prefsDir)) {
       return { documents, filesFound };
     }
@@ -157,12 +157,12 @@ export function createContextProvider(opts = {}) {
     },
 
     /** Render a compact, bounded Markdown projection for OpenCode, Antigravity, and Claude Code. */
-    formatPersonalContextMarkdown(formatOpts = {}) {
+    formatPersonalContextMarkdown(formatOpts: any = {}) {
       return formatPersonalContextMarkdown(provider.getPersonalContext(), formatOpts);
     },
 
     /** Return Tier 2 project context from memory/projects/<projectName>/. */
-    getProjectContext(projectName) {
+    getProjectContext(projectName: any) {
       if (
         typeof projectName !== 'string' ||
         !projectName ||
@@ -194,7 +194,7 @@ export function createContextProvider(opts = {}) {
     },
 
     /** Describe the projected personal-context file path for harness instruction wiring. */
-    syncInstructionHook(harness, hookOpts = {}) {
+    syncInstructionHook(harness: any, hookOpts: any = {}) {
       const targetHarness = typeof harness === 'string' ? harness.trim().toLowerCase() : '';
       const projectionPath = path.join(root, 'temp', 'context', 'personal-context.md');
       return {
@@ -204,7 +204,7 @@ export function createContextProvider(opts = {}) {
         harness: targetHarness,
         projectionPath,
         dryRun: Boolean(hookOpts.dryRun),
-        reason: 'Managed by sync-configs.mjs (non-destructive marker block / instructions list)',
+        reason: 'Managed by sync-configs.ts (non-destructive marker block / instructions list)',
       };
     },
   };

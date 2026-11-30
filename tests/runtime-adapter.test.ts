@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'bun:test';
-import { DEFAULT_INTEGRATIONS, getRootDir } from '../scripts/common.mjs';
-import { createRuntimeAdapter } from '../scripts/adapters/runtime-adapter.mjs';
+import { DEFAULT_INTEGRATIONS, getRootDir } from '../scripts/common.js';
+import { createRuntimeAdapter } from '../scripts/adapters/runtime-adapter.js';
 
 const REPO_ROOT = getRootDir();
 
 describe('RuntimeAdapter HERDR hc.exe integration (M3)', () => {
   it('handles READY state and delegates list/spawn/send/wait/read to hc.exe', () => {
-    const calls = [];
-    const runner = (bin, args) => {
+    const calls: Array<[string, string[]]> = [];
+    const runner = (bin: any, args: any) => {
       calls.push([bin, args]);
       if (args[0] === 'ls') {
         return {
@@ -69,7 +69,7 @@ describe('RuntimeAdapter HERDR hc.exe integration (M3)', () => {
     });
     assert.equal(spawned.id, 't2');
     assert.equal(spawned.runtime, 'herdr');
-    assert.equal(spawned.firstMessage.sent, true);
+    assert.equal((spawned as any).firstMessage.sent, true);
 
     const sent = runtime.send('t2', 'Focus on tests', { ifStatus: 'idle' });
     assert.equal(sent.sent, true);
@@ -84,8 +84,8 @@ describe('RuntimeAdapter HERDR hc.exe integration (M3)', () => {
     assert.equal(screen.runtime, 'herdr');
     assert.match(screen.output, /line-b/);
 
-    assert.ok(calls.some(([, args]) => args[0] === 'run' && args.includes('--bg')));
-    assert.ok(calls.some(([, args]) => args[0] === 'wait' && args.includes('--children')));
+    assert.ok(calls.some(([, args]: any) => args[0] === 'run' && args.includes('--bg')));
+    assert.ok(calls.some(([, args]: any) => args[0] === 'wait' && args.includes('--children')));
   });
 
   it('returns MISSING and falls back to manual/shell mode when hc is absent', () => {

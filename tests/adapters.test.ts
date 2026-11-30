@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, it } from 'bun:test';
-import { DEFAULT_INTEGRATIONS, getRootDir, loadLocalConfig } from '../scripts/common.mjs';
-import { createContextProvider } from '../scripts/adapters/context-provider.mjs';
-import { createRuntimeAdapter } from '../scripts/adapters/runtime-adapter.mjs';
+import { DEFAULT_INTEGRATIONS, getRootDir, loadLocalConfig } from '../scripts/common.js';
+import { createContextProvider } from '../scripts/adapters/context-provider.js';
+import { createRuntimeAdapter } from '../scripts/adapters/runtime-adapter.js';
 
 const REPO_ROOT = getRootDir();
-const tempDirs = [];
+const tempDirs: string[] = [];
 
 function makeTempDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-m1-'));
@@ -175,7 +175,7 @@ describe('RuntimeAdapter (Windows manual/shell fallback)', () => {
       bg: false,
     });
     assert.equal(spawned.status, 'done');
-    assert.equal(spawned.exitCode, 0);
+    assert.equal((spawned as any).exitCode, 0);
     assert.match(spawned.output, /line2/);
 
     const waited = runtime.wait('echo-test');
@@ -205,7 +205,7 @@ describe('RuntimeAdapter (Windows manual/shell fallback)', () => {
     });
     assert.equal(manual.mode, 'manual');
     assert.equal(manual.status, 'manual');
-    assert.match(manual.manualCommand, /opencode/);
+    assert.match((manual as any).manualCommand, /opencode/);
 
     const sent = runtime.send('builder', 'Check status');
     assert.equal(sent.sent, false);

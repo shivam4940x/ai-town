@@ -6,7 +6,7 @@ This project includes patterns, templates, and documentation ideas adapted from 
 
 - **Source:** https://github.com/danielmiessler/LifeOS
 - **License:** MIT License
-- **Attribution:** Personal preference templates (`templates/user/preferences/`), guardrail/redaction patterns (`plugins/ai-town-guardrails.js`), and planned memory/skill adaptations (M5–M6) take inspiration from or adapt MIT-licensed material from `danielmiessler/LifeOS`.
+- **Attribution:** Personal preference templates (`templates/user/preferences/`), guardrail/redaction patterns (`plugins/ai-town-guardrails.ts`), and planned memory/skill adaptations (M5–M6) take inspiration from or adapt MIT-licensed material from `danielmiessler/LifeOS`.
 
 ```text
 MIT License

@@ -4,5 +4,5 @@ Claude Code (`claude`) is one of AI Town's supported harnesses. It has no defaul
 
 ## Activation
 1. Install Claude Code CLI (`claude`).
-2. Assign its role in `local.config.json` (e.g. `node scripts/bootstrap.mjs --master claude`, or interactively via any installed harness) and run `node scripts/sync-configs.mjs` once `~/.claude/settings.json` exists.
+2. Assign its role in `local.config.json` (e.g. `bun scripts/bootstrap.ts --master claude`, or interactively via any installed harness) and run `bun scripts/sync-configs.ts` once `~/.claude/settings.json` exists.
 3. If running in parallel with another writer on the same repo, launch inside a dedicated `git worktree`.

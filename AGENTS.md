@@ -12,11 +12,11 @@ This directory (`<AI_TOWN_ROOT>`) is the **single unified home** for all configs
 ## Default Unassigned Roles & Onboarding Gate
 
 - **No Default Roles:** Out of the box, **no harness is assigned a role** (`local.config.json` starts with `"roles": {}`).
-- **Configure First (Using Any Installed Harness or `bootstrap.mjs`):** Whenever `local.config.json` is missing `roles` or `"roles": {}` is empty, **do not assume default roles or dispatch multi-agent work**. Guide the user from whichever harness they opened (or via `bun scripts/bootstrap.mjs --configure`) to configure `local.config.json` before delegating tasks:
+- **Configure First (Using Any Installed Harness or `bootstrap.ts`):** Whenever `local.config.json` is missing `roles` or `"roles": {}` is empty, **do not assume default roles or dispatch multi-agent work**. Guide the user from whichever harness they opened (or via `bun scripts/bootstrap.ts --configure`) to configure `local.config.json` before delegating tasks:
   1. **Master & Agent Roles (`roles`):** Choose which installed harness acts as `master` (Coordinator/Lead — e.g. `claude`, `opencode`, `agy`, `kilo`, `pi`, or `hermes`) and assign roles (`builder`, `scout`, `ops`) to any other installed harnesses.
   2. **Harness Support (`agents`, `projectsRoot`, `extraAllowedPaths`):** Enable active harnesses, project workspace paths, and any extra repo directories.
   3. **Personalizations (`personalization`):** User preferences such as `ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, response verbosity, and workflow `notes`.
-  4. **Sync & Verify:** Run `bun scripts/sync-configs.mjs` and `bun scripts/doctor.mjs` so each harness receives the permissions matching its configured role.
+  4. **Sync & Verify:** Run `bun scripts/sync-configs.ts` and `bun scripts/doctor.ts` so each harness receives the permissions matching its configured role.
 
 ## Role Boundaries (Applied Once Configured)
 
@@ -32,7 +32,7 @@ Harnesses only assume the roles explicitly configured for them in `local.config.
 ## Personalizations & Harness Support
 
 - **Personalizations (`local.config.json` → `personalization`):** Every agent must respect the user's configured `defaultBranch`, `commitStyle`, `preferredSkills`, tone/verbosity, and custom `notes` when present.
-- **Harness Sync (`configs/` + `scripts/sync-configs.mjs`):**
+- **Harness Sync (`configs/` + `scripts/sync-configs.ts`):**
   - Renders configs for `opencode`, `kilo`, and `pi` (dynamically adapting permissions to each harness's assigned role) and syncs optional harnesses (`herdr-app`, `hermes`, `claude-code`) when installed.
   - Shared skills live in `skills/` (linked at `.agents/skills`), shared MCP definitions in `mcp/mcp.json`, and shared plugins in `plugins/`.
 
@@ -57,7 +57,7 @@ Harnesses only assume the roles explicitly configured for them in `local.config.
 - `mcp/` — Shared MCP server definitions (`mcp.json`)
 - `plugins/` — Shared plugins and extensions
 - `memory/` — Shared retrieved data, notes, and per-project memory (`memory/projects/<project>/`, gitignored except `_example/`)
-- `scripts/` — Setup, sync, and diagnostic scripts (`bootstrap.mjs`, `doctor.mjs`, `sync-configs.mjs`, `common.mjs`)
+- `scripts/` — Setup, sync, and diagnostic scripts (`bootstrap.ts`, `doctor.ts`, `sync-configs.ts`, `common.ts`)
 - `temp/` — Ephemeral task briefs (`tasks/`), agent reports (`reports/`), saved responses (`responses/`), and `device-status.json` (gitignored)
 
 ## Per-Project Memory Rules

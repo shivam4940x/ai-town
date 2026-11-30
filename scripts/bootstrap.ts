@@ -18,12 +18,18 @@ import {
   SUPPORTED_HARNESSES,
   upsertEnvFile,
   WORKER_ROLES,
-} from './common.mjs';
+} from './common.js';
 
 const ROOT = getRootDir(import.meta.url);
 
-function parseArgs(argv) {
-  const opts = {
+function parseArgs(argv: any) {
+  const opts: {
+    projectsRoot: string | null;
+    master: string | null;
+    roleOverrides: Record<string, string>;
+    configure: boolean;
+    nonInteractive: boolean;
+  } = {
     projectsRoot: null,
     master: null,
     roleOverrides: {},
@@ -47,7 +53,7 @@ function parseArgs(argv) {
       opts.master = argv[++i].trim().toLowerCase();
     } else if (arg.startsWith('--role=') || (arg === '--role' && i + 1 < argv.length)) {
       const pair = arg.startsWith('--role=') ? arg.slice('--role='.length) : argv[++i];
-      const [agent, role] = pair.split('=').map((s) => s.trim().toLowerCase());
+      const [agent, role] = pair.split('=').map((s: any) => s.trim().toLowerCase());
       if (!agent || !role || !SUPPORTED_HARNESSES.includes(agent)) {
         throw new Error(
           `Invalid --role "${pair}". Expected <harness>=<role> where harness is one of: ${SUPPORTED_HARNESSES.join(', ')}`,
@@ -82,12 +88,12 @@ function ensureEnvFile() {
   process.env.AI_TOWN_ROOT = ROOT;
 }
 
-function parseSelectionList(input, choices) {
+function parseSelectionList(input: any, choices: any) {
   const tokens = input
     .split(',')
-    .map((s) => s.trim().toLowerCase())
+    .map((s: any) => s.trim().toLowerCase())
     .filter(Boolean);
-  const selected = [];
+  const selected: string[] = [];
   for (const token of tokens) {
     const num = Number(token);
     if (Number.isInteger(num) && num >= 1 && num <= choices.length) {
@@ -100,7 +106,7 @@ function parseSelectionList(input, choices) {
   return selected;
 }
 
-function applyCliOverrides(roles, agents, opts) {
+function applyCliOverrides(roles: any, agents: any, opts: any) {
   const nextRoles = { ...roles };
   const enabled = Array.isArray(agents.enabled) ? [...agents.enabled] : [];
 
@@ -130,32 +136,34 @@ function applyCliOverrides(roles, agents, opts) {
 /** Line-buffered prompter safe for both interactive TTY and piped stdin. */
 function createPrompter() {
   const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
-  const lines = [];
-  const waiters = [];
+  const lines: string[] = [];
+  const waiters: Array<(line: string | null) => void> = [];
   let closed = false;
 
-  rl.on('line', (line) => {
-    if (waiters.length > 0) {
-      waiters.shift()(line);
+  rl.on('line', (line: any) => {
+    const waiter = waiters.shift();
+    if (waiter) {
+      waiter(line);
     } else {
       lines.push(line);
     }
   });
   rl.on('close', () => {
     closed = true;
-    while (waiters.length > 0) {
-      waiters.shift()(null);
+    let waiter: ((line: string | null) => void) | undefined;
+    while ((waiter = waiters.shift()) !== undefined) {
+      waiter(null);
     }
   });
 
-  const nextLine = () => {
-    if (lines.length > 0) return Promise.resolve(lines.shift());
+  const nextLine = (): Promise<string | null> => {
+    if (lines.length > 0) return Promise.resolve(lines.shift() ?? null);
     if (closed) return Promise.resolve(null);
-    return new Promise((resolve) => waiters.push(resolve));
+    return new Promise((resolve: (line: string | null) => void) => waiters.push(resolve));
   };
 
   return {
-    async ask(question, defaultValue = '') {
+    async ask(question: string, defaultValue = '') {
       const suffix = defaultValue ? ` [${defaultValue}]` : '';
       process.stdout.write(`${question}${suffix}: `);
       const line = await nextLine();
@@ -174,8 +182,8 @@ function createPrompter() {
   };
 }
 
-async function runInteractiveWizard(currentCfg, forceConfigure) {
-  const installed = SUPPORTED_HARNESSES.filter((name) => Boolean(resolveCommand(name)));
+async function runInteractiveWizard(currentCfg: any, forceConfigure: any) {
+  const installed = SUPPORTED_HARNESSES.filter((name: any) => Boolean(resolveCommand(name)));
   const prompter = createPrompter();
 
   try {
@@ -205,13 +213,13 @@ async function runInteractiveWizard(currentCfg, forceConfigure) {
         ? []
         : extraRaw
             .split(',')
-            .map((s) => s.trim())
+            .map((s: any) => s.trim())
             .filter(Boolean)
-            .map((s) => resolveUserPath(s));
+            .map((s: any) => resolveUserPath(s));
 
     // 2. Choose harnesses to keep/enable
     console.log('\nSupported harnesses:');
-    SUPPORTED_HARNESSES.forEach((name, idx) => {
+    SUPPORTED_HARNESSES.forEach((name: any, idx: any) => {
       const status = installed.includes(name) ? 'installed' : 'not found in PATH';
       console.log(`  ${idx + 1}. ${name.padEnd(10)} (${status})`);
     });
@@ -221,7 +229,7 @@ async function runInteractiveWizard(currentCfg, forceConfigure) {
       : installed.length
         ? installed
         : ['opencode'];
-    let enabled = [];
+    let enabled: string[] = [];
     while (enabled.length === 0) {
       const rawEnabled = await prompter.ask(
         'Harnesses to keep/enable (comma-separated names or numbers)',
@@ -253,7 +261,7 @@ async function runInteractiveWizard(currentCfg, forceConfigure) {
     const roles = { [master]: 'master' };
 
     // 4. Assign roles to remaining kept harnesses
-    const otherHarnesses = enabled.filter((h) => h !== master);
+    const otherHarnesses = enabled.filter((h: any) => h !== master);
     if (otherHarnesses.length > 0) {
       console.log(`\nAssign roles to remaining harnesses (${WORKER_ROLES.join(' / ')} / skip):`);
       for (const harness of otherHarnesses) {
@@ -283,7 +291,7 @@ async function runInteractiveWizard(currentCfg, forceConfigure) {
         ? []
         : skillsRaw
             .split(',')
-            .map((s) => s.trim())
+            .map((s: any) => s.trim())
             .filter(Boolean);
     const notesRaw = await prompter.ask(
       '  Workflow notes (optional, "none" to clear)',
@@ -312,7 +320,7 @@ async function runInteractiveWizard(currentCfg, forceConfigure) {
   }
 }
 
-async function ensureLocalConfig(opts) {
+async function ensureLocalConfig(opts: any) {
   const existing = loadLocalConfig(ROOT);
   const hasCliOverrides =
     Boolean(opts.projectsRoot || opts.master) || Object.keys(opts.roleOverrides).length > 0;
@@ -436,7 +444,7 @@ function ensureSkillsJunction() {
   console.log(`CREATED JUNCTION: ${linkPath} -> ${targetPath}`);
 }
 
-function runScript(scriptName) {
+function runScript(scriptName: any) {
   const scriptPath = path.join(ROOT, 'scripts', scriptName);
   execFileSync(process.execPath, [scriptPath], { stdio: 'inherit', env: process.env });
 }
@@ -446,5 +454,5 @@ ensureEnvFile();
 await ensureLocalConfig(opts);
 ensureRequiredDirs();
 ensureSkillsJunction();
-runScript('sync-configs.mjs');
-runScript('doctor.mjs');
+runScript('sync-configs.ts');
+runScript('doctor.ts');

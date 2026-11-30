@@ -3,6 +3,7 @@
 > **Status:** Approved Direction — **M4 In Progress** (Keep `scripts/*.mjs` on `bun`; trimmed 10-skill core roster for M6)  
 > **Target Boundary:** `ai-town` becomes **100% self-contained** inside this repo. Only user personal preferences and machine-local config (`IDENTITY.md`, `TELOS.md`, `PROJECTS.md`, `OPERATIONAL_PREFERENCES.md`, `AI_WRITING_PATTERNS.md`, `local.config.json`, private project notes) live outside the repo at `%USERPROFILE%\.ai-town\` (`AI_TOWN_USER_DIR`).  
 > **Platform Scope:** Windows-first (`win32`, NTFS junctions, PowerShell, `hc.exe`, `bun.exe`). macOS/Linux-only components are explicitly excluded.
+> **Historical record:** This plan documents the earlier `.mjs` design. First-party sources have since migrated to TypeScript (`.ts`); see `tsconfig.json` and `README.md` for current commands.
 
 ---
 

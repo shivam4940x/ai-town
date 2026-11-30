@@ -4,6 +4,35 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
+type AnyRecord = Record<string, any>;
+
+export interface EnvParseResult {
+  exists: boolean;
+  envPath: string;
+  values: Record<string, string>;
+}
+
+export interface LocalConfigResult {
+  exists: boolean;
+  valid: boolean;
+  configPath: string;
+  userPrefsDir: string;
+  projectsRoot: string;
+  extraAllowedPaths: string[];
+  roles: AnyRecord;
+  personalization: AnyRecord;
+  agents: { supported: string[]; enabled: string[] };
+  integrations: ReturnType<typeof normalizeIntegrations>;
+  doctor: { declined: string[] };
+  raw: AnyRecord | null;
+}
+
+interface LoadLocalConfigOptions {
+  userPrefsDir?: string;
+  dotEnv?: EnvParseResult | null;
+  env?: NodeJS.ProcessEnv;
+}
+
 export const REQUIRED_DIRS = [
   'temp/tasks',
   'temp/reports',
@@ -40,10 +69,11 @@ export const DEFAULT_INTEGRATIONS = {
   },
 };
 
-const isPlainObject = (val) => val !== null && typeof val === 'object' && !Array.isArray(val);
+const isPlainObject = (val: unknown): val is AnyRecord =>
+  val !== null && typeof val === 'object' && !Array.isArray(val);
 
 /** Resolve a CLI executable path in PATH using `where.exe` on Windows or `which` on POSIX. */
-export function resolveCommand(cmd) {
+export function resolveCommand(cmd: string): string | null {
   const locator = process.platform === 'win32' ? 'where.exe' : 'which';
   const res = spawnSync(locator, [cmd], { encoding: 'utf8' });
   if (res.status !== 0 || !res.stdout) return null;
@@ -55,12 +85,12 @@ export function resolveCommand(cmd) {
 }
 
 /** Return true if a role name represents the town Master / Coordinator. */
-export function isMasterRole(role) {
+export function isMasterRole(role: unknown): boolean {
   return typeof role === 'string' && MASTER_ROLE_ALIASES.has(role.trim().toLowerCase());
 }
 
 /** Find the harness name assigned to the Master role, or null if unassigned. */
-export function findMasterAgent(roles) {
+export function findMasterAgent(roles: unknown): string | null {
   if (!isPlainObject(roles)) return null;
   for (const [agent, role] of Object.entries(roles)) {
     if (isMasterRole(role)) return agent;
@@ -69,12 +99,12 @@ export function findMasterAgent(roles) {
 }
 
 /** Resolve the repository root from any script inside `scripts/`. */
-export function getRootDir(metaUrl = import.meta.url) {
+export function getRootDir(metaUrl: string = import.meta.url): string {
   return path.resolve(path.dirname(fileURLToPath(metaUrl)), '..');
 }
 
 /** Expand leading `~` to the current user's home directory and resolve to an absolute path. */
-export function resolveUserPath(rawPath) {
+export function resolveUserPath(rawPath: string): string {
   const trimmed = rawPath.trim();
   if (trimmed === '~') return os.homedir();
   if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
@@ -84,19 +114,19 @@ export function resolveUserPath(rawPath) {
 }
 
 /** Normalize paths for comparison (case-insensitive on Windows). */
-export function normalizePathForCompare(p) {
+export function normalizePathForCompare(p: string): string {
   const resolved = path.resolve(p);
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
 /** Parse a `.env` file into `{ exists, envPath, values }` without mutating `process.env`. */
-export function parseEnvFile(root) {
+export function parseEnvFile(root: string): EnvParseResult {
   const envPath = path.join(root, '.env');
   if (!fs.existsSync(envPath)) {
     return { exists: false, envPath, values: {} };
   }
 
-  const values = {};
+  const values: Record<string, string> = {};
   const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
   for (const line of lines) {
     const trimmed = line.trim();
@@ -118,9 +148,9 @@ export function parseEnvFile(root) {
 }
 
 /** Create or update keys in `.env` while preserving existing comments and other variables. */
-export function upsertEnvFile(root, updates) {
+export function upsertEnvFile(root: string, updates: Record<string, string>): { envPath: string; created: boolean } {
   const envPath = path.join(root, '.env');
-  const pending = { ...updates };
+  const pending: Record<string, string> = { ...updates };
   const existed = fs.existsSync(envPath);
   const existingLines = existed ? fs.readFileSync(envPath, 'utf8').split(/\r?\n/) : [];
 
@@ -130,9 +160,9 @@ export function upsertEnvFile(root, updates) {
 
   const updatedLines = existingLines.map((line) => {
     const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=/);
-    if (match && Object.prototype.hasOwnProperty.call(pending, match[1])) {
-      const key = match[1];
-      const val = pending[key];
+    const key = match?.[1];
+    if (key && Object.prototype.hasOwnProperty.call(pending, key)) {
+      const val = pending[key]!;
       delete pending[key];
       return `${key}=${val}`;
     }
@@ -140,7 +170,7 @@ export function upsertEnvFile(root, updates) {
   });
 
   if (!existed) {
-    updatedLines.push('# Auto-generated by scripts/bootstrap.mjs');
+    updatedLines.push('# Auto-generated by scripts/bootstrap.ts');
   }
   for (const [key, val] of Object.entries(pending)) {
     updatedLines.push(`${key}=${val}`);
@@ -151,7 +181,11 @@ export function upsertEnvFile(root, updates) {
 }
 
 /** Resolve personal preferences root (`AI_TOWN_USER_DIR` in env/`.env`, else `~/.ai-town`). */
-export function getUserPrefsDir(root = getRootDir(), dotEnv = null, env = process.env) {
+export function getUserPrefsDir(
+  root: string = getRootDir(),
+  dotEnv: EnvParseResult | null = null,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const fromEnv = typeof env?.AI_TOWN_USER_DIR === 'string' ? env.AI_TOWN_USER_DIR.trim() : '';
   if (fromEnv) return resolveUserPath(fromEnv);
   const parsedEnv = dotEnv ?? parseEnvFile(root);
@@ -163,10 +197,10 @@ export function getUserPrefsDir(root = getRootDir(), dotEnv = null, env = proces
   return path.join(getHomeDir(), '.ai-town');
 }
 
-function normalizeIntegrations(rawIntegrations) {
-  const raw = isPlainObject(rawIntegrations) ? rawIntegrations : {};
-  const rawPrefs = isPlainObject(raw.preferences) ? raw.preferences : {};
-  const rawHerdr = isPlainObject(raw.herdr) ? raw.herdr : {};
+function normalizeIntegrations(rawIntegrations: unknown) {
+  const raw: AnyRecord = isPlainObject(rawIntegrations) ? rawIntegrations : {};
+  const rawPrefs: AnyRecord = isPlainObject(raw.preferences) ? raw.preferences : {};
+  const rawHerdr: AnyRecord = isPlainObject(raw.herdr) ? raw.herdr : {};
   const rawUserDir = typeof rawPrefs.userDir === 'string' ? rawPrefs.userDir.trim() : '';
 
   return {
@@ -191,7 +225,7 @@ function normalizeIntegrations(rawIntegrations) {
 }
 
 /** Load `local.config.json` from `USER_PREFS_DIR` first, falling back to repo root. */
-export function loadLocalConfig(root, opts = {}) {
+export function loadLocalConfig(root: string, opts: LoadLocalConfigOptions = {}): LocalConfigResult {
   const userPrefsDir = opts.userPrefsDir
     ? resolveUserPath(opts.userPrefsDir)
     : getUserPrefsDir(root, opts.dotEnv, opts.env);
@@ -218,7 +252,7 @@ export function loadLocalConfig(root, opts = {}) {
   }
 
   try {
-    const parsed = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const parsed: AnyRecord = JSON.parse(fs.readFileSync(configPath, 'utf8'));
     const hasProjectsRoot =
       typeof parsed.projectsRoot === 'string' && parsed.projectsRoot.trim().length > 0;
     const projectsRoot = hasProjectsRoot
@@ -226,21 +260,25 @@ export function loadLocalConfig(root, opts = {}) {
       : defaultProjectsRoot;
     const extraAllowedPaths = Array.isArray(parsed.extraAllowedPaths)
       ? parsed.extraAllowedPaths
-          .filter((entry) => typeof entry === 'string' && entry.trim())
-          .map((entry) => resolveUserPath(entry))
+          .filter(
+            (entry: unknown): entry is string => typeof entry === 'string' && Boolean(entry.trim()),
+          )
+          .map((entry: string) => resolveUserPath(entry))
       : [];
-    const roles = isPlainObject(parsed.roles) ? { ...parsed.roles } : {};
-    const personalization = isPlainObject(parsed.personalization)
+    const roles: AnyRecord = isPlainObject(parsed.roles) ? { ...parsed.roles } : {};
+    const personalization: AnyRecord = isPlainObject(parsed.personalization)
       ? { ...DEFAULT_PERSONALIZATION, ...parsed.personalization }
       : { ...DEFAULT_PERSONALIZATION };
-    const enabledAgents =
-      isPlainObject(parsed.agents) && Array.isArray(parsed.agents.enabled)
-        ? parsed.agents.enabled.filter((entry) => typeof entry === 'string' && entry.trim())
-        : [];
-    const supportedAgents =
-      isPlainObject(parsed.agents) && Array.isArray(parsed.agents.supported)
-        ? parsed.agents.supported.filter((entry) => typeof entry === 'string' && entry.trim())
-        : [...SUPPORTED_HARNESSES];
+    const enabledAgents = Array.isArray(parsed.agents?.enabled)
+      ? parsed.agents.enabled.filter(
+          (entry: unknown): entry is string => typeof entry === 'string' && Boolean(entry.trim()),
+        )
+      : [];
+    const supportedAgents = Array.isArray(parsed.agents?.supported)
+      ? parsed.agents.supported.filter(
+          (entry: unknown): entry is string => typeof entry === 'string' && Boolean(entry.trim()),
+        )
+      : [...SUPPORTED_HARNESSES];
 
     return {
       exists: true,
@@ -275,15 +313,17 @@ export function loadLocalConfig(root, opts = {}) {
 }
 
 /** Normalize the `doctor` config key, ensuring `declined` is always a string array. */
-export function normalizeDoctor(rawDoctor) {
+export function normalizeDoctor(rawDoctor: unknown): { declined: string[] } {
   if (!isPlainObject(rawDoctor)) return { declined: [] };
   const declined = Array.isArray(rawDoctor.declined)
-    ? rawDoctor.declined.filter((entry) => typeof entry === 'string' && entry.trim())
+    ? rawDoctor.declined.filter(
+        (entry: unknown): entry is string => typeof entry === 'string' && Boolean(entry.trim()),
+      )
     : [];
   return { declined };
 }
 
 /** Return home directory consistently. */
-export function getHomeDir() {
+export function getHomeDir(): string {
   return os.homedir();
 }

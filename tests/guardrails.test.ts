@@ -13,11 +13,11 @@ import guardrailsPlugin, {
   resolveRealPath,
   setupGuardrails,
 } from '../plugins/ai-town-guardrails.js';
-import { getRootDir } from '../scripts/common.mjs';
-import { syncConfigs } from '../scripts/sync-configs.mjs';
+import { getRootDir } from '../scripts/common.js';
+import { syncConfigs } from '../scripts/sync-configs.js';
 
 const REPO_ROOT = getRootDir();
-const tempDirs = [];
+const tempDirs: string[] = [];
 
 function makeTempDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-m3-'));
@@ -26,12 +26,12 @@ function makeTempDir() {
 }
 
 function makeHookContext() {
-  const hooks = {};
+  const hooks: Record<string, any> = {};
   return {
     hooks,
     ctx: {
-      tool: { hook: async (name, cb) => { hooks[`tool.${name}`] = cb; } },
-      session: { hook: async (name, cb) => { hooks[`session.${name}`] = cb; } },
+      tool: { hook: async (name: any, cb: any) => { hooks[`tool.${name}`] = cb; } },
+      session: { hook: async (name: any, cb: any) => { hooks[`session.${name}`] = cb; } },
     },
   };
 }
@@ -213,7 +213,7 @@ describe('OpenCode guardrail plugin rules', () => {
       result: { content: 'Updated src/index.js' },
     });
 
-    const compactEvent = { system: [] };
+    const compactEvent: { system: any[] } = { system: [] };
     await hooks['session.compaction'](compactEvent);
     assert.equal(compactEvent.system.length, 1);
     assert.match(compactEvent.system[0].text, /001-builder\.md/);
@@ -224,7 +224,7 @@ describe('OpenCode guardrail plugin rules', () => {
     assert.equal(emptyEvent.system.length, 0);
   });
 
-  it('renders and syncs plugins/ai-town-guardrails.js as valid ESM loadable by Node and OpenCode', async () => {
+  it('renders plugins/ai-town-guardrails.ts to a valid ESM plugin loadable by Node and OpenCode', async () => {
     const root = makeTempDir();
     const home = makeTempDir();
     const userDir = makeTempDir();
@@ -238,7 +238,7 @@ describe('OpenCode guardrail plugin rules', () => {
       'configs/herdr/keys.json',
       'configs/hermes/config.yaml',
       'configs/claude-code/CLAUDE.md',
-      'plugins/ai-town-guardrails.js',
+      'plugins/ai-town-guardrails.ts',
     ]) {
       const dst = path.join(root, rel);
       fs.mkdirSync(path.dirname(dst), { recursive: true });

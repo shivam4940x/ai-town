@@ -10,7 +10,7 @@ Use this skill whenever the configured **`master`** (Coordinator/Lead — any su
 - **Supported Harnesses:** `agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude` (each takes whatever role is configured in `local.config.json`).
 
 > **Onboarding & Availability Gate:**
-> 1. Check `local.config.json` (`roles`). If `roles` is missing or empty (`{}`), **stop and guide the user to choose a `master` and configure `roles` and `personalization`** (or run `node scripts/bootstrap.mjs --master <harness>`) before dispatching work.
+> 1. Check `local.config.json` (`roles`). If `roles` is missing or empty (`{}`), **stop and guide the user to choose a `master` and configure `roles` and `personalization`** (or run `bun scripts/bootstrap.ts --master <harness>`) before dispatching work.
 > 2. Always check `temp/device-status.json` (or `hc ls`) before dispatching so unavailable harnesses are skipped gracefully on secondary machines.
 
 ## Brief Template (`<AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md`)
@@ -67,5 +67,5 @@ Use this skill whenever the configured **`master`** (Coordinator/Lead — any su
 
 ## Fallback When `hc` Is `MISSING` or `DEGRADED` (`os error 5`)
 
-- If `hc.exe` is not on `PATH` (`MISSING`) or Windows named-pipe ACL/elevation mismatch blocks `hc ls --json` (`Access is denied` / `os error 5` -> `DEGRADED`), `RuntimeAdapter` (`scripts/adapters/runtime-adapter.mjs`) falls back to manual/shell mode without failing.
+- If `hc.exe` is not on `PATH` (`MISSING`) or Windows named-pipe ACL/elevation mismatch blocks `hc ls --json` (`Access is denied` / `os error 5` -> `DEGRADED`), `RuntimeAdapter` (`scripts/adapters/runtime-adapter.ts`) falls back to manual/shell mode without failing.
 - In fallback mode: write the structured brief to `temp/tasks/<id>-<role>.md` as usual, print the exact command/prompt for the user to run in a separate terminal (or run non-interactive build/test commands via shell), and collect the worker's output from `temp/reports/<id>-<role>.md`.

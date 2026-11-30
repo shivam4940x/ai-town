@@ -3,15 +3,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, it } from 'bun:test';
-import { getRootDir, getUserPrefsDir, loadLocalConfig } from '../scripts/common.mjs';
+import { getRootDir, getUserPrefsDir, loadLocalConfig } from '../scripts/common.js';
 import {
   createContextProvider,
   formatPersonalContextMarkdown,
-} from '../scripts/adapters/context-provider.mjs';
-import { MARKER_END, MARKER_START, syncConfigs } from '../scripts/sync-configs.mjs';
+} from '../scripts/adapters/context-provider.js';
+import { MARKER_END, MARKER_START, syncConfigs } from '../scripts/sync-configs.js';
 
 const REPO_ROOT = getRootDir();
-const tempDirs = [];
+const tempDirs: string[] = [];
 
 function makeTempDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-m2-'));
@@ -125,7 +125,7 @@ describe('USER_PREFS_DIR resolution & preferences loading', () => {
     const ctx = provider.getPersonalContext();
     assert.equal(ctx.source, 'user-preferences');
     assert.equal(ctx.ownerName, 'Shivam');
-    assert.match(ctx.documents['IDENTITY.md'], /Builder focused on Windows tooling/);
+    assert.match((ctx.documents as Record<string, string>)['IDENTITY.md']!, /Builder focused on Windows tooling/);
 
     const md = formatPersonalContextMarkdown(ctx);
     assert.match(md, /Owner:\*\* Shivam/);
@@ -162,7 +162,7 @@ describe('USER_PREFS_DIR resolution & preferences loading', () => {
   });
 });
 
-describe('Non-destructive sync-configs.mjs (markers, .ai-town.bak, OpenCode projection)', () => {
+describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode projection)', () => {
   it('appends CLAUDE.md markers, creates .ai-town.bak once, stays idempotent, and ignores outside edits in --check', () => {
     const root = createFakeRepo();
     const homeDir = makeTempDir();
@@ -197,8 +197,8 @@ describe('Non-destructive sync-configs.mjs (markers, .ai-town.bak, OpenCode proj
       homeDir,
       userPrefsDir: userDir,
       checkOnly: false,
-      log: (m) => logs.push(m),
-      error: (m) => errs.push(m),
+      log: (m: any) => logs.push(m),
+      error: (m: any) => errs.push(m),
     });
     assert.equal(first.ok, true);
 
@@ -242,7 +242,7 @@ describe('Non-destructive sync-configs.mjs (markers, .ai-town.bak, OpenCode proj
       userPrefsDir: userDir,
       checkOnly: true,
       log: () => {},
-      error: (m) => errs.push(m),
+      error: (m: any) => errs.push(m),
     });
     assert.equal(checkAfterOutsideEdit.drifted, false);
 

@@ -1,6 +1,6 @@
 # Shared Skills
 
-Core and optional skills for AI Town live in `<AI_TOWN_ROOT>/skills/` (and are linked at `.agents/skills` by `scripts/bootstrap.mjs`).
+Core and optional skills for AI Town live in `<AI_TOWN_ROOT>/skills/` (and are linked at `.agents/skills` by `scripts/bootstrap.ts`).
 
 ## Included Skills (Tracked)
 

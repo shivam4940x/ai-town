@@ -4,9 +4,15 @@
   "type": "module",
   "scripts": {
     "test": "bun test tests",
-    "sync": "bun scripts/sync-configs.mjs",
-    "check": "bun scripts/sync-configs.mjs --check",
-    "doctor": "bun scripts/doctor.mjs",
-    "bootstrap": "bun scripts/bootstrap.mjs"
+    "typecheck": "bunx tsc --noEmit",
+    "sync": "bun scripts/sync-configs.ts",
+    "check": "bun scripts/sync-configs.ts --check",
+    "doctor": "bun scripts/doctor.ts",
+    "bootstrap": "bun scripts/bootstrap.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
   }
 }

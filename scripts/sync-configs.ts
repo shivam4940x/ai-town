@@ -10,38 +10,38 @@ import {
   loadLocalConfig,
   parseEnvFile,
   REQUIRED_DIRS,
-} from './common.mjs';
-import { createContextProvider } from './adapters/context-provider.mjs';
+} from './common.js';
+import { createContextProvider } from './adapters/context-provider.js';
 
 export const MARKER_START = '<!-- ai-town:start -->';
 export const MARKER_END = '<!-- ai-town:end -->';
 
-const escapeJsonValue = (val) => JSON.stringify(val).slice(1, -1);
+const escapeJsonValue = (val: any) => JSON.stringify(val).slice(1, -1);
 
-const stripJsonComments = (raw) =>
+const stripJsonComments = (raw: any) =>
   raw.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 
-const renderTemplate = (raw, vars, { jsonEscape = false } = {}) =>
+const renderTemplate = (raw: any, vars: any, { jsonEscape = false }: { jsonEscape?: boolean } = {}) =>
   raw
     .replace(/\{\{EXE_EXT\}\}/g, vars.EXE_EXT)
-    .replace(/\{\{(AI_TOWN_ROOT|HOME|PROJECTS_ROOT)\}\}([^\s"'`,]*)/g, (_, key, suffix) => {
+    .replace(/\{\{(AI_TOWN_ROOT|HOME|PROJECTS_ROOT)\}\}([^\s"'`,]*)/g, (_: any, key: any, suffix: any) => {
       const normalizedSuffix = suffix.replace(/[\\/]/g, path.sep);
       const rendered = `${vars[key]}${normalizedSuffix}`;
       return jsonEscape ? escapeJsonValue(rendered) : rendered;
     });
 
-const readJsonTemplate = (filePath, vars) => {
+const readJsonTemplate = (filePath: any, vars: any) => {
   const rendered = renderTemplate(fs.readFileSync(filePath, 'utf8'), vars, { jsonEscape: true });
   return JSON.parse(stripJsonComments(rendered));
 };
 
 /** Wrap a managed section in idempotent ai-town markers. */
-export function buildMarkerBlock(body) {
+export function buildMarkerBlock(body: any) {
   return `${MARKER_START}\n${String(body ?? '').trimEnd()}\n${MARKER_END}`;
 }
 
 /** Extract the marker-bounded ai-town block from an existing file, or null if absent. */
-export function extractMarkerBlock(content) {
+export function extractMarkerBlock(content: any) {
   if (typeof content !== 'string') return null;
   const startIdx = content.indexOf(MARKER_START);
   if (startIdx < 0) return null;
@@ -51,7 +51,7 @@ export function extractMarkerBlock(content) {
 }
 
 /** Merge a marker-bounded block into existing file content without clobbering user text. */
-export function mergeMarkerContent(existing, body) {
+export function mergeMarkerContent(existing: any, body: any) {
   const block = buildMarkerBlock(body);
   if (existing === null || existing === undefined) {
     return `${block}\n`;
@@ -69,16 +69,16 @@ export function mergeMarkerContent(existing, body) {
   return `${existing}${sep}${block}\n`;
 }
 
-function ensureBackupOnce(targetPath) {
+function ensureBackupOnce(targetPath: any) {
   const backupPath = `${targetPath}.ai-town.bak`;
   if (!fs.existsSync(backupPath)) {
     fs.copyFileSync(targetPath, backupPath);
   }
 }
 
-const toMcpMap = (mcpServers, envKey) => {
-  const result = {};
-  for (const [name, def] of Object.entries(mcpServers)) {
+const toMcpMap = (mcpServers: any, envKey: any) => {
+  const result: Record<string, any> = {};
+  for (const [name, def] of Object.entries(mcpServers) as Array<[string, any]>) {
     result[name] = def.url
       ? { type: 'remote', url: def.url }
       : {
@@ -90,13 +90,13 @@ const toMcpMap = (mcpServers, envKey) => {
   return result;
 };
 
-const addOpenCodeExtraPaths = (cfg, paths) => {
+const addOpenCodeExtraPaths = (cfg: any, paths: any) => {
   if (!paths.length || !Array.isArray(cfg.permissions)) return;
   for (const p of paths) {
     const resource = path.join(p, '**');
     for (const action of ['edit', 'external_directory']) {
       const exists = cfg.permissions.some(
-        (rule) => rule.action === action && rule.resource === resource && rule.effect === 'allow',
+        (rule: any) => rule.action === action && rule.resource === resource && rule.effect === 'allow',
       );
       if (!exists) {
         cfg.permissions.push({ action, resource, effect: 'allow' });
@@ -105,7 +105,7 @@ const addOpenCodeExtraPaths = (cfg, paths) => {
   }
 };
 
-const addKiloExtraPaths = (cfg, paths) => {
+const addKiloExtraPaths = (cfg: any, paths: any) => {
   if (!paths.length || !cfg.permission) return;
   cfg.permission.external_directory ??= {};
   cfg.permission.bash ??= {};
@@ -117,13 +117,13 @@ const addKiloExtraPaths = (cfg, paths) => {
   }
 };
 
-const applyOpenCodeRole = (cfg, role, rootDir, projectsDir) => {
+const applyOpenCodeRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
   if (!role || !Array.isArray(cfg.permissions)) return;
   const normalized = role.trim().toLowerCase();
   if (isMasterRole(normalized)) {
     const memoryResource = path.join(rootDir, 'memory', '**');
     cfg.permissions = cfg.permissions.filter(
-      (rule) => !(rule.action === 'edit' && rule.resource === memoryResource && rule.effect === 'deny'),
+      (rule: any) => !(rule.action === 'edit' && rule.resource === memoryResource && rule.effect === 'deny'),
     );
     cfg.permissions.push(
       { action: 'edit', resource: path.join(rootDir, '**'), effect: 'allow' },
@@ -131,7 +131,7 @@ const applyOpenCodeRole = (cfg, role, rootDir, projectsDir) => {
     );
   } else if (normalized === 'scout' || normalized === 'reviewer') {
     const projResource = path.join(projectsDir, '**');
-    cfg.permissions = cfg.permissions.map((rule) =>
+    cfg.permissions = cfg.permissions.map((rule: any) =>
       rule.action === 'edit' && rule.resource === projResource
         ? { ...rule, effect: 'deny' }
         : rule,
@@ -139,7 +139,7 @@ const applyOpenCodeRole = (cfg, role, rootDir, projectsDir) => {
   }
 };
 
-const applyKiloRole = (cfg, role, rootDir, projectsDir) => {
+const applyKiloRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
   if (!role || !cfg.permission) return;
   const normalized = role.trim().toLowerCase();
   if (isMasterRole(normalized)) {
@@ -158,7 +158,7 @@ const applyKiloRole = (cfg, role, rootDir, projectsDir) => {
 };
 
 /** Render and sync harness configs, personal context, and marker-bounded CLAUDE.md. */
-export function syncConfigs(opts = {}) {
+export function syncConfigs(opts: any = {}) {
   const repoRoot = opts.root ? path.resolve(opts.root) : getRootDir();
   const dotEnv = parseEnvFile(repoRoot);
   const root = opts.root
@@ -260,14 +260,18 @@ export function syncConfigs(opts = {}) {
 
   const hermesCfgRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars);
   const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
-  const guardrailsSrc = path.join(root, 'plugins', 'ai-town-guardrails.js');
-  const guardrailsRendered = fs.existsSync(guardrailsSrc)
+  const guardrailsSrc = path.join(root, 'plugins', 'ai-town-guardrails.ts');
+  const guardrailsSource = fs.existsSync(guardrailsSrc)
     ? fs
         .readFileSync(guardrailsSrc, 'utf8')
         .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
         .replace(/\{\{AI_TOWN_USER_DIR\}\}/g, escapeJsonValue(localCfg.userPrefsDir))
         .replace(/\{\{OPENCODE_ROLE\}\}/g, escapeJsonValue(String(roles.opencode || '').trim()))
     : null;
+  const guardrailsRendered =
+    guardrailsSource === null
+      ? null
+      : new Bun.Transpiler({ loader: 'ts', target: 'node' }).transformSync(guardrailsSource);
 
   const syncTargets = [
     {

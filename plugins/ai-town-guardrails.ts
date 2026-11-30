@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-// Rendered by scripts/sync-configs.mjs when synced to ~/.config/opencode/plugins/.
+// Rendered by scripts/sync-configs.ts when synced to ~/.config/opencode/plugins/.
 // Unrendered placeholders stay inert during direct unit testing.
 const DEFAULT_AI_TOWN_ROOT = '{{AI_TOWN_ROOT}}';
 const DEFAULT_USER_PREFS_DIR = '{{AI_TOWN_USER_DIR}}';
@@ -17,20 +17,20 @@ const PRIVATE_KEY_NAMES = new Set(['id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa']
 
 const TASK_BRIEF_RE = /(?:^|[\s"'`])([^\s"'`]*temp[\\/]tasks[\\/][^\s"'`]+\.md)/gi;
 
-function untemplated(val) {
+function untemplated(val: any) {
   if (typeof val !== 'string') return '';
   const trimmed = val.trim();
   if (!trimmed || (trimmed.startsWith('{{') && trimmed.endsWith('}}'))) return '';
   return trimmed;
 }
 
-function normalizeForCompare(targetPath) {
+function normalizeForCompare(targetPath: any) {
   const resolved = path.resolve(targetPath);
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 
 /** Resolve targetPath through symlinks/junctions via its nearest existing ancestor. */
-export function resolveRealPath(targetPath) {
+export function resolveRealPath(targetPath: any) {
   const resolved = path.resolve(targetPath);
   const tail = [];
   let cursor = resolved;
@@ -52,14 +52,14 @@ export function resolveRealPath(targetPath) {
   }
 }
 
-function isInsideDir(targetPath, baseDir) {
+function isInsideDir(targetPath: any, baseDir: any) {
   if (!baseDir) return false;
   const targetNorm = normalizeForCompare(resolveRealPath(targetPath));
   const baseNorm = normalizeForCompare(resolveRealPath(baseDir));
   return targetNorm === baseNorm || targetNorm.startsWith(`${baseNorm}${path.sep}`);
 }
 
-function resolveCandidatePath(rawPath, rootDir, homeDir) {
+function resolveCandidatePath(rawPath: any, rootDir: any, homeDir: any) {
   const trimmed = String(rawPath || '').trim().replace(/^["']|["']$/g, '');
   if (!trimmed) return '';
   if (trimmed === '~') return homeDir;
@@ -73,16 +73,17 @@ function resolveCandidatePath(rawPath, rootDir, homeDir) {
   return rootDir ? path.resolve(rootDir, expanded) : path.resolve(expanded);
 }
 
-function extractPatchPaths(patchText) {
-  const paths = [];
+function extractPatchPaths(patchText: any) {
+  const paths: string[] = [];
   if (typeof patchText !== 'string') return paths;
   for (const match of patchText.matchAll(/^\*\*\*\s+(?:Update|Add|Delete)\s+File:\s+(.+)$/gm)) {
-    paths.push(match[1].trim());
+    const rawPath = match[1];
+    if (rawPath) paths.push(rawPath.trim());
   }
   return paths;
 }
 
-function extractToolPaths(args) {
+function extractToolPaths(args: any) {
   if (!args || typeof args !== 'object') return [];
   const candidates = [
     args.filePath,
@@ -92,11 +93,14 @@ function extractToolPaths(args) {
     args.filename,
     ...extractPatchPaths(args.patchText),
   ];
-  return candidates.filter((p) => typeof p === 'string' && p.trim().length > 0);
+  return candidates.filter((p: any) => typeof p === 'string' && p.trim().length > 0);
 }
 
 /** Detect whether targetPath (lexically or after realpath/junction resolution) targets a secret. */
-export function isSecretTargetPath(rawPath, { homeDir = os.homedir(), rootDir = '' } = {}) {
+export function isSecretTargetPath(
+  rawPath: any,
+  { homeDir = os.homedir(), rootDir = '' }: { homeDir?: string; rootDir?: string } = {},
+) {
   const cleaned = String(rawPath || '').trim().replace(/^["']|["']$/g, '');
   if (!cleaned) return false;
 
@@ -125,7 +129,7 @@ export function isSecretTargetPath(rawPath, { homeDir = os.homedir(), rootDir = 
 }
 
 /** Return git checkout status for a target path (`worktree`, `primary`, or `none`). */
-export function detectGitCheckoutKind(targetPath) {
+export function detectGitCheckoutKind(targetPath: any) {
   let cursor = resolveRealPath(targetPath);
   if (!fs.existsSync(cursor) || !fs.statSync(cursor).isDirectory()) {
     cursor = path.dirname(cursor);
@@ -148,13 +152,13 @@ export function detectGitCheckoutKind(targetPath) {
   return 'none';
 }
 
-function hasObviousShellWrite(cmd) {
+function hasObviousShellWrite(cmd: any) {
   return /(?:^|\s)(?:>>?|tee\b|set-content\b|out-file\b|add-content\b|rm\b|del\b|remove-item\b|mv\b|cp\b|copy-item\b|move-item\b)/i.test(
     cmd,
   );
 }
 
-function isDangerousShellDelete(cmd, { homeDir, rootDir }) {
+function isDangerousShellDelete(cmd: any, { homeDir, rootDir }: any) {
   const isRmRf = /\brm\s+(?:-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*|--recursive\b[^\n]*--force\b)\s+([^\n;|&]+)/i.exec(
     cmd,
   );
@@ -168,7 +172,7 @@ function isDangerousShellDelete(cmd, { homeDir, rootDir }) {
     /(?:^|\s)(?:\$AI_TOWN_ROOT|%AI_TOWN_ROOT%|\$env:AI_TOWN_ROOT)(?:[\\/]?)(?=$|\s|["'])/i,
     /(?:^|\s)(?:\/|[A-Za-z]:[\\/]?)(?=$|\s|["'])/,
   ];
-  if (protectedTargets.some((re) => re.test(cmd))) {
+  if (protectedTargets.some((re: any) => re.test(cmd))) {
     return true;
   }
   for (const dir of [homeDir, rootDir].filter(Boolean)) {
@@ -180,7 +184,7 @@ function isDangerousShellDelete(cmd, { homeDir, rootDir }) {
   return false;
 }
 
-function checkShellCommand(command, ctx) {
+function checkShellCommand(command: any, ctx: any) {
   const cmd = String(command || '');
   if (!cmd.trim()) return;
 
@@ -225,6 +229,16 @@ function checkShellCommand(command, ctx) {
   }
 }
 
+interface ToolExecuteBeforeInput {
+  tool?: any;
+  args?: any;
+  env?: NodeJS.ProcessEnv;
+  homeDir?: string;
+  rootDir?: string;
+  userPrefsDir?: string;
+  role?: any;
+}
+
 /** Enforce secret confinement, junction containment, destructive shell guard, Memory Write-Gate, and worktree check. */
 export function checkToolExecuteBefore({
   tool,
@@ -236,7 +250,7 @@ export function checkToolExecuteBefore({
     env.AI_TOWN_USER_DIR ||
     path.join(homeDir, '.ai-town'),
   role = env.AI_TOWN_ROLE || untemplated(DEFAULT_OPENCODE_ROLE),
-} = {}) {
+}: ToolExecuteBeforeInput = {}) {
   const toolName = String(tool || '').trim().toLowerCase();
   const normalizedRole = String(role || '').trim().toLowerCase();
 
@@ -307,7 +321,7 @@ export function checkToolExecuteBefore({
 }
 
 /** Redact common private keys, bearer tokens, and vendor API keys from tool output. */
-export function redactSecrets(text) {
+export function redactSecrets(text: any) {
   if (typeof text !== 'string' || !text) return text;
   return text
     .replace(
@@ -325,17 +339,18 @@ export function redactSecrets(text) {
     );
 }
 
-function recordTaskBriefsFromText(text, state) {
+function recordTaskBriefsFromText(text: any, state: any) {
   if (typeof text !== 'string' || !text) return;
   for (const match of text.matchAll(TASK_BRIEF_RE)) {
-    state.taskBriefs.add(match[1]);
+    const brief = match[1];
+    if (brief) state.taskBriefs.add(brief);
   }
 }
 
 /** Redact a v2 tool result and track modified files + temp/tasks briefs for compaction. */
 export function applyToolExecuteAfter(
-  event = {},
-  state = { modifiedFiles: new Set(), taskBriefs: new Set() },
+  event: any = {},
+  state: any = { modifiedFiles: new Set(), taskBriefs: new Set() },
 ) {
   const toolName = String(event.tool || '').trim().toLowerCase();
   const args = event.input ?? {};
@@ -365,8 +380,8 @@ export function applyToolExecuteAfter(
 
 /** Inject active task briefs and modified files into the v2 compaction system context. */
 export function applyCompactionContext(
-  event = {},
-  state = { modifiedFiles: new Set(), taskBriefs: new Set() },
+  event: any = {},
+  state: any = { modifiedFiles: new Set(), taskBriefs: new Set() },
 ) {
   if (!state.modifiedFiles.size && !state.taskBriefs.size) {
     return event;
@@ -387,7 +402,7 @@ export function applyCompactionContext(
 }
 
 /** Resolve guardrail settings from explicit options, environment, and plugin context. */
-function resolveGuardrailOptions(ctx = {}, opts = {}) {
+function resolveGuardrailOptions(ctx: any = {}, opts: any = {}) {
   const homeDir = opts.homeDir ?? os.homedir();
   const env = opts.env ?? process.env;
   const rootDir =
@@ -407,14 +422,14 @@ function resolveGuardrailOptions(ctx = {}, opts = {}) {
 }
 
 /** Register guardrails on an OpenCode v2 plugin context. */
-export async function setupGuardrails(ctx = {}, opts = {}) {
+export async function setupGuardrails(ctx: any = {}, opts: any = {}) {
   const settings = resolveGuardrailOptions(ctx, opts);
   const state = {
     modifiedFiles: new Set(),
     taskBriefs: new Set(),
   };
 
-  await ctx.tool.hook('execute.before', async (event = {}) => {
+  await ctx.tool.hook('execute.before', async (event: any = {}) => {
     checkToolExecuteBefore({
       tool: event.tool,
       args: event.input ?? {},
@@ -422,11 +437,11 @@ export async function setupGuardrails(ctx = {}, opts = {}) {
     });
   });
 
-  await ctx.tool.hook('execute.after', async (event = {}) => {
+  await ctx.tool.hook('execute.after', async (event: any = {}) => {
     applyToolExecuteAfter(event, state);
   });
 
-  await ctx.session.hook('compaction', async (event = {}) => {
+  await ctx.session.hook('compaction', async (event: any = {}) => {
     applyCompactionContext(event, state);
   });
 }
