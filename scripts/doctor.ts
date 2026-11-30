@@ -17,7 +17,7 @@ import { createRuntimeAdapter } from './adapters/runtime-adapter.js';
 import { createContextProvider } from './adapters/context-provider.js';
 import { checkManifest } from './manifest.js';
 import { checkEventLog } from './event-log.js';
-import { checkFreshness, collectPreferenceFiles, collectProjectNotes, findStrayAgentMemoryDbs } from './lib/memory.js';
+import { findStrayAgentMemoryDbs, scanMemoryFreshness } from './lib/memory.js';
 
 const ROOT = getRootDir(import.meta.url);
 
@@ -250,21 +250,12 @@ function checkEventLogHealth(declined: string[]): Check {
 
 function checkMemoryFreshness(declined: string[]): Check {
   if (declined.includes('memory freshness')) return { name: 'memory freshness', state: 'not-run', detail: 'memory freshness check declined by user' };
-  const notes = collectProjectNotes(ROOT);
-  const prefs = collectPreferenceFiles(localCfg.userPrefsDir);
-  const stale: string[] = [];
-  for (const n of notes) {
-    const r = checkFreshness(n, 30);
-    if (r.stale) stale.push(`${path.relative(ROOT, n)} (${r.daysSinceUpdate}d>${r.staleAfterDays}d)`);
-  }
-  for (const p of prefs) {
-    const r = checkFreshness(p, 90);
-    if (r.stale) stale.push(`${p} (${r.daysSinceUpdate}d>${r.staleAfterDays}d)`);
-  }
+  const stale = scanMemoryFreshness(ROOT, localCfg.userPrefsDir);
   if (stale.length) {
-    return { name: 'memory freshness', state: 'warn', detail: `${stale.length} stale: ${stale.slice(0, 3).join('; ')}${stale.length > 3 ? `; +${stale.length - 3} more` : ''}` };
+    const preview = stale.slice(0, 3).map((r) => `${path.relative(ROOT, r.filePath)} (${r.daysSinceUpdate}d>${r.staleAfterDays}d)`);
+    return { name: 'memory freshness', state: 'warn', detail: `${stale.length} stale: ${preview.join('; ')}${stale.length > 3 ? `; +${stale.length - 3} more` : ''}` };
   }
-  return { name: 'memory freshness', state: 'pass', detail: `checked ${notes.length} project note(s), ${prefs.length} preference file(s)` };
+  return { name: 'memory freshness', state: 'pass', detail: 'no stale memory files' };
 }
 
 function printSection(title: string, entries: Record<string, Check>) {

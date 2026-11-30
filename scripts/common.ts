@@ -53,6 +53,16 @@ export const DEFAULT_PERSONALIZATION = {
   notes: '',
 };
 
+export const PREFERENCE_FILES = [
+  'IDENTITY.md',
+  'DA_IDENTITY.md',
+  'PRINCIPAL_IDENTITY.md',
+  'OPERATIONAL_PREFERENCES.md',
+  'AI_WRITING_PATTERNS.md',
+  'TELOS.md',
+  'PROJECTS.md',
+];
+
 export const DEFAULT_AGENTS = {
   supported: [...SUPPORTED_HARNESSES],
   enabled: [],
@@ -358,4 +368,19 @@ export function atomicWriteText(filePath: string, content: string, mode?: number
 /** Atomic JSON write with trailing newline. */
 export function atomicWriteJson(filePath: string, data: unknown, mode?: number): void {
   atomicWriteText(filePath, `${JSON.stringify(data, null, 2)}\n`, mode);
+}
+
+/** Strip // and block comments from JSONC-like text before parsing. */
+export function stripJsonComments(raw: string): string {
+  return raw.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+/** Read a JSON/JSONC file safely. Returns { ok, data } or { ok:false, error }. */
+export function readJsonSafe(filePath: string): { ok: true; data: any } | { ok: false; error: string } {
+  try {
+    const raw = fs.readFileSync(filePath, 'utf8');
+    return { ok: true, data: JSON.parse(stripJsonComments(raw)) };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }

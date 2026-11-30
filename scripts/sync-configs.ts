@@ -12,6 +12,7 @@ import {
   loadLocalConfig,
   parseEnvFile,
   REQUIRED_DIRS,
+  stripJsonComments,
 } from './common.js';
 import { createContextProvider } from './adapters/context-provider.js';
 
@@ -19,9 +20,6 @@ export const MARKER_START = '<!-- ai-town:start -->';
 export const MARKER_END = '<!-- ai-town:end -->';
 
 const escapeJsonValue = (val: any) => JSON.stringify(val).slice(1, -1);
-
-const stripJsonComments = (raw: any) =>
-  raw.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 
 const renderTemplate = (raw: any, vars: any, { jsonEscape = false }: { jsonEscape?: boolean } = {}) =>
   raw

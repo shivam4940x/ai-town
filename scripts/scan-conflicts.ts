@@ -9,9 +9,10 @@ import {
   getRootDir,
   loadLocalConfig,
   normalizePathForCompare,
+  readJsonSafe,
 } from './common.js';
 import { checkManifest } from './manifest.js';
-import { checkFreshness, collectPreferenceFiles, collectProjectNotes, findStrayAgentMemoryDbs } from './lib/memory.js';
+import { findStrayAgentMemoryDbs, scanMemoryFreshness } from './lib/memory.js';
 
 type ConflictType =
   | 'config-parse-error'
@@ -39,16 +40,7 @@ export interface ScanReport {
   checks: Array<{ name: string; ok: boolean; detail: string }>;
 }
 
-function readJsonSafe(filePath: string): { ok: boolean; error?: string } {
-  try {
-    const raw = fs.readFileSync(filePath, 'utf8');
-    const stripped = raw.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-    JSON.parse(stripped);
-    return { ok: true };
-  } catch (err: any) {
-    return { ok: false, error: err?.message || String(err) };
-  }
-}
+
 
 function scanConfigParse(conflicts: Conflict[], checks: ScanReport['checks'], home: string) {
   const targets = [
@@ -198,39 +190,22 @@ function scanManagedTargetDrift(conflicts: Conflict[], checks: ScanReport['check
   checks.push({ name: 'managed-target-drift', ok: false, detail: `${driftLines.length || 1} drift/conflict signal(s) from sync-configs --check` });
 }
 
-function scanMemoryFreshness(conflicts: Conflict[], checks: ScanReport['checks'], root: string) {
+function scanMemoryFreshnessConflicts(conflicts: Conflict[], checks: ScanReport['checks'], root: string) {
   const localCfg = loadLocalConfig(root);
-  const stale: string[] = [];
-  const notes = collectProjectNotes(root);
-  for (const n of notes) {
-    const r = checkFreshness(n, 30);
-    if (r.stale) {
-      stale.push(n);
-      conflicts.push({
-        type: 'memory-freshness-stale',
-        target: n,
-        message: `Stale project memory: ${n} (${r.daysSinceUpdate}d old, limit ${r.staleAfterDays}d)`,
-        detail: r,
-      });
-    }
-  }
-  const prefs = collectPreferenceFiles(localCfg.userPrefsDir);
-  for (const p of prefs) {
-    const r = checkFreshness(p, 90);
-    if (r.stale) {
-      stale.push(p);
-      conflicts.push({
-        type: 'memory-freshness-stale',
-        target: p,
-        message: `Stale preference memory: ${p} (${r.daysSinceUpdate}d old, limit ${r.staleAfterDays}d)`,
-        detail: r,
-      });
-    }
+  const stale = scanMemoryFreshness(root, localCfg.userPrefsDir);
+  for (const r of stale) {
+    const kind = normalizePathForCompare(r.filePath).includes(`${path.sep}preferences${path.sep}`) ? 'preference' : 'project';
+    conflicts.push({
+      type: 'memory-freshness-stale',
+      target: r.filePath,
+      message: `Stale ${kind} memory: ${r.filePath} (${r.daysSinceUpdate}d old, limit ${r.staleAfterDays}d)`,
+      detail: r,
+    });
   }
   checks.push({
     name: 'memory-freshness',
     ok: stale.length === 0,
-    detail: stale.length === 0 ? `checked ${notes.length} project note(s), ${prefs.length} preference file(s)` : `${stale.length} stale memory file(s)`,
+    detail: stale.length === 0 ? 'no stale memory files' : `${stale.length} stale memory file(s)`,
   });
 }
 
@@ -267,7 +242,7 @@ export function scanConflicts(opts: { root?: string; homeDir?: string } = {}): S
 
   scanConfigParse(conflicts, checks, home);
   scanMemoryDb(conflicts, checks, root, home);
-  scanMemoryFreshness(conflicts, checks, root);
+  scanMemoryFreshnessConflicts(conflicts, checks, root);
   scanSkillsJunction(conflicts, checks, root);
   scanSkillCaseCollisions(conflicts, checks, root);
   scanManagedTargetDrift(conflicts, checks, root);

@@ -6,18 +6,11 @@ import {
   getRootDir,
   getUserPrefsDir,
   loadLocalConfig,
+  PREFERENCE_FILES,
   resolveUserPath,
 } from '../common.js';
 
-export const PREFERENCE_FILES = [
-  'IDENTITY.md',
-  'DA_IDENTITY.md',
-  'PRINCIPAL_IDENTITY.md',
-  'OPERATIONAL_PREFERENCES.md',
-  'AI_WRITING_PATTERNS.md',
-  'TELOS.md',
-  'PROJECTS.md',
-];
+export { PREFERENCE_FILES };
 
 const DEFAULT_MAX_CONTEXT_CHARS = 4000;
 const VALID_PROJECT_NAME = /^[A-Za-z0-9._-]+$/;

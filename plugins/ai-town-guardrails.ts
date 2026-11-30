@@ -25,7 +25,7 @@ function untemplated(val: any) {
 }
 
 function normalizeForCompare(targetPath: any) {
-  const resolved = path.resolve(targetPath);
+  const resolved = path.resolve(String(targetPath));
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 

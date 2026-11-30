@@ -15,6 +15,7 @@ import {
   loadLocalConfig,
   normalizePathForCompare,
   parseEnvFile,
+  PREFERENCE_FILES,
   REQUIRED_DIRS,
   resolveCommand,
   resolveUserPath,
@@ -423,16 +424,6 @@ function ensureRequiredDirs(dryRun: boolean) {
   }
 }
 
-const PREFERENCE_TEMPLATE_FILES = [
-  'IDENTITY.md',
-  'DA_IDENTITY.md',
-  'PRINCIPAL_IDENTITY.md',
-  'OPERATIONAL_PREFERENCES.md',
-  'AI_WRITING_PATTERNS.md',
-  'TELOS.md',
-  'PROJECTS.md',
-];
-
 function ensurePreferenceTemplates(opts: any) {
   if (opts.skipPreferences) return;
   const userPrefsDir = getUserPrefsDir(ROOT, parseEnvFile(ROOT), process.env);
@@ -448,7 +439,7 @@ function ensurePreferenceTemplates(opts: any) {
     }
   }
 
-  for (const name of PREFERENCE_TEMPLATE_FILES) {
+  for (const name of PREFERENCE_FILES) {
     const target = path.join(prefsDir, name);
     const template = path.join(templateDir, name);
     if (fs.existsSync(target)) {

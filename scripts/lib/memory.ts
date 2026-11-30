@@ -125,3 +125,16 @@ export function collectPreferenceFiles(userPrefsDir: string): string[] {
     .map((f) => path.join(prefsDir, f))
     .sort((a, b) => a.localeCompare(b));
 }
+
+export function scanMemoryFreshness(root: string, userPrefsDir: string, defaultProjectDays = 30, defaultPrefDays = 90) {
+  const stale: FreshnessResult[] = [];
+  for (const n of collectProjectNotes(root)) {
+    const f = checkFreshness(n, defaultProjectDays);
+    if (f.stale) stale.push(f);
+  }
+  for (const p of collectPreferenceFiles(userPrefsDir)) {
+    const f = checkFreshness(p, defaultPrefDays);
+    if (f.stale) stale.push(f);
+  }
+  return stale;
+}
