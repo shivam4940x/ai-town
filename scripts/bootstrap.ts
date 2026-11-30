@@ -5,10 +5,12 @@ import readline from 'node:readline';
 import { execFileSync } from 'node:child_process';
 import {
   atomicWriteJson,
+  atomicWriteText,
   DEFAULT_AGENTS,
   DEFAULT_PERSONALIZATION,
   findMasterAgent,
   getRootDir,
+  getUserPrefsDir,
   isMasterRole,
   loadLocalConfig,
   normalizePathForCompare,
@@ -32,6 +34,7 @@ function parseArgs(argv: any) {
     configure: boolean;
     nonInteractive: boolean;
     dryRun: boolean;
+    skipPreferences: boolean;
   } = {
     projectsRoot: null,
     master: null,
@@ -39,6 +42,7 @@ function parseArgs(argv: any) {
     configure: false,
     nonInteractive: false,
     dryRun: false,
+    skipPreferences: false,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -49,6 +53,8 @@ function parseArgs(argv: any) {
       opts.nonInteractive = true;
     } else if (arg === '--dry-run' || arg === '--plan') {
       opts.dryRun = true;
+    } else if (arg === '--skip-preferences') {
+      opts.skipPreferences = true;
     } else if (arg.startsWith('--projects-root=')) {
       opts.projectsRoot = arg.slice('--projects-root='.length).trim();
     } else if (arg === '--projects-root' && i + 1 < argv.length) {
@@ -417,6 +423,48 @@ function ensureRequiredDirs(dryRun: boolean) {
   }
 }
 
+const PREFERENCE_TEMPLATE_FILES = [
+  'IDENTITY.md',
+  'DA_IDENTITY.md',
+  'PRINCIPAL_IDENTITY.md',
+  'OPERATIONAL_PREFERENCES.md',
+  'AI_WRITING_PATTERNS.md',
+  'TELOS.md',
+  'PROJECTS.md',
+];
+
+function ensurePreferenceTemplates(opts: any) {
+  if (opts.skipPreferences) return;
+  const userPrefsDir = getUserPrefsDir(ROOT, parseEnvFile(ROOT), process.env);
+  const prefsDir = path.join(userPrefsDir, 'preferences');
+  const templateDir = path.join(ROOT, 'configs', 'preferences');
+  if (!fs.existsSync(templateDir)) return;
+
+  if (!fs.existsSync(prefsDir)) {
+    if (opts.dryRun) console.log(`[dry-run] WOULD CREATE DIR: ${prefsDir}`);
+    else {
+      fs.mkdirSync(prefsDir, { recursive: true });
+      console.log(`CREATED DIR: ${prefsDir}`);
+    }
+  }
+
+  for (const name of PREFERENCE_TEMPLATE_FILES) {
+    const target = path.join(prefsDir, name);
+    const template = path.join(templateDir, name);
+    if (fs.existsSync(target)) {
+      console.log(`OK PREF: ${target}`);
+      continue;
+    }
+    if (!fs.existsSync(template)) continue;
+    const content = fs.readFileSync(template, 'utf8');
+    if (opts.dryRun) console.log(`[dry-run] WOULD CREATE PREF: ${target}`);
+    else {
+      atomicWriteText(target, content);
+      console.log(`CREATED PREF: ${target}`);
+    }
+  }
+}
+
 function ensureSkillsJunction(dryRun: boolean) {
   const agentsDir = path.join(ROOT, '.agents');
   const linkPath = path.join(agentsDir, 'skills');
@@ -471,6 +519,7 @@ const opts = parseArgs(process.argv.slice(2));
 ensureEnvFile(opts.dryRun);
 await ensureLocalConfig(opts);
 ensureRequiredDirs(opts.dryRun);
+ensurePreferenceTemplates(opts);
 ensureSkillsJunction(opts.dryRun);
 const conflictReport = scanConflicts({ root: ROOT });
 if (!conflictReport.ok) {

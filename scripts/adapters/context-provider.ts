@@ -11,6 +11,8 @@ import {
 
 export const PREFERENCE_FILES = [
   'IDENTITY.md',
+  'DA_IDENTITY.md',
+  'PRINCIPAL_IDENTITY.md',
   'OPERATIONAL_PREFERENCES.md',
   'AI_WRITING_PATTERNS.md',
   'TELOS.md',

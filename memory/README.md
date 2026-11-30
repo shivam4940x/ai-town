@@ -24,14 +24,16 @@ Personal  →  Project  →  Agent  →  Session
 
 **Path:** `%USERPROFILE%\.ai-town\preferences\` (default) or `$AI_TOWN_USER_DIR\preferences\`
 
-Loaded by `scripts/adapters/context-provider.ts` → rendered to `temp/context/personal-context.md` by `bun run sync`.
+Loaded by `scripts/adapters/context-provider.ts` → rendered to `temp/context/personal-context.md` by `bun scripts/sync-configs.ts`.
 
-**Files (starter templates in `templates/user/preferences/`):**
+**Files (tracked templates in `configs/preferences/`, scaffolded by `bun scripts/bootstrap.ts` without overwriting existing user files):**
 - `IDENTITY.md` — Name, role, working style
-- `TELOS.md` — Mission, current/ideal state, active goals
+- `DA_IDENTITY.md` — Digital assistant persona, voice, boundaries
+- `PRINCIPAL_IDENTITY.md` — Principal goals, strengths, constraints
 - `OPERATIONAL_PREFERENCES.md` — Branch strategy, commit style, verification habits
 - `AI_WRITING_PATTERNS.md` — Response style, verbosity, output conventions
-- `PROJECTS.md` — Active projects and their invariants
+- `TELOS.md` — Mission, current/ideal state, active goals
+- `PROJECTS.md` — Active projects and priorities
 
 **Freshness:** Each file carries YAML frontmatter:
 ```yaml
@@ -43,7 +45,7 @@ stale_after_days: 90
 Agents check `updated:` on load; if `stale_after_days` has elapsed, flag the file as stale and ask the user to review before acting.
 
 > [!IMPORTANT]  
-> `preferences/` is **read-only for all AI agents**. The guardrail plugin (`plugins/ai-town-guardrails.ts`) blocks any `write`/`edit` tool calls targeting this directory.
+> `preferences/` is **read-only for all AI agents**. The guardrail plugin (`plugins/ai-town-guardrails.ts`) blocks any `write`/`edit` tool calls targeting this directory. Use `skills/profile` to draft changes; the user applies them.
 
 ---
 

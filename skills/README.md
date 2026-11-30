@@ -14,6 +14,7 @@ Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git*
 - `council` - multi-perspective debate for tradeoffs/specs/decisions.
 - `first-principles` - deconstruct constraints/assumptions and rebuild from fundamentals.
 - `herdr-master` - Herdr (`hc`) master orchestration for parallel agent dispatch.
+- `profile` - view/draft ai-town personalization and DA/principal identity preferences safely.
 - `red-team` - adversarial stress test of plans/designs/diffs.
 - `root-cause-analysis` - structured RCA for bugs/incidents/regressions.
 - `science` - hypothesis-driven debugging and decisive experiments.

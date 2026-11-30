@@ -115,12 +115,13 @@ describe('USER_PREFS_DIR resolution & preferences loading', () => {
       '# Identity\n<!-- hidden comment -->\nBuilder focused on Windows tooling.\n',
       'utf8',
     );
+    fs.writeFileSync(path.join(prefsDir, 'DA_IDENTITY.md'), '# DA\nBe direct.\n', 'utf8');
     fs.writeFileSync(path.join(prefsDir, 'TELOS.md'), '# TELOS\nShip clean M2.\n', 'utf8');
 
     const provider = createContextProvider({ root: repoRoot, userPrefsDir: userDir });
     const detected = provider.detect();
     assert.equal(detected.provider, 'user-preferences');
-    assert.deepEqual(detected.filesFound, ['IDENTITY.md', 'TELOS.md']);
+    assert.deepEqual(detected.filesFound, ['IDENTITY.md', 'DA_IDENTITY.md', 'TELOS.md']);
 
     const ctx = provider.getPersonalContext();
     assert.equal(ctx.source, 'user-preferences');
@@ -130,6 +131,7 @@ describe('USER_PREFS_DIR resolution & preferences loading', () => {
     const md = formatPersonalContextMarkdown(ctx);
     assert.match(md, /Owner:\*\* Shivam/);
     assert.match(md, /## IDENTITY/);
+    assert.match(md, /## DA_IDENTITY/);
     assert.match(md, /## TELOS/);
     assert.doesNotMatch(md, /hidden comment/);
 
