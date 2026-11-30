@@ -91,6 +91,9 @@ Managed via `agent-memory-mcp` (LanceDB). Binary data and vector-index files —
 - Always include `project:<name>` in `tags` on every `store`, and filter `search`/`recall` with `tags: ["project:<name>"]`.
 - Only `master` and `ops` roles may write memory; `builder` and `scout` are read-only.
 - At session start, `recall` relevant topics before acting; at session end, `store`/`store_batch` durable decisions, fixes, and gotchas.
+- **Typed memory (recommended):** add one type tag per durable fact: `type:decision`, `type:bugfix`, `type:preference`, `type:pattern`, `type:proposal`, or `type:incident`. Add `status:*` / `source:*` only when useful. Keep entries small, factual, and non-secret.
+- **Hygiene cadence:** prefer `update` over duplicate `store`; use `stats` periodically; run `prune` in dry-run mode before deleting; do not store secrets, credentials, live env values, or transient chatter.
+- **Lookup-before-write:** before storing, `recall`/`search` by topic and `project:<name>` to avoid duplicates and to place facts in the right tier (personal/project/agent).
 
 **Backup (PowerShell):**
 ```powershell
@@ -122,7 +125,16 @@ Before an agent acts on a Tier 1 or Tier 2 file, it should:
 2. Compute `days_since_update = today - updated`.
 3. If `days_since_update > stale_after_days`, output a stale warning and ask the user to confirm before proceeding.
 
+`bun scripts/doctor.ts` reports stale Tier 1/Tier 2 files as warnings, and `bun scripts/scan-conflicts.ts` reports them as `memory-freshness-stale` conflicts for preflight visibility.
+
 ---
+
+## Integrity & Placement Checks
+
+- **Single canonical DB:** only `memory/agent-memory-db/` is allowed. Doctor/scan-conflicts fail on stray `agent-memory-db/` directories elsewhere in the repo.
+- **No isolated project DBs:** project folders under `memory/projects/<name>/` should use Markdown notes and the shared tagged DB; do not create `memory/projects/<name>/agent-memory-db/`.
+- **Placement test:** put stable user preferences in Tier 1, project decisions/gotchas in Tier 2, reusable cross-session facts in Tier 3 with `project:<name>` tags, and transient handoffs in Tier 4 `temp/`.
+- **Boundary check:** never store secrets, credentials, tokens, or private production data in any memory tier; redact before storing/reporting.
 
 ## Zero New Databases
 

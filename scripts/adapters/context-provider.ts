@@ -177,6 +177,7 @@ export function createContextProvider(opts: any = {}) {
       const readmePath = path.join(dir, 'README.md');
       const notesPath = path.join(dir, 'notes.md');
       const memoryDbPath = path.join(dir, 'agent-memory-db');
+      const canonicalMemoryDbPath = path.join(root, 'memory', 'agent-memory-db');
 
       return {
         project: projectName,
@@ -187,6 +188,7 @@ export function createContextProvider(opts: any = {}) {
         readme: readOptionalText(readmePath),
         notes: readOptionalText(notesPath),
         memoryDbPath,
+        canonicalMemoryDbPath,
         hasIsolatedDb: fs.existsSync(memoryDbPath),
         memoryTags: [`project:${projectName}`],
         source: 'native',

@@ -7,13 +7,17 @@ import { fileURLToPath } from 'node:url';
 import {
   getHomeDir,
   getRootDir,
+  loadLocalConfig,
   normalizePathForCompare,
 } from './common.js';
 import { checkManifest } from './manifest.js';
+import { checkFreshness, collectPreferenceFiles, collectProjectNotes, findStrayAgentMemoryDbs } from './lib/memory.js';
 
 type ConflictType =
   | 'config-parse-error'
   | 'memory-db-drift'
+  | 'memory-db-stray'
+  | 'memory-freshness-stale'
   | 'skill-junction-drift'
   | 'skill-case-collision'
   | 'managed-target-drift'
@@ -94,7 +98,22 @@ function scanMemoryDb(conflicts: Conflict[], checks: ScanReport['checks'], root:
       });
     }
   }
-  checks.push({ name: 'memory-db', ok: drifts.length === 0, detail: drifts.length === 0 ? `canonical ${canonical}` : `${drifts.length} drift(s)` });
+
+  const stray = findStrayAgentMemoryDbs(root);
+  for (const s of stray) {
+    conflicts.push({
+      type: 'memory-db-stray',
+      target: s.path,
+      message: `Stray agent-memory-db: ${s.path}`,
+      detail: s,
+    });
+  }
+
+  const ok = drifts.length === 0 && stray.length === 0;
+  const detailParts = [`canonical ${canonical}`];
+  if (drifts.length) detailParts.push(`${drifts.length} drift(s)`);
+  if (stray.length) detailParts.push(`${stray.length} stray db(s)`);
+  checks.push({ name: 'memory-db', ok, detail: detailParts.join('; ') });
 }
 
 function scanSkillsJunction(conflicts: Conflict[], checks: ScanReport['checks'], root: string) {
@@ -179,6 +198,42 @@ function scanManagedTargetDrift(conflicts: Conflict[], checks: ScanReport['check
   checks.push({ name: 'managed-target-drift', ok: false, detail: `${driftLines.length || 1} drift/conflict signal(s) from sync-configs --check` });
 }
 
+function scanMemoryFreshness(conflicts: Conflict[], checks: ScanReport['checks'], root: string) {
+  const localCfg = loadLocalConfig(root);
+  const stale: string[] = [];
+  const notes = collectProjectNotes(root);
+  for (const n of notes) {
+    const r = checkFreshness(n, 30);
+    if (r.stale) {
+      stale.push(n);
+      conflicts.push({
+        type: 'memory-freshness-stale',
+        target: n,
+        message: `Stale project memory: ${n} (${r.daysSinceUpdate}d old, limit ${r.staleAfterDays}d)`,
+        detail: r,
+      });
+    }
+  }
+  const prefs = collectPreferenceFiles(localCfg.userPrefsDir);
+  for (const p of prefs) {
+    const r = checkFreshness(p, 90);
+    if (r.stale) {
+      stale.push(p);
+      conflicts.push({
+        type: 'memory-freshness-stale',
+        target: p,
+        message: `Stale preference memory: ${p} (${r.daysSinceUpdate}d old, limit ${r.staleAfterDays}d)`,
+        detail: r,
+      });
+    }
+  }
+  checks.push({
+    name: 'memory-freshness',
+    ok: stale.length === 0,
+    detail: stale.length === 0 ? `checked ${notes.length} project note(s), ${prefs.length} preference file(s)` : `${stale.length} stale memory file(s)`,
+  });
+}
+
 function scanManagedManifest(conflicts: Conflict[], checks: ScanReport['checks'], root: string) {
   const manifestPath = path.join(root, 'temp', 'manifest.system.json');
   const report = checkManifest(root, manifestPath);
@@ -212,6 +267,7 @@ export function scanConflicts(opts: { root?: string; homeDir?: string } = {}): S
 
   scanConfigParse(conflicts, checks, home);
   scanMemoryDb(conflicts, checks, root, home);
+  scanMemoryFreshness(conflicts, checks, root);
   scanSkillsJunction(conflicts, checks, root);
   scanSkillCaseCollisions(conflicts, checks, root);
   scanManagedTargetDrift(conflicts, checks, root);

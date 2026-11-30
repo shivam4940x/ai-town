@@ -160,6 +160,20 @@ describe('USER_PREFS_DIR resolution & preferences loading', () => {
     assert.match(md, /Standalone/);
     assert.match(md, /Fallback works/);
   });
+
+  it('returns canonical shared memory path and project tags for project context', () => {
+    const repoRoot = makeTempDir();
+    const projectDir = path.join(repoRoot, 'memory', 'projects', 'demo');
+    fs.mkdirSync(projectDir, { recursive: true });
+    fs.writeFileSync(path.join(projectDir, 'notes.md'), '---\nupdated: 2026-11-30\nstale_after_days: 30\n---\n\n# Demo\n', 'utf8');
+
+    const provider = createContextProvider({ root: repoRoot });
+    const ctx = provider.getProjectContext('demo');
+    assert.equal(ctx.project, 'demo');
+    assert.equal(ctx.hasIsolatedDb, false);
+    assert.deepEqual(ctx.memoryTags, ['project:demo']);
+    assert.equal(ctx.canonicalMemoryDbPath, path.join(repoRoot, 'memory', 'agent-memory-db'));
+  });
 });
 
 describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode projection)', () => {

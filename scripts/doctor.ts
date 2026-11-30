@@ -17,6 +17,7 @@ import { createRuntimeAdapter } from './adapters/runtime-adapter.js';
 import { createContextProvider } from './adapters/context-provider.js';
 import { checkManifest } from './manifest.js';
 import { checkEventLog } from './event-log.js';
+import { checkFreshness, collectPreferenceFiles, collectProjectNotes, findStrayAgentMemoryDbs } from './lib/memory.js';
 
 const ROOT = getRootDir(import.meta.url);
 
@@ -199,7 +200,13 @@ function checkMemoryDb(): Check {
     const configured = match[1].replace(/\\\\/g, '\\');
     if (normalizePathForCompare(configured) !== normalizePathForCompare(canonical)) drifts.push(`${cfg} -> ${configured}`);
   }
-  if (drifts.length) return { name: 'memory/agent-memory-db', state: 'fail', detail: `harness memory DB drift: ${drifts.join('; ')}` };
+  const stray = findStrayAgentMemoryDbs(ROOT);
+  if (drifts.length || stray.length) {
+    const parts: string[] = [];
+    if (drifts.length) parts.push(`harness memory DB drift: ${drifts.join('; ')}`);
+    if (stray.length) parts.push(`stray agent-memory-db: ${stray.map((s) => s.path).join('; ')}`);
+    return { name: 'memory/agent-memory-db', state: 'fail', detail: parts.join(' | ') };
+  }
   return { name: 'memory/agent-memory-db', state: 'pass', detail: canonical };
 }
 
@@ -239,6 +246,25 @@ function checkEventLogHealth(declined: string[]): Check {
   if (report.corruptLines > 0 || report.oversize) return { name: 'event log', state: 'warn', detail: report.detail };
   if (report.stale) return { name: 'event log', state: 'warn', detail: report.detail };
   return { name: 'event log', state: 'pass', detail: report.detail };
+}
+
+function checkMemoryFreshness(declined: string[]): Check {
+  if (declined.includes('memory freshness')) return { name: 'memory freshness', state: 'not-run', detail: 'memory freshness check declined by user' };
+  const notes = collectProjectNotes(ROOT);
+  const prefs = collectPreferenceFiles(localCfg.userPrefsDir);
+  const stale: string[] = [];
+  for (const n of notes) {
+    const r = checkFreshness(n, 30);
+    if (r.stale) stale.push(`${path.relative(ROOT, n)} (${r.daysSinceUpdate}d>${r.staleAfterDays}d)`);
+  }
+  for (const p of prefs) {
+    const r = checkFreshness(p, 90);
+    if (r.stale) stale.push(`${p} (${r.daysSinceUpdate}d>${r.staleAfterDays}d)`);
+  }
+  if (stale.length) {
+    return { name: 'memory freshness', state: 'warn', detail: `${stale.length} stale: ${stale.slice(0, 3).join('; ')}${stale.length > 3 ? `; +${stale.length - 3} more` : ''}` };
+  }
+  return { name: 'memory freshness', state: 'pass', detail: `checked ${notes.length} project note(s), ${prefs.length} preference file(s)` };
 }
 
 function printSection(title: string, entries: Record<string, Check>) {
@@ -324,6 +350,7 @@ const setup: Record<string, Check> = {
   '.agents/skills junction': checkSkillsJunction(),
   'sync-configs --check': checkSyncConfigs(),
   'memory/agent-memory-db': checkMemoryDb(),
+  'memory freshness': checkMemoryFreshness(declined),
   'preflight conflicts': checkPreflightConflicts(declined),
   'managed manifest': checkManagedManifest(declined),
   'event log': checkEventLogHealth(declined),
