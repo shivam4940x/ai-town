@@ -4,6 +4,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { execFileSync } from 'node:child_process';
 import {
+  atomicWriteJson,
   DEFAULT_AGENTS,
   DEFAULT_PERSONALIZATION,
   findMasterAgent,
@@ -19,6 +20,7 @@ import {
   upsertEnvFile,
   WORKER_ROLES,
 } from './common.js';
+import { scanConflicts } from './scan-conflicts.js';
 
 const ROOT = getRootDir(import.meta.url);
 
@@ -29,12 +31,14 @@ function parseArgs(argv: any) {
     roleOverrides: Record<string, string>;
     configure: boolean;
     nonInteractive: boolean;
+    dryRun: boolean;
   } = {
     projectsRoot: null,
     master: null,
     roleOverrides: {},
     configure: false,
     nonInteractive: false,
+    dryRun: false,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -43,6 +47,8 @@ function parseArgs(argv: any) {
       opts.configure = true;
     } else if (arg === '--yes' || arg === '-y' || arg === '--non-interactive') {
       opts.nonInteractive = true;
+    } else if (arg === '--dry-run' || arg === '--plan') {
+      opts.dryRun = true;
     } else if (arg.startsWith('--projects-root=')) {
       opts.projectsRoot = arg.slice('--projects-root='.length).trim();
     } else if (arg === '--projects-root' && i + 1 < argv.length) {
@@ -72,7 +78,7 @@ function parseArgs(argv: any) {
   return opts;
 }
 
-function ensureEnvFile() {
+function ensureEnvFile(dryRun: boolean) {
   const existing = parseEnvFile(ROOT);
   const currentVal = existing.values.AI_TOWN_ROOT;
   if (
@@ -80,8 +86,12 @@ function ensureEnvFile() {
     !currentVal ||
     normalizePathForCompare(currentVal) !== normalizePathForCompare(ROOT)
   ) {
-    const { envPath, created } = upsertEnvFile(ROOT, { AI_TOWN_ROOT: ROOT });
-    console.log(`${created ? 'CREATED' : 'UPDATED'}: ${envPath} (AI_TOWN_ROOT=${ROOT})`);
+    if (dryRun) {
+      console.log(`[dry-run] WOULD ${existing.exists ? 'UPDATE' : 'CREATE'}: ${existing.envPath} (AI_TOWN_ROOT=${ROOT})`);
+    } else {
+      const { envPath, created } = upsertEnvFile(ROOT, { AI_TOWN_ROOT: ROOT });
+      console.log(`${created ? 'CREATED' : 'UPDATED'}: ${envPath} (AI_TOWN_ROOT=${ROOT})`);
+    }
   } else {
     console.log(`OK ENV: ${existing.envPath} (AI_TOWN_ROOT=${currentVal})`);
   }
@@ -325,13 +335,16 @@ async function ensureLocalConfig(opts: any) {
   const hasCliOverrides =
     Boolean(opts.projectsRoot || opts.master) || Object.keys(opts.roleOverrides).length > 0;
   const shouldPrompt =
-    !opts.nonInteractive && !hasCliOverrides && (opts.configure || process.stdin.isTTY);
+    !opts.dryRun && !opts.nonInteractive && !hasCliOverrides && (opts.configure || process.stdin.isTTY);
 
   if (shouldPrompt) {
     const wizardResult = await runInteractiveWizard(existing, opts.configure);
     if (wizardResult) {
-      fs.writeFileSync(existing.configPath, `${JSON.stringify(wizardResult, null, 2)}\n`, 'utf8');
-      console.log(`SAVED CONFIG: ${existing.configPath}`);
+      if (opts.dryRun) console.log(`[dry-run] WOULD SAVE CONFIG: ${existing.configPath}`);
+      else {
+        atomicWriteJson(existing.configPath, wizardResult);
+        console.log(`SAVED CONFIG: ${existing.configPath}`);
+      }
       return;
     }
   }
@@ -348,8 +361,11 @@ async function ensureLocalConfig(opts: any) {
       personalization: { ...DEFAULT_PERSONALIZATION },
       agents: assigned.agents,
     };
-    fs.writeFileSync(existing.configPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
-    console.log(`CREATED: ${existing.configPath} (projectsRoot=${projectsRoot})`);
+    if (opts.dryRun) console.log(`[dry-run] WOULD CREATE: ${existing.configPath} (projectsRoot=${projectsRoot})`);
+    else {
+      atomicWriteJson(existing.configPath, payload);
+      console.log(`CREATED: ${existing.configPath} (projectsRoot=${projectsRoot})`);
+    }
     return;
   }
 
@@ -376,26 +392,32 @@ async function ensureLocalConfig(opts: any) {
       personalization: existing.personalization,
       agents: assigned.agents,
     };
-    fs.writeFileSync(existing.configPath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
-    console.log(
-      `UPDATED: ${existing.configPath} (projectsRoot=${projectsRoot}${opts.master ? `, master=${opts.master}` : ''})`,
-    );
+    if (opts.dryRun) console.log(`[dry-run] WOULD UPDATE: ${existing.configPath} (projectsRoot=${projectsRoot}${opts.master ? `, master=${opts.master}` : ''})`);
+    else {
+      atomicWriteJson(existing.configPath, payload);
+      console.log(
+        `UPDATED: ${existing.configPath} (projectsRoot=${projectsRoot}${opts.master ? `, master=${opts.master}` : ''})`,
+      );
+    }
   } else {
     console.log(`OK CONFIG: ${existing.configPath} (projectsRoot=${existing.projectsRoot})`);
   }
 }
 
-function ensureRequiredDirs() {
+function ensureRequiredDirs(dryRun: boolean) {
   for (const relDir of REQUIRED_DIRS) {
     const dirPath = path.join(ROOT, relDir);
     if (!fs.existsSync(dirPath)) {
-      fs.mkdirSync(dirPath, { recursive: true });
-      console.log(`CREATED DIR: ${dirPath}`);
+      if (dryRun) console.log(`[dry-run] WOULD CREATE DIR: ${dirPath}`);
+      else {
+        fs.mkdirSync(dirPath, { recursive: true });
+        console.log(`CREATED DIR: ${dirPath}`);
+      }
     }
   }
 }
 
-function ensureSkillsJunction() {
+function ensureSkillsJunction(dryRun: boolean) {
   const agentsDir = path.join(ROOT, '.agents');
   const linkPath = path.join(agentsDir, 'skills');
   const targetPath = path.join(ROOT, 'skills');
@@ -421,25 +443,21 @@ function ensureSkillsJunction() {
       } catch {
         // Broken junction/symlink; fall through to repair
       }
-      if (process.platform === 'win32') {
-        fs.rmdirSync(linkPath);
-      } else {
-        fs.unlinkSync(linkPath);
-      }
+      if (dryRun) { console.log(`[dry-run] WOULD REPAIR JUNCTION: ${linkPath} -> ${targetPath}`); return; }
+      if (process.platform === 'win32') fs.rmdirSync(linkPath); else fs.unlinkSync(linkPath);
       console.log(`REPAIRING JUNCTION: ${linkPath}`);
     } else if (stat.isDirectory()) {
       const entries = fs.readdirSync(linkPath);
-      if (entries.length > 0) {
-        throw new Error(
-          `Cannot replace non-empty directory at ${linkPath} with junction; move or remove it manually.`,
-        );
-      }
+      if (entries.length > 0) throw new Error(`Cannot replace non-empty directory at ${linkPath} with junction; move or remove it manually.`);
+      if (dryRun) { console.log(`[dry-run] WOULD REPLACE EMPTY DIR WITH JUNCTION: ${linkPath}`); return; }
       fs.rmdirSync(linkPath);
     } else {
+      if (dryRun) { console.log(`[dry-run] WOULD REPLACE FILE WITH JUNCTION: ${linkPath}`); return; }
       fs.unlinkSync(linkPath);
     }
   }
 
+  if (dryRun) { console.log(`[dry-run] WOULD CREATE JUNCTION: ${linkPath} -> ${targetPath}`); return; }
   fs.symlinkSync(targetPath, linkPath, linkType);
   console.log(`CREATED JUNCTION: ${linkPath} -> ${targetPath}`);
 }
@@ -450,9 +468,21 @@ function runScript(scriptName: any) {
 }
 
 const opts = parseArgs(process.argv.slice(2));
-ensureEnvFile();
+ensureEnvFile(opts.dryRun);
 await ensureLocalConfig(opts);
-ensureRequiredDirs();
-ensureSkillsJunction();
-runScript('sync-configs.ts');
-runScript('doctor.ts');
+ensureRequiredDirs(opts.dryRun);
+ensureSkillsJunction(opts.dryRun);
+const conflictReport = scanConflicts({ root: ROOT });
+if (!conflictReport.ok) {
+  console.warn(`[bootstrap] Preflight conflicts detected (${conflictReport.conflicts.length}). Review before applying fixes:`);
+  for (const c of conflictReport.conflicts.slice(0, 10)) console.warn(`  - [${c.type}] ${c.message}`);
+  if (conflictReport.conflicts.length > 10) console.warn(`  - ... ${conflictReport.conflicts.length - 10} more`);
+  console.warn('[bootstrap] Continuing with sync-configs; resolve conflicts if sync fails or drift is unexpected.');
+}
+if (opts.dryRun) {
+  console.log('[dry-run] WOULD RUN: sync-configs.ts');
+  console.log('[dry-run] WOULD RUN: doctor.ts');
+} else {
+  runScript('sync-configs.ts');
+  runScript('doctor.ts');
+}

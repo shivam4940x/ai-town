@@ -327,3 +327,35 @@ export function normalizeDoctor(rawDoctor: unknown): { declined: string[] } {
 export function getHomeDir(): string {
   return os.homedir();
 }
+
+/** Atomic text write: write temp sibling then rename. Preserves existing mode unless explicit. */
+export function atomicWriteText(filePath: string, content: string, mode?: number): void {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  let effective = mode;
+  if (effective === undefined) {
+    try {
+      effective = fs.statSync(filePath).mode & 0o777;
+    } catch {
+      // New file: keep default umask behavior.
+    }
+  }
+  const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  try {
+    fs.writeFileSync(
+      tmp,
+      content,
+      effective === undefined ? { encoding: 'utf8' } : { encoding: 'utf8', mode: effective },
+    );
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {}
+    throw err;
+  }
+}
+
+/** Atomic JSON write with trailing newline. */
+export function atomicWriteJson(filePath: string, data: unknown, mode?: number): void {
+  atomicWriteText(filePath, `${JSON.stringify(data, null, 2)}\n`, mode);
+}

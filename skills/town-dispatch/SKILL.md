@@ -5,13 +5,49 @@ description: Orchestrate AI Town agents via Herdr (`hc`) using structured task b
 
 # Town Dispatch (`hc`)
 
-Use this skill whenever the configured **`master`** (Coordinator/Lead — any supported harness: `agy`, `claude`, `opencode`, `kilo`, `pi`, or `hermes`) delegates recon, implementation, review, or ops tasks across installed AI Town harnesses:
+Use this skill whenever the configured **`master`** (Coordinator/Lead - any supported harness: `agy`, `claude`, `opencode`, `kilo`, `pi`, `hermes`) delegates recon, implementation, review, or ops tasks across installed AI Town harnesses:
 - **Core Infrastructure:** `hc` (Herdr), `node`, `git`, `npx`.
 - **Supported Harnesses:** `agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude` (each takes whatever role is configured in `local.config.json`).
 
 > **Onboarding & Availability Gate:**
 > 1. Check `local.config.json` (`roles`). If `roles` is missing or empty (`{}`), **stop and guide the user to choose a `master` and configure `roles` and `personalization`** (or run `bun scripts/bootstrap.ts --master <harness>`) before dispatching work.
 > 2. Always check `temp/device-status.json` (or `hc ls`) before dispatching so unavailable harnesses are skipped gracefully on secondary machines.
+
+## Dispatch Modes
+
+Pick the lightest mode that fits:
+
+| Mode | When | Pattern |
+|---|---|---|
+| **Single brief** | One scoped task, one owner | Write brief -> dispatch -> collect report |
+| **Parallel recon / research fanout** | Need facts from multiple areas/sources | Multiple read-only scouts, each with a narrow question and claim/report schema; merge in main session |
+| **Parallel implementation** | Independent tasks or separate worktrees | One writer per worktree; never two writers in same git worktree |
+| **Critic panel / review** | Risky plan, spec, or diff | Independent reviewers/critics produce findings; main session dedupes, ranks, and decides |
+
+## Research Fanout Pattern (LifeOS-inspired, ai-town adapted)
+
+Use for codebase recon, doc research, option comparison, or incident fact gathering. **Do not import LifeOS JS workflow runtime; use this as a dispatch/runbook pattern.**
+
+1. **Define the question and deadline.** State what decision the research informs and when to stop.
+2. **Split into narrow scouts.** Each scout gets one area/question, allowed sources/tools, and an explicit "do not implement" constraint.
+3. **Require structured claims, not prose dumps.** Each scout report should include:
+   - `Question`
+   - `Facts found` (file paths/URLs/commands/evidence)
+   - `Claims` (claim, confidence, evidence, caveat)
+   - `Unknowns / not checked`
+4. **Fail open.** If a scout stalls/fails, proceed with available reports and name the gap. Do not block the whole decision on one missing scout unless it is a hard gate.
+5. **Verify by stakes.** For low-stakes recon, light spot-checks. For high-stakes decisions, run a skeptic pass: another read-only agent tries to falsify the key claims or find counterevidence.
+6. **Merge in the main session.** Deduplicate overlapping claims, keep conflicts visible, separate facts from hypotheses, then decide or ask the user only on material tradeoffs.
+
+**Guardrails:** scouts are read-only/report-only (`temp/reports/`); no scout writes to `memory/`; no scout makes product decisions; cite evidence; mark uncertainty.
+
+## Execution Pattern
+
+1. **Preflight**: confirm `roles` configured, check `hc ls` / `temp/device-status.json`, and run `bun scripts/scan-conflicts.ts --json` before risky fanout/dispatch.
+2. **Write brief** in `temp/tasks/` with clear scope, constraints, output path, deadline, and claim/report schema when using fanout.
+3. **Dispatch** via `hc send <pane-or-session> -- "Read and execute <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md"`.
+4. **Collect reports** from `temp/reports/`. For fanout/critic panels, dedupe claims, mark conflicts, and run a skeptic pass when stakes are high.
+5. **Close** by acknowledging completion and persisting durable learnings if memory-worthy (following the town's memory write-gate: only master/ops roles write to `memory/`).
 
 ## Brief Template (`<AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md`)
 

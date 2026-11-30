@@ -57,10 +57,11 @@ Harnesses only assume the roles explicitly configured for them in `local.config.
 - `mcp/` — Shared MCP server definitions (`mcp.json`)
 - `plugins/` — Shared plugins and extensions
 - `memory/` — Shared retrieved data, notes, and per-project memory (`memory/projects/<project>/`, gitignored except `_example/`)
-- `scripts/` — Setup, sync, and diagnostic scripts (`bootstrap.ts`, `doctor.ts`, `sync-configs.ts`, `common.ts`)
+- `scripts/` — Setup, sync, and diagnostic scripts (`bootstrap.ts`, `doctor.ts`, `sync-configs.ts`, `scan-conflicts.ts`, `manifest.ts`, `event-log.ts`, `report.ts`, `common.ts`)
 - `temp/` — Ephemeral task briefs (`tasks/`), agent reports (`reports/`), saved responses (`responses/`), and `device-status.json` (gitignored)
 
 ## Per-Project Memory Rules
 
 - Markdown project context lives in `memory/projects/<project-name>/` (`README.md` + `notes.md`). Structured memory lives in **one shared DB**: `memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`). Do not create harness-private or per-project `agent-memory-db/` directories.
 - Every harness MUST set `MEMORY_DB_PATH={{AI_TOWN_ROOT}}/memory/agent-memory-db`. On session start, `recall` relevant topics; on `store`, always tag `project:<name>` and filter `search` by `tags: ["project:<name>"]` so projects never contaminate each other.
+- **Typed memory convention (optional, lightweight):** when storing durable facts in `agent-memory-mcp`, include `project:<name>` plus a type tag such as `type:decision`, `type:bugfix`, `type:preference`, `type:pattern`, `type:proposal`, or `type:incident`; add `status:*`/`source:*` only when useful. Keep entries small, factual, and non-secret.

@@ -4,10 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
+  atomicWriteJson,
   findMasterAgent,
   getRootDir,
   loadLocalConfig,
-  normalizeDoctor,
   normalizePathForCompare,
   parseEnvFile,
   resolveCommand,
@@ -15,6 +15,8 @@ import {
 } from './common.js';
 import { createRuntimeAdapter } from './adapters/runtime-adapter.js';
 import { createContextProvider } from './adapters/context-provider.js';
+import { checkManifest } from './manifest.js';
+import { checkEventLog } from './event-log.js';
 
 const ROOT = getRootDir(import.meta.url);
 
@@ -23,25 +25,47 @@ const CORE_CLIS = ['bun', 'git'];
 // Optional / harness-dependent.
 const OPTIONAL_CLIS = ['node', 'npx'];
 
-// ── CLI argument parsing ──────────────────────────────────────────────────────
+const REQUIRED_DECLINE_GUARD = new Set([
+  'bun', 'git', 'installed harnesses', '.env (AI_TOWN_ROOT)', 'local.config.json',
+  'master & roles', 'sync-configs --check', '.agents/skills junction', 'memory/agent-memory-db',
+]);
+
+type CheckState = 'pass' | 'warn' | 'fail' | 'not-run';
+interface Check {
+  name: string;
+  state: CheckState;
+  detail: string;
+  [k: string]: unknown;
+}
+
+function legacyStatus(c: Check): string {
+  if (c.state === 'pass') return 'OK';
+  if (c.state === 'not-run') return 'DECLINED';
+  if (c.state === 'fail') return /drift|broken|invalid|points to|parse|collision/i.test(c.detail) ? 'DRIFT' : 'MISSING';
+  return 'WARN';
+}
+
+// ── CLI argument parsing ───────────────────────────────────────────────────
 
 const args = process.argv.slice(2);
 const declineIdx = args.indexOf('--decline');
 const undeclineIdx = args.indexOf('--undecline');
+const jsonOutput = args.includes('--json');
 
 if (declineIdx !== -1 || undeclineIdx !== -1) {
   await runDeclineCommand({ args, declineIdx, undeclineIdx });
   process.exit(0);
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────────
+// ── Helpers ───────────────────────────────────────────────────────────────
 
-function checkCoreClis(names: any) {
-  const results: Record<string, any> = {};
+function checkCoreClis(names: string[]): Record<string, Check> {
+  const results: Record<string, Check> = {};
   for (const name of names) {
     const resolvedPath = resolveCommand(name);
     results[name] = {
-      status: resolvedPath ? 'OK' : 'MISSING',
+      name,
+      state: resolvedPath ? 'pass' : 'fail',
       path: resolvedPath,
       detail: resolvedPath ? `${resolvedPath} (required)` : 'not found in PATH (required)',
     };
@@ -49,35 +73,31 @@ function checkCoreClis(names: any) {
   return results;
 }
 
-function checkOptionalClis(names: any, declined: any) {
-  const results: Record<string, any> = {};
+function checkOptionalClis(names: string[], declined: string[]): Record<string, Check> {
+  const results: Record<string, Check> = {};
   for (const name of names) {
     if (declined.includes(name)) {
-      results[name] = { status: 'DECLINED', path: null, detail: `${name} check declined by user` };
+      results[name] = { name, state: 'not-run', path: null, detail: `${name} check declined by user` };
       continue;
     }
     const resolvedPath = resolveCommand(name);
     results[name] = {
-      status: resolvedPath ? 'OK' : 'MISSING',
+      name,
+      state: resolvedPath ? 'pass' : 'warn',
       path: resolvedPath,
       detail: resolvedPath
         ? `${resolvedPath} (optional / harness-dependent)`
-        : `${name} not found in PATH (optional — required if opencode or npm-based MCPs are enabled)`,
+        : `${name} not found in PATH (optional - required if opencode or npm-based MCPs are enabled)`,
     };
   }
   return results;
 }
 
-function checkHarnesses(names: any, roles: any, declined: any) {
-  const results: Record<string, any> = {};
+function checkHarnesses(names: string[], roles: any, declined: string[]): Record<string, Check> {
+  const results: Record<string, Check> = {};
   for (const name of names) {
     if (declined.includes(name)) {
-      results[name] = {
-        status: 'DECLINED',
-        path: null,
-        role: null,
-        detail: `${name} check declined by user`,
-      };
+      results[name] = { name, state: 'not-run', path: null, role: null, detail: `${name} check declined by user` };
       continue;
     }
     const resolvedPath = resolveCommand(name);
@@ -85,7 +105,8 @@ function checkHarnesses(names: any, roles: any, declined: any) {
       typeof roles[name] === 'string' && roles[name].trim() ? roles[name].trim() : null;
     const roleTag = assignedRole ? `role=${assignedRole}` : 'unassigned';
     results[name] = {
-      status: resolvedPath ? 'OK' : 'MISSING',
+      name,
+      state: resolvedPath ? 'pass' : 'warn',
       path: resolvedPath,
       role: assignedRole,
       detail: resolvedPath ? `${resolvedPath} (${roleTag})` : `not found in PATH (${roleTag})`,
@@ -94,113 +115,75 @@ function checkHarnesses(names: any, roles: any, declined: any) {
   return results;
 }
 
-function checkDotEnv(dotEnv: any) {
-  if (!dotEnv.exists) {
-    return { status: 'MISSING', detail: '.env not found (run bun scripts/bootstrap.ts)' };
-  }
+function checkDotEnv(dotEnv: any): Check {
+  if (!dotEnv.exists) return { name: '.env (AI_TOWN_ROOT)', state: 'fail', detail: '.env not found (run bun scripts/bootstrap.ts)' };
   const envVal = dotEnv.values.AI_TOWN_ROOT;
-  if (!envVal) {
-    return { status: 'MISSING', detail: 'AI_TOWN_ROOT not set in .env' };
-  }
+  if (!envVal) return { name: '.env (AI_TOWN_ROOT)', state: 'fail', detail: 'AI_TOWN_ROOT not set in .env' };
   if (normalizePathForCompare(envVal) !== normalizePathForCompare(ROOT)) {
-    return { status: 'DRIFT', detail: `AI_TOWN_ROOT in .env is ${envVal} (expected ${ROOT})` };
+    return { name: '.env (AI_TOWN_ROOT)', state: 'fail', detail: `AI_TOWN_ROOT in .env is ${envVal} (expected ${ROOT})` };
   }
-  return { status: 'OK', detail: `AI_TOWN_ROOT=${envVal} (.env)` };
+  return { name: '.env (AI_TOWN_ROOT)', state: 'pass', detail: `AI_TOWN_ROOT=${envVal} (.env)` };
 }
 
-function checkLocalConfig(localCfg: any) {
-  if (!localCfg.exists) {
-    return { status: 'MISSING', detail: 'local.config.json not found' };
-  }
-  if (!localCfg.valid) {
-    return { status: 'DRIFT', detail: 'invalid JSON or missing projectsRoot' };
-  }
-  return { status: 'OK', detail: `projectsRoot=${localCfg.projectsRoot}` };
+function checkLocalConfig(localCfg: any): Check {
+  if (!localCfg.exists) return { name: 'local.config.json', state: 'fail', detail: 'local.config.json not found' };
+  if (!localCfg.valid) return { name: 'local.config.json', state: 'fail', detail: 'invalid JSON or missing projectsRoot' };
+  return { name: 'local.config.json', state: 'pass', detail: `projectsRoot=${localCfg.projectsRoot}` };
 }
 
-function checkInstalledHarnesses(availableAgents: any) {
+function checkInstalledHarnesses(availableAgents: string[]): Check {
   if (availableAgents.length === 0) {
-    return {
-      status: 'MISSING',
-      detail: `no supported harness found in PATH (need >= 1 of: ${SUPPORTED_HARNESSES.join(', ')})`,
-    };
+    return { name: 'installed harnesses', state: 'fail', detail: `no supported harness found in PATH (need >= 1 of: ${SUPPORTED_HARNESSES.join(', ')})` };
   }
-  return {
-    status: 'OK',
-    detail: `${availableAgents.length} available: ${availableAgents.join(', ')}`,
-  };
+  return { name: 'installed harnesses', state: 'pass', detail: `${availableAgents.length} available: ${availableAgents.join(', ')}` };
 }
 
-function checkRolesConfig(localCfg: any, harnesses: any) {
+function checkRolesConfig(localCfg: any, harnesses: Record<string, Check>): Check {
   const entries = Object.entries(localCfg.roles || {}).filter(
     ([, role]: any) => typeof role === 'string' && role.trim().length > 0,
   );
   if (entries.length === 0) {
-    return {
-      status: 'MISSING',
-      detail: 'no roles assigned — open any installed harness or run bootstrap --master <harness>',
-    };
+    return { name: 'master & roles', state: 'fail', detail: 'no roles assigned - open any installed harness or run bootstrap --master <harness>' };
   }
   const masterAgent = findMasterAgent(localCfg.roles);
-  if (!masterAgent) {
-    return {
-      status: 'DRIFT',
-      detail: 'roles configured, but no harness is assigned "master"',
-    };
-  }
-  if (harnesses[masterAgent] && harnesses[masterAgent].status !== 'OK') {
-    return {
-      status: 'DRIFT',
-      detail: `assigned master "${masterAgent}" is not installed on this machine`,
-    };
+  if (!masterAgent) return { name: 'master & roles', state: 'fail', detail: 'roles configured, but no harness is assigned "master"' };
+  if (harnesses[masterAgent] && harnesses[masterAgent].state !== 'pass') {
+    return { name: 'master & roles', state: 'fail', detail: `assigned master "${masterAgent}" is not installed on this machine` };
   }
   const summary = entries.map(([agent, role]: any) => `${agent}=${role}`).join(', ');
-  return { status: 'OK', detail: summary };
+  return { name: 'master & roles', state: 'pass', detail: summary };
 }
 
-function checkSkillsJunction() {
+function checkSkillsJunction(): Check {
   const linkPath = path.join(ROOT, '.agents', 'skills');
   const targetPath = path.join(ROOT, 'skills');
   try {
     const stat = fs.lstatSync(linkPath);
-    if (!stat.isSymbolicLink()) {
-      return { status: 'DRIFT', detail: `${linkPath} is not a junction/symlink` };
-    }
+    if (!stat.isSymbolicLink()) return { name: '.agents/skills junction', state: 'fail', detail: `${linkPath} is not a junction/symlink` };
     const resolved = fs.realpathSync(linkPath);
     if (normalizePathForCompare(resolved) !== normalizePathForCompare(targetPath)) {
-      return { status: 'DRIFT', detail: `points to ${resolved} (expected ${targetPath})` };
+      return { name: '.agents/skills junction', state: 'fail', detail: `points to ${resolved} (expected ${targetPath})` };
     }
-    return { status: 'OK', detail: `${linkPath} -> ${targetPath}` };
+    return { name: '.agents/skills junction', state: 'pass', detail: `${linkPath} -> ${targetPath}` };
   } catch (err) {
     if (err && (err as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { status: 'MISSING', detail: `${linkPath} not found` };
+      return { name: '.agents/skills junction', state: 'fail', detail: `${linkPath} not found` };
     }
-    return { status: 'DRIFT', detail: `broken junction at ${linkPath}` };
+    return { name: '.agents/skills junction', state: 'fail', detail: `broken junction at ${linkPath}` };
   }
 }
 
-function checkSyncConfigs() {
+function checkSyncConfigs(): Check {
   const scriptPath = path.join(ROOT, 'scripts', 'sync-configs.ts');
   const res = spawnSync(process.execPath, [scriptPath, '--check'], { encoding: 'utf8' });
-  if (res.status === 0) {
-    return { status: 'OK', detail: 'all installed harness configs in sync' };
-  }
-  const issues = (res.stderr || '')
-    .split(/\r?\n/)
-    .map((line: any) => line.trim())
-    .filter(Boolean);
-  return {
-    status: 'DRIFT',
-    detail: issues.length ? issues.join('; ') : 'config drift detected',
-  };
+  if (res.status === 0) return { name: 'sync-configs --check', state: 'pass', detail: 'all installed harness configs in sync' };
+  const issues = `${res.stderr || ''}\n${res.stdout || ''}`.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return { name: 'sync-configs --check', state: 'fail', detail: issues.length ? issues.join('; ') : 'config drift detected' };
 }
 
-function checkMemoryDb() {
+function checkMemoryDb(): Check {
   const canonical = path.join(ROOT, 'memory', 'agent-memory-db');
-  if (!fs.existsSync(canonical)) {
-    return { status: 'MISSING', detail: `${canonical} not found` };
-  }
-
+  if (!fs.existsSync(canonical)) return { name: 'memory/agent-memory-db', state: 'fail', detail: `${canonical} not found` };
   const harnessConfigs = [
     path.join(os.homedir(), '.config', 'opencode', 'opencode.json'),
     path.join(os.homedir(), '.config', 'kilo', 'kilo.jsonc'),
@@ -208,32 +191,66 @@ function checkMemoryDb() {
     path.join(os.homedir(), '.hermes', 'mcp.json'),
     path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json'),
   ];
-  const drifts = [];
+  const drifts: string[] = [];
   for (const cfg of harnessConfigs) {
     if (!fs.existsSync(cfg)) continue;
     const match = fs.readFileSync(cfg, 'utf8').match(/"MEMORY_DB_PATH"\s*:\s*"([^"]+)"/);
     if (!match?.[1]) continue;
     const configured = match[1].replace(/\\\\/g, '\\');
-    if (normalizePathForCompare(configured) !== normalizePathForCompare(canonical)) {
-      drifts.push(`${cfg} -> ${configured}`);
-    }
+    if (normalizePathForCompare(configured) !== normalizePathForCompare(canonical)) drifts.push(`${cfg} -> ${configured}`);
   }
-  if (drifts.length) {
-    return { status: 'DRIFT', detail: `harness memory DB drift: ${drifts.join('; ')}` };
-  }
-  return { status: 'OK', detail: canonical };
+  if (drifts.length) return { name: 'memory/agent-memory-db', state: 'fail', detail: `harness memory DB drift: ${drifts.join('; ')}` };
+  return { name: 'memory/agent-memory-db', state: 'pass', detail: canonical };
 }
 
-function printSection(title: any, entries: any) {
+function checkPreflightConflicts(declined: string[]): Check {
+  if (declined.includes('preflight conflicts')) return { name: 'preflight conflicts', state: 'not-run', detail: 'preflight conflicts check declined by user' };
+  const scriptPath = path.join(ROOT, 'scripts', 'scan-conflicts.ts');
+  if (!fs.existsSync(scriptPath)) return { name: 'preflight conflicts', state: 'not-run', detail: 'scripts/scan-conflicts.ts not found' };
+  const res = spawnSync(process.execPath, [scriptPath, '--json'], { encoding: 'utf8' });
+  try {
+    const report = JSON.parse(res.stdout || '{}');
+    const conflicts = Array.isArray(report.conflicts) ? report.conflicts : [];
+    if (res.status === 0) return { name: 'preflight conflicts', state: 'pass', detail: 'no conflicts detected' };
+    const preview = conflicts.slice(0, 3).map((c: any) => c.message || c.type || 'conflict').join('; ');
+    return { name: 'preflight conflicts', state: 'warn', detail: `${conflicts.length} conflict(s)${preview ? `: ${preview}` : ''}` };
+  } catch {
+    const detail = `${res.stderr || res.stdout || 'scan-conflicts failed'}`.trim().slice(0, 300);
+    return { name: 'preflight conflicts', state: 'warn', detail: detail || 'scan-conflicts failed' };
+  }
+}
+
+function checkManagedManifest(declined: string[]): Check {
+  if (declined.includes('managed manifest')) return { name: 'managed manifest', state: 'not-run', detail: 'managed manifest check declined by user' };
+  const manifestPath = path.join(ROOT, 'temp', 'manifest.system.json');
+  const report = checkManifest(ROOT, manifestPath);
+  if (!report.manifestFound) {
+    return { name: 'managed manifest', state: 'warn', detail: `no manifest at ${manifestPath} (run: bun scripts/manifest.ts --write temp/manifest.system.json)` };
+  }
+  if (report.ok) return { name: 'managed manifest', state: 'pass', detail: `${report.summary.manifestFiles} managed files match manifest` };
+  const preview = report.drifts.slice(0, 3).map((d) => `${d.type}:${d.path}`).join('; ');
+  return { name: 'managed manifest', state: 'warn', detail: `${report.drifts.length} drift(s)${preview ? `: ${preview}` : ''}` };
+}
+
+function checkEventLogHealth(declined: string[]): Check {
+  if (declined.includes('event log')) return { name: 'event log', state: 'not-run', detail: 'event log check declined by user' };
+  const report = checkEventLog(ROOT);
+  if (!report.exists) return { name: 'event log', state: 'pass', detail: report.detail };
+  if (report.corruptLines > 0 || report.oversize) return { name: 'event log', state: 'warn', detail: report.detail };
+  if (report.stale) return { name: 'event log', state: 'warn', detail: report.detail };
+  return { name: 'event log', state: 'pass', detail: report.detail };
+}
+
+function printSection(title: string, entries: Record<string, Check>) {
   console.log(`\n${title}`);
-  for (const [name, info] of Object.entries(entries) as Array<[string, any]>) {
-    const badge = `[${info.status}]`.padEnd(10);
+  for (const [name, info] of Object.entries(entries)) {
+    const badge = `[${legacyStatus(info)}]`.padEnd(10);
     const label = name.padEnd(24);
     console.log(`  ${badge} ${label} ${info.detail}`);
   }
 }
 
-// ── Decline / Undecline command ───────────────────────────────────────────────
+// ── Decline / Undecline command ───────────────────────────────────────────
 
 export async function runDeclineCommand(opts: {
   args: string[];
@@ -245,8 +262,7 @@ export async function runDeclineCommand(opts: {
   const localCfg = loadLocalConfig(root);
   const configPath = localCfg.configPath;
 
-  // Load raw JSON (create minimal if missing)
-  let raw;
+  let raw: any;
   if (fs.existsSync(configPath)) {
     try {
       raw = JSON.parse(fs.readFileSync(configPath, 'utf8'));
@@ -262,6 +278,11 @@ export async function runDeclineCommand(opts: {
 
   if (declineIdx !== -1) {
     const names = args.slice(declineIdx + 1).filter((a: any) => !a.startsWith('--'));
+    const blocked = names.filter((n) => REQUIRED_DECLINE_GUARD.has(n));
+    if (blocked.length) {
+      console.error(`[doctor] Cannot decline required check(s): ${blocked.join(', ')}`);
+      process.exit(2);
+    }
     for (const name of names) {
       if (!raw.doctor.declined.includes(name)) raw.doctor.declined.push(name);
     }
@@ -274,40 +295,28 @@ export async function runDeclineCommand(opts: {
     console.log(`[doctor] Un-declined: ${names.join(', ')}`);
   }
 
-  fs.writeFileSync(configPath, `${JSON.stringify(raw, null, 2)}\n`, 'utf8');
+  atomicWriteJson(configPath, raw);
   console.log(`[doctor] Wrote updated config to ${configPath}`);
 }
 
-// ── Main doctor run ───────────────────────────────────────────────────────────
+// ── Main doctor run ───────────────────────────────────────────────────────
 
 const dotEnv = parseEnvFile(ROOT);
 const localCfg = loadLocalConfig(ROOT);
 const declined = localCfg.doctor?.declined ?? [];
 
-// Core CLIs: bun + git (required)
 const coreClis = checkCoreClis(CORE_CLIS);
-
-// Optional CLIs: node, npx
 const optionalClis = checkOptionalClis(OPTIONAL_CLIS, declined);
-
-// Harnesses
 const harnesses = checkHarnesses(SUPPORTED_HARNESSES, localCfg.roles, declined);
-const availableAgents = Object.entries(harnesses)
-  .filter(([, info]: any) => info.status === 'OK')
-  .map(([name]: any) => name);
-const unavailableAgents = Object.entries(harnesses)
-  .filter(([, info]: any) => info.status !== 'OK')
-  .map(([name]: any) => name);
+const availableAgents = Object.entries(harnesses).filter(([, i]) => i.state === 'pass').map(([n]) => n);
+const unavailableAgents = Object.entries(harnesses).filter(([, i]) => i.state !== 'pass').map(([n]) => n);
 
-// hc (HERDR) — via RuntimeAdapter probe
 const herdrAdapter = createRuntimeAdapter({ integrations: localCfg.integrations });
 const herdrProbe = await herdrAdapter.probe();
-
-// Context provider — detect personal preferences
 const contextProvider = createContextProvider({ root: ROOT });
 const prefsDetect: any = contextProvider.detect ? contextProvider.detect() : { rootPath: null, provider: 'native', filesFound: [] };
 
-const setup = {
+const setup: Record<string, Check> = {
   '.env (AI_TOWN_ROOT)': checkDotEnv(dotEnv),
   'local.config.json': checkLocalConfig(localCfg),
   'installed harnesses': checkInstalledHarnesses(availableAgents),
@@ -315,42 +324,36 @@ const setup = {
   '.agents/skills junction': checkSkillsJunction(),
   'sync-configs --check': checkSyncConfigs(),
   'memory/agent-memory-db': checkMemoryDb(),
+  'preflight conflicts': checkPreflightConflicts(declined),
+  'managed manifest': checkManagedManifest(declined),
+  'event log': checkEventLogHealth(declined),
 };
 
-const hcStatus = {
-  status: herdrProbe.state,
+const hcCheck: Check = {
+  name: 'hc',
+  state: herdrProbe.state === 'READY' ? 'pass' : 'warn',
   runtime: herdrProbe.runtime,
   detail: herdrProbe.reason
     ? `hc ${herdrProbe.state}: ${herdrProbe.reason} (falling back to manual/shell mode)`
     : herdrProbe.state === 'READY'
       ? `hc READY (${herdrProbe.runtime})`
-      : `hc ${herdrProbe.state} — falling back to manual/shell mode`,
+      : `hc ${herdrProbe.state} - falling back to manual/shell mode`,
 };
 
-// ── Print ─────────────────────────────────────────────────────────────────────
+// ── Output ────────────────────────────────────────────────────────────────
 
-console.log(`AI Town Doctor — ${ROOT}`);
-printSection('Core CLIs (Required: bun, git)', coreClis);
-printSection('Optional CLIs (node, npx — required only for opencode or npm-based MCPs)', optionalClis);
-printSection('Supported Harnesses (Pick Master + Optional Workers)', harnesses);
-console.log('\nHERDR (hc) — Recommended Optional Runtime');
-console.log(`  [${hcStatus.status.padEnd(8)}] ${'hc'.padEnd(24)} ${hcStatus.detail}`);
-printSection('Setup', setup);
-
-if (declined.length > 0) {
-  console.log(`\nDeclined checks: ${declined.join(', ')} (run "bun scripts/doctor.ts --undecline <name>" to restore)`);
-}
-
-// ── requiredReady: only bun + git + >= 1 harness required ────────────────────
-
-const missingCoreClis = Object.entries(coreClis)
-  .filter(([, info]: any) => info.status !== 'OK')
-  .map(([name]: any) => name);
+const missingCoreClis = Object.entries(coreClis).filter(([, i]) => i.state !== 'pass').map(([n]) => n);
 const masterAgent = findMasterAgent(localCfg.roles);
-const rolesConfigured = setup['master & roles'].status === 'OK';
+const rolesConfigured = setup['master & roles'].state === 'pass';
 const requiredReady = missingCoreClis.length === 0 && availableAgents.length > 0;
 
-// ── Write device-status.json ──────────────────────────────────────────────────
+const legacySetup = Object.fromEntries(Object.entries(setup).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
+const legacyCore = Object.fromEntries(Object.entries(coreClis).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
+const legacyOptional = Object.fromEntries(Object.entries(optionalClis).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
+const legacyHarnesses = Object.fromEntries(Object.entries(harnesses).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
+const checks = [
+  ...Object.values(coreClis), ...Object.values(optionalClis), ...Object.values(harnesses), hcCheck, ...Object.values(setup),
+];
 
 const statusPayload = {
   checkedAt: new Date().toISOString(),
@@ -379,24 +382,30 @@ const statusPayload = {
     provider: prefsDetect.provider ?? 'native',
     filesFound: prefsDetect.filesFound ?? [],
   },
-  coreClis: Object.fromEntries(
-    Object.entries(coreClis).map(([k, v]: any) => [k, { status: v.status, path: v.path }]),
-  ),
-  optionalClis: Object.fromEntries(
-    Object.entries(optionalClis).map(([k, v]: any) => [k, { status: v.status, path: v.path }]),
-  ),
-  agents: Object.fromEntries(
-    Object.entries(harnesses).map(([k, v]: any) => [
-      k,
-      { status: v.status, role: v.role, path: v.path },
-    ]),
-  ),
+  checks,
+  coreClis: Object.fromEntries(Object.entries(legacyCore).map(([k, v]: any) => [k, { status: v.status, state: v.state, path: v.path, detail: v.detail }])),
+  optionalClis: Object.fromEntries(Object.entries(legacyOptional).map(([k, v]: any) => [k, { status: v.status, state: v.state, path: v.path, detail: v.detail }])),
+  agents: Object.fromEntries(Object.entries(legacyHarnesses).map(([k, v]: any) => [k, { status: v.status, state: v.state, role: v.role, path: v.path, detail: v.detail }])),
   availableAgents,
   unavailableAgents,
-  setup,
+  setup: legacySetup,
 };
 
 const statusPath = path.join(ROOT, 'temp', 'device-status.json');
-fs.mkdirSync(path.dirname(statusPath), { recursive: true });
-fs.writeFileSync(statusPath, `${JSON.stringify(statusPayload, null, 2)}\n`, 'utf8');
-console.log(`\nWrote device status to ${statusPath}`);
+atomicWriteJson(statusPath, statusPayload);
+
+if (jsonOutput) {
+  console.log(JSON.stringify(statusPayload, null, 2));
+} else {
+  console.log(`AI Town Doctor - ${ROOT}`);
+  printSection('Core CLIs (Required: bun, git)', coreClis);
+  printSection('Optional CLIs (node, npx - required only for opencode or npm-based MCPs)', optionalClis);
+  printSection('Supported Harnesses (Pick Master + Optional Workers)', harnesses);
+  console.log('\nHERDR (hc) - Recommended Optional Runtime');
+  console.log(`  [${legacyStatus(hcCheck).padEnd(8)}] ${'hc'.padEnd(24)} ${hcCheck.detail}`);
+  printSection('Setup', setup);
+  if (declined.length > 0) {
+    console.log(`\nDeclined checks: ${declined.join(', ')} (run "bun scripts/doctor.ts --undecline <name>" to restore)`);
+  }
+  console.log(`\nWrote device status to ${statusPath}`);
+}

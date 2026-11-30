@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  atomicWriteJson,
+  atomicWriteText,
   findMasterAgent,
   getHomeDir,
   getRootDir,
@@ -217,8 +219,7 @@ export function syncConfigs(opts: any = {}) {
       drifted = true;
       driftedTargets.push(personalContextPath);
     } else {
-      fs.mkdirSync(path.dirname(personalContextPath), { recursive: true });
-      fs.writeFileSync(personalContextPath, personalContextMd, 'utf8');
+      atomicWriteText(personalContextPath, personalContextMd);
       log(`SYNCED: ${personalContextPath}`);
       synced.push(personalContextPath);
     }
@@ -364,8 +365,7 @@ export function syncConfigs(opts: any = {}) {
           driftedTargets.push(target);
         } else {
           if (current !== null && backupOnce) ensureBackupOnce(target);
-          fs.mkdirSync(path.dirname(target), { recursive: true });
-          fs.writeFileSync(target, mergeMarkerContent(current, content), 'utf8');
+          atomicWriteText(target, mergeMarkerContent(current, content));
           log(`SYNCED: ${target}`);
           synced.push(target);
         }
@@ -380,8 +380,7 @@ export function syncConfigs(opts: any = {}) {
         driftedTargets.push(target);
       } else {
         if (current !== null && backupOnce) ensureBackupOnce(target);
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.writeFileSync(target, content, 'utf8');
+        atomicWriteText(target, content);
         log(`SYNCED: ${target}`);
         synced.push(target);
       }

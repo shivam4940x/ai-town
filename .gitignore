@@ -24,11 +24,9 @@ local.config.json
 # Local workspace skill junction (points to skills/)
 .agents/
 
-# Local third-party skills (keep core skills tracked)
-skills/*
-!skills/README.md
-!skills/town-dispatch/
-!skills/town-dispatch/**
+# Agent-specific/local skills live under .agents/ (gitignored).
+# Shared ai-town skills live under skills/ and are tracked.
+# Project-level skills live in their respective project repos.
 
 # Dependencies, logs, and OS/temp artifacts
 node_modules/

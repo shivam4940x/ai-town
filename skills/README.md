@@ -1,17 +1,23 @@
 # Shared Skills
 
-Core and optional skills for AI Town live in `<AI_TOWN_ROOT>/skills/` (and are linked at `.agents/skills` by `scripts/bootstrap.ts`).
+Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git**. They are linked at `.agents/skills` by `scripts/bootstrap.ts` for harness discovery.
 
-## Included Skills (Tracked)
+## Skill locations
 
-- [`town-dispatch`](./town-dispatch/SKILL.md) — Lead orchestration via Herdr (`hc`) using `temp/tasks/` briefs and `temp/reports/` outputs, respecting `local.config.json` roles and `temp/device-status.json`.
+- **`skills/` (tracked)** - shared ai-town/town-harness skills reusable across projects and agents.
+- **`.agents/skills/` (gitignored/local)** - agent-specific or machine-local skills/installations; do not commit.
+- **Project repo skill dirs (project-owned)** - project-level skills live in their respective project repositories, not in ai-town unless intentionally promoted to shared.
 
-## Recommended Optional Skills (Local / Gitignored)
+## Included shared skills
 
-Any additional directories placed under `<AI_TOWN_ROOT>/skills/` are gitignored automatically so you can install third-party or personal skills locally without polluting Git:
+- `bitter-lesson-engineering` - audit prompts/rules/skills for brittle overprompting.
+- `council` - multi-perspective debate for tradeoffs/specs/decisions.
+- `first-principles` - deconstruct constraints/assumptions and rebuild from fundamentals.
+- `herdr-master` - Herdr (`hc`) master orchestration for parallel agent dispatch.
+- `red-team` - adversarial stress test of plans/designs/diffs.
+- `root-cause-analysis` - structured RCA for bugs/incidents/regressions.
+- `science` - hypothesis-driven debugging and decisive experiments.
+- `systems-thinking` - loops/delays/incentives/leverage-point analysis.
+- `town-dispatch` - ai-town task brief/report dispatch via Herdr with guardrails.
 
-- **`impeccable`** — Frontend UI/UX design, critique, audit, and polish ([github.com/pbakaus/impeccable](https://github.com/pbakaus/impeccable) · [impeccable.style](https://impeccable.style)).
-- **`ponytail`** — Minimalist / YAGNI senior-dev coding mode (`lite`, `full`, `ultra`).
-- **`ask-matt`** — Workflow router over Matt Pocock's idea-to-ship engineering skills ([aihero.dev](https://www.aihero.dev/ai-coding-dictionary/smart-zone)).
-- **`code-review`** — Two-axis (**Standards** + **Spec**) diff review via parallel sub-agents (from the Matt Pocock skills suite).
-- **`backend-patterns`** — Node.js / Express / Next.js backend architecture, data access, caching, and error-handling patterns (`origin: ECC`).
+Add new shared ai-town skills under `skills/<name>/SKILL.md` and commit them when they are intended for town-wide reuse.
