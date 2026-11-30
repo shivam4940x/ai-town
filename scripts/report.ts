@@ -47,7 +47,7 @@ function buildReport(root: string): string {
   const gitStatus = (git.stdout || '').trim();
 
   const doctorSummary = redactObject(summarizeDoctor(doctor.data), ctx);
-  const scanSummary = redactObject({ ok: scan.data?.ok, conflicts: scan.data?.conflicts?.length ?? null, checks: scan.data?.checks ?? scan.raw }, ctx);
+  const scanSummary = redactObject({ ok: scan.data?.ok, conflicts: scan.data?.conflicts?.length ?? null, checks: scan.data?.checks ?? redact(scan.raw, ctx) }, ctx);
   const manifestSummary = redactObject({ ok: manifest.data?.ok ?? manifest.ok, manifestFound: manifest.data?.manifestFound ?? null, summary: manifest.data?.summary ?? null }, ctx);
 
   const lines: string[] = [];

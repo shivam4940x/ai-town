@@ -35,6 +35,7 @@ export function getEventLogPath(root: string): string {
   return path.join(root, DEFAULT_LOG);
 }
 
+// Single-writer best-effort: concurrent appends may interleave/corrupt lines; read/check skip corrupt JSONL lines.
 export function appendEvent(root: string, event: Omit<TownEvent, 'ts'> & { ts?: string }): TownEvent {
   const logPath = getEventLogPath(root);
   fs.mkdirSync(path.dirname(logPath), { recursive: true });

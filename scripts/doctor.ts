@@ -120,9 +120,9 @@ function checkDotEnv(dotEnv: any): Check {
   const envVal = dotEnv.values.AI_TOWN_ROOT;
   if (!envVal) return { name: '.env (AI_TOWN_ROOT)', state: 'fail', detail: 'AI_TOWN_ROOT not set in .env' };
   if (normalizePathForCompare(envVal) !== normalizePathForCompare(ROOT)) {
-    return { name: '.env (AI_TOWN_ROOT)', state: 'fail', detail: `AI_TOWN_ROOT in .env is ${envVal} (expected ${ROOT})` };
+    return { name: '.env (AI_TOWN_ROOT)', state: 'fail', detail: 'AI_TOWN_ROOT in .env does not match expected root' };
   }
-  return { name: '.env (AI_TOWN_ROOT)', state: 'pass', detail: `AI_TOWN_ROOT=${envVal} (.env)` };
+  return { name: '.env (AI_TOWN_ROOT)', state: 'pass', detail: 'AI_TOWN_ROOT matches expected (.env)' };
 }
 
 function checkLocalConfig(localCfg: any): Check {

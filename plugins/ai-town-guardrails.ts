@@ -85,7 +85,7 @@ function extractPatchPaths(patchText: any) {
 
 function extractToolPaths(args: any) {
   if (!args || typeof args !== 'object') return [];
-  const candidates = [
+  const candidates: any[] = [
     args.filePath,
     args.path,
     args.file,
@@ -93,7 +93,25 @@ function extractToolPaths(args: any) {
     args.filename,
     ...extractPatchPaths(args.patchText),
   ];
-  return candidates.filter((p: any) => typeof p === 'string' && p.trim().length > 0);
+  // Bounded fallback: scan other string args for path-like values (skip shell command args).
+  const known = new Set(['filePath', 'path', 'file', 'target', 'filename', 'patchText', 'command', 'cmd']);
+  const looksLikePath = (v: string) => {
+    if (v.length > 2048) return false;
+    if (/^[a-zA-Z]:[\\/]/.test(v)) return true;
+    if (v.startsWith('~') || /^\$(?:HOME|AI_TOWN_ROOT)|^%USERPROFILE%/i.test(v)) return true;
+    if ((v.includes('/') || v.includes('\\')) && !/\s{2,}/.test(v)) return true;
+    return false;
+  };
+  const walk = (obj: any, depth: number) => {
+    if (depth > 2 || !obj || typeof obj !== 'object') return;
+    for (const [k, v] of Object.entries(obj)) {
+      if (depth === 0 && known.has(k)) continue;
+      if (typeof v === 'string' && looksLikePath(v)) candidates.push(v);
+      else if (v && typeof v === 'object') walk(v, depth + 1);
+    }
+  };
+  walk(args, 0);
+  return [...new Set(candidates.filter((p: any) => typeof p === 'string' && p.trim().length > 0))];
 }
 
 /** Detect whether targetPath (lexically or after realpath/junction resolution) targets a secret. */
@@ -165,7 +183,10 @@ function isDangerousShellDelete(cmd: any, { homeDir, rootDir }: any) {
   const isPsRemove = /\bremove-item\b[^\n;|&]*-recurse\b[^\n;|&]*-force\b|\bremove-item\b[^\n;|&]*-force\b[^\n;|&]*-recurse\b/i.test(
     cmd,
   );
-  if (!isRmRf && !isPsRemove) return false;
+  // Windows cmd: del/erase recursive+quiet/force, rd/rmdir recursive+quiet
+  const isWinDelErase = /\b(?:del|erase)\b[^\n;|&]*\/[sS][^\n;|&]*\/[qQfF]|(\b(?:del|erase)\b[^\n;|&]*\/[qQfF][^\n;|&]*\/[sS])/i.test(cmd);
+  const isWinRd = /\b(?:rd|rmdir)\b[^\n;|&]*\/[sS][^\n;|&]*(?:\/[qQ])?/i.test(cmd) && /\/[sS]/i.test(cmd);
+  if (!isRmRf && !isPsRemove && !isWinDelErase && !isWinRd) return false;
 
   const protectedTargets = [
     /(?:^|\s)(?:~|\$HOME|%USERPROFILE%|\$env:USERPROFILE)(?:[\\/]?)(?=$|\s|["'])/i,
@@ -273,6 +294,7 @@ export function checkToolExecuteBefore({
   const paths = extractToolPaths(args);
   const prefsDir = path.resolve(userPrefsDir, 'preferences');
   const projectMemoryDir = rootDir ? path.resolve(rootDir, 'memory', 'projects') : '';
+  const memoryDbDir = rootDir ? path.resolve(rootDir, 'memory', 'agent-memory-db') : '';
   const reportsDir = rootDir ? path.resolve(rootDir, 'temp', 'reports') : '';
   const worktreeRequired = env?.AI_TOWN_WORKTREE_REQUIRED === '1';
 
@@ -299,6 +321,16 @@ export function checkToolExecuteBefore({
       ) {
         throw new Error(
           `Blocked by ai-town Memory Write-Gate: role "${normalizedRole || 'unassigned'}" cannot write to memory/projects/ ("${rawPath}"). Only master or ops may write.`,
+        );
+      }
+      if (
+        memoryDbDir &&
+        resolved &&
+        isInsideDir(resolved, memoryDbDir) &&
+        !ALLOWED_MEMORY_ROLES.has(normalizedRole)
+      ) {
+        throw new Error(
+          `Blocked by ai-town Memory Write-Gate: role "${normalizedRole || 'unassigned'}" cannot write to memory/agent-memory-db/ ("${rawPath}"). Only master or ops may write.`,
         );
       }
       if (

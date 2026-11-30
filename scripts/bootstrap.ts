@@ -483,6 +483,14 @@ if (opts.dryRun) {
   console.log('[dry-run] WOULD RUN: sync-configs.ts');
   console.log('[dry-run] WOULD RUN: doctor.ts');
 } else {
-  runScript('sync-configs.ts');
-  runScript('doctor.ts');
+  let hadError = false;
+  for (const script of ['sync-configs.ts', 'doctor.ts']) {
+    try {
+      runScript(script);
+    } catch (err) {
+      hadError = true;
+      console.warn(`[bootstrap] WARNING: ${script} failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  if (hadError) process.exitCode = 1;
 }

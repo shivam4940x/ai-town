@@ -176,7 +176,7 @@ export function upsertEnvFile(root: string, updates: Record<string, string>): { 
     updatedLines.push(`${key}=${val}`);
   }
 
-  fs.writeFileSync(envPath, `${updatedLines.join('\n')}\n`, 'utf8');
+  atomicWriteText(envPath, `${updatedLines.join('\n')}\n`);
   return { envPath, created: !existed };
 }
 

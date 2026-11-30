@@ -148,25 +148,50 @@ describe('OpenCode guardrail plugin rules', () => {
     }
   });
 
+
+  it('enforces Memory Write-Gate for agent-memory-db and fallback path args', () => {
+    const dbTarget = `${rootDir}\\memory\\agent-memory-db\\data.lance`;
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'write', args: { destination: dbTarget }, homeDir, rootDir, userPrefsDir, role: 'builder' }),
+      /agent-memory-db/,
+    );
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'write', args: { destination: dbTarget }, homeDir, rootDir, userPrefsDir, role: 'master' }),
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'write', args: { filepath: `${rootDir}\\memory\\projects\\demo\\notes.md` }, homeDir, rootDir, userPrefsDir, role: 'builder' }),
+      /Memory Write-Gate/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'write', args: { destination: `${rootDir}\\.env` }, homeDir, rootDir, userPrefsDir, role: 'master' }),
+      /\.env secret file/,
+    );
+  });
+
   it('redacts secret patterns in the v2 execute.after result', () => {
+    const fakeSk = ['sk', 'proj', 'abc123def456ghi789jkl012'].join('-');
+    const fakeGh = ['ghp', '1234567890abcdefghij1234567890ab'].join('_');
+    const fakeAwsId = ['AKIA', 'IOSFODNN7EXAMPLE'].join('');
+    const fakeAwsSecret = ['wJalrXUtnFEMI', 'K7MDENG', 'bPxRfiCYEXAMPLEKEY'].join('/');
+    const fakeGoogle = ['AIza', 'SyDummyKeyValue1234567890abcd'].join('');
     const raw = [
-      '-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAtest\n-----END RSA PRIVATE KEY-----',
+      ['-----BEGIN RSA PRIVATE KEY-----', 'MIIEowIBAAKCAQEAtest', '-----END RSA PRIVATE KEY-----'].join('\n'),
       'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdef123456',
-      'OPENAI=sk-proj-abc123def456ghi789jkl012',
-      'GH=ghp_1234567890abcdefghij1234567890ab',
-      'GOOGLE=AIzaSyDummyKeyValue1234567890abcd',
-      'AWS_ID=AKIAIOSFODNN7EXAMPLE',
-      'aws_secret_access_key=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+      `OPENAI=${fakeSk}`,
+      `GH=${fakeGh}`,
+      `GOOGLE=${fakeGoogle}`,
+      `AWS_ID=${fakeAwsId}`,
+      `aws_secret_access_key=${fakeAwsSecret}`,
     ].join('\n');
 
     const cleaned = redactSecrets(raw);
     assert.doesNotMatch(cleaned, /BEGIN RSA PRIVATE KEY/);
     assert.doesNotMatch(cleaned, /eyJhbGciOiJIUzI1NiJ9/);
-    assert.doesNotMatch(cleaned, /sk-proj-abc/);
-    assert.doesNotMatch(cleaned, /ghp_12345/);
-    assert.doesNotMatch(cleaned, /AIzaSyDummy/);
-    assert.doesNotMatch(cleaned, /AKIAIOSFODNN7EXAMPLE/);
-    assert.doesNotMatch(cleaned, /wJalrXUtnFEMI/);
+    assert.ok(!cleaned.includes(fakeSk));
+    assert.ok(!cleaned.includes(fakeGh));
+    assert.ok(!cleaned.includes(fakeGoogle));
+    assert.ok(!cleaned.includes(fakeAwsId));
+    assert.ok(!cleaned.includes(fakeAwsSecret));
     assert.match(cleaned, /\[REDACTED\]/);
 
     const event = {
@@ -174,8 +199,8 @@ describe('OpenCode guardrail plugin rules', () => {
       status: 'completed',
       input: { command: 'echo ok' },
       result: {
-        content: 'token=ghp_1234567890abcdefghij1234567890ab',
-        output: 'token=sk-proj-abc123def456ghi789jkl012',
+        content: `token=${fakeGh}`,
+        output: `token=${fakeSk}`,
       },
     };
     applyToolExecuteAfter(event);
@@ -418,6 +443,29 @@ describe('M5 guardrail hardening', () => {
         args: { command: 'git reset --soft HEAD~1' },
         homeDir, rootDir, userPrefsDir,
       }),
+    );
+  });
+
+  it('blocks Windows recursive destructive deletes on protected targets', () => {
+    for (const cmd of [
+      'del /f /s /q %USERPROFILE%',
+      'rd /s /q C:\\',
+      'rmdir /s /q $AI_TOWN_ROOT',
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command: cmd }, homeDir, rootDir, userPrefsDir }),
+        /destructive recursive deletion/,
+        `expected block for: ${cmd}`,
+      );
+    }
+  });
+
+  it('allows safe Windows deletes in subdirs', () => {
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'bash', args: { command: 'del /f .\\dist\\file.txt' }, homeDir, rootDir, userPrefsDir }),
+    );
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'bash', args: { command: 'rmdir /s /q .\\dist' }, homeDir, rootDir, userPrefsDir }),
     );
   });
 

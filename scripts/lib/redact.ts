@@ -24,9 +24,10 @@ const DEFAULT_SECRET_PATTERNS: Array<[string, RegExp, string]> = [
   ['token', /\bAKIA[0-9A-Z]{16}\b/g, '<token>'],
   ['jwt', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '<jwt>'],
   ['bearer', /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}\b/g, 'Bearer <redacted>'],
-  ['secret-assignment', /\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PAT|CREDENTIAL)[A-Za-z0-9_]*)(\s*[=:]\s*)(["']?)([^\s"',}]+)\3/gi, '$1$2<redacted>'],
+  ['secret-assignment', /\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PAT|CREDENTIALS?|DATABASE_URL|CONNECTION_STRING|DSN|WEBHOOK|COOKIE|SESSION|PRIVATE|AUTH)[A-Za-z0-9_]*)(\s*[=:]\s*)(["'])([^"'\r\n]*?)\3/gi, '$1$2<redacted>'],
+  ['secret-assignment', /\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PAT|CREDENTIALS?|DATABASE_URL|CONNECTION_STRING|DSN|WEBHOOK|COOKIE|SESSION|PRIVATE|AUTH)[A-Za-z0-9_]*)(\s*[=:]\s*)([^\s"',}\r\n]+)/gi, '$1$2<redacted>'],
   ['private-key', /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '<private-key>'],
-  ['email', /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '<email>'],
+  ['email', /\b[A-Za-z0-9._%+-]+@(?!(?:[A-Za-z0-9.-]+\.)?(?:example\.(?:com|org|net)|users\.noreply\.github\.com|localhost|invalid|test)\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, '<email>'],
   ['lan-ip', /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/g, '<lan-ip>'],
 ];
 
@@ -92,7 +93,7 @@ export function redactObject<T>(value: T, ctx: RedactContext = {}): T {
   return walk(value);
 }
 
-const SECRET_ASSIGN_LINE = /\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PAT|CREDENTIAL)[A-Za-z0-9_]*)(\s*[=:]\s*)(["']?)([^\s"'`]+)\3/;
+const SECRET_ASSIGN_LINE = /\b([A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PAT|CREDENTIALS?|DATABASE_URL|CONNECTION_STRING|DSN|WEBHOOK|COOKIE|SESSION|PRIVATE|AUTH)[A-Za-z0-9_]*)(\s*[=:]\s*)(["']?)([^\s"'`]+(?: [^\s"'`]+)*)\3/;
 const PLACEHOLDER_VALUE = /^(?:<.*>|\$\{?.+\}?|%.*%|\.\.\.|x{3,}|\*+|changeme|your[-_ ].*|example.*|placeholder.*|process\.env\..+|env\..+|null|undefined|true|false)$/i;
 const EMAIL_ANY = /\b[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b/;
 const NON_PERSONAL_EMAIL_DOMAIN = /(?:^|\.)(?:example\.(?:com|org|net)|users\.noreply\.github\.com|localhost|invalid|test)$/i;

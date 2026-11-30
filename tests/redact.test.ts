@@ -27,4 +27,21 @@ describe('redact', () => {
     expect(leaks.some((l) => l.includes('token') || l.includes('secret'))).toBe(true);
     expect(leaks.length).toBeGreaterThan(0);
   });
+
+  it('redacts DATABASE_URL and quoted CONNECTION_STRING assignments', () => {
+    const input = 'DATABASE_URL=postgres://user:pass@host/db CONNECTION_STRING="Server=host;Password=secret value"';
+    const out = redactText(input, ctx).text;
+    expect(out).not.toContain('postgres://user:pass');
+    expect(out).not.toContain('Password=secret value');
+    expect(out).toContain('DATABASE_URL=<redacted>');
+    expect(out).toContain('CONNECTION_STRING=<redacted>');
+  });
+
+  it('allows non-personal example emails while redacting personal emails', () => {
+    const input = 'contact admin@example.com or user@private.co';
+    const out = redactText(input, ctx).text;
+    expect(out).toContain('admin@example.com');
+    expect(out).not.toContain('user@private.co');
+    expect(out).toContain('<email>');
+  });
 });

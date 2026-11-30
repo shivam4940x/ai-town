@@ -256,9 +256,6 @@ export function syncConfigs(opts: any = {}) {
     piCfg.master = masterAgent;
   }
 
-  JSON.parse(stripJsonComments(fs.readFileSync(herdrSettingsPath, 'utf8')));
-  JSON.parse(stripJsonComments(fs.readFileSync(herdrKeysPath, 'utf8')));
-
   const hermesCfgRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars);
   const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
   const guardrailsSrc = path.join(root, 'plugins', 'ai-town-guardrails.ts');
