@@ -38,7 +38,7 @@ Harnesses only assume the roles explicitly configured for them in `.personal/loc
 
 ## Core Skills
 
-- **`graphify`** — Query-first codebase memory. On any question about a codebase's architecture, file relationships, or contents, check the target root for `graphify-out/graph.json`; if present, run `graphify query` / `graphify path` / `graphify explain` before broad scans or file reads. Build a graph with `/graphify <path>` only when none exists or the user asks to (re)build. Full contract: `skills/graphify/SKILL.md`.
+- **`graphify`** — Query-first codebase memory and the town's navigation map. On any question about a codebase's architecture, file relationships, or contents, check the target root for `graphify-out/graph.json`; if present, use `graphify query` / `graphify path` / `graphify explain` to navigate between files before broad scans or file reads. Build a graph with `/graphify <path>` only when none exists or the user asks to (re)build. Full contract: `skills/graphify/SKILL.md`.
 
 ## Hard Guardrails
 
