@@ -66,6 +66,23 @@ describe('loadLocalConfig backward compatibility & integrations schema', () => {
     assert.equal(cfg.integrations.preferences.enabled, true);
     assert.equal(cfg.integrations.preferences.userDir, path.resolve(os.homedir(), 'CustomAiTown'));
     assert.deepEqual(cfg.integrations.herdr, DEFAULT_INTEGRATIONS.herdr);
+    assert.deepEqual(cfg.integrations.rtk, DEFAULT_INTEGRATIONS.rtk);
+  });
+
+  it('respects an explicit rtk opt-out', () => {
+    const dir = makeTempDir();
+    fs.writeFileSync(
+      path.join(dir, 'local.config.json'),
+      JSON.stringify({
+        projectsRoot: 'C:\\Projects',
+        integrations: { rtk: { enabled: false } },
+      }),
+      'utf8',
+    );
+
+    const cfg = loadLocalConfig(dir, { userPrefsDir: path.join(dir, 'unused-user') });
+    assert.equal(cfg.integrations.rtk.enabled, false);
+    assert.deepEqual(cfg.integrations.herdr, DEFAULT_INTEGRATIONS.herdr);
   });
 
   it('keeps local.config.example.json aligned with integrations defaults', () => {

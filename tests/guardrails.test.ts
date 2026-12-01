@@ -94,7 +94,7 @@ describe('OpenCode guardrail plugin rules', () => {
     );
   });
 
-  it('blocks writes to USER_PREFS_DIR/preferences/ while allowing reads', () => {
+  it('blocks writes to .personal/preferences/ and legacy user dirs while allowing reads', () => {
     const prefFile = `${userPrefsDir}\\preferences\\TELOS.md`;
     assert.doesNotThrow(() =>
       checkToolExecuteBefore({ tool: 'read', args: { filePath: prefFile }, homeDir, rootDir, userPrefsDir }),
@@ -103,6 +103,18 @@ describe('OpenCode guardrail plugin rules', () => {
       () => checkToolExecuteBefore({ tool: 'edit', args: { filePath: prefFile }, homeDir, rootDir, userPrefsDir }),
       /read-only preferences/,
     );
+  });
+
+  it('blocks shell writes to legacy and .personal preference directories', () => {
+    for (const cmd of [
+      'Set-Content C:\\Users\\tester\\.ai-town\\preferences\\TELOS.md "x"',
+      'Set-Content C:\\Users\\tester\\ai-town\\.personal\\preferences\\TELOS.md "x"',
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command: cmd }, homeDir, rootDir, userPrefsDir }),
+        /writes to personal preferences directory are prohibited/,
+      );
+    }
   });
 
   it('enforces Memory Write-Gate for builder/scout vs master/ops', () => {

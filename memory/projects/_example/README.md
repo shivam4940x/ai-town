@@ -1,3 +1,8 @@
+---
+updated: 2026-12-01
+stale_after_days: 30
+---
+
 # Example Project — Project Memory
 
 Short summary of the project (domain, purpose, and key users).
@@ -19,4 +24,5 @@ Short summary of the project (domain, purpose, and key users).
 
 ## Notes
 - Ongoing module notes: `./notes.md`
+- Refresh `updated:` whenever you copy or edit this project memory; strict recall omits files with stale, invalid, or missing freshness metadata.
 - When using the shared `agent-memory` DB, always tag stores with `project:example-project` and filter searches by `tags: ["project:example-project"]`.

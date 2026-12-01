@@ -21,6 +21,9 @@
     "herdr": {
       "enabled": true,
       "fallback": "shell"
+    },
+    "rtk": {
+      "enabled": true
     }
   },
   "doctor": {

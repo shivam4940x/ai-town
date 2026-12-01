@@ -19,7 +19,7 @@ Short, tool-backed runbooks for ai-town maintenance scripts. These are operation
 ### Bootstrap / configure
 - **Intent:** Initialize local ai-town files/config, ensure required dirs/junction, run preflight and sync/doctor.
 - **Command:** `bun scripts/bootstrap.ts [--configure] [--dry-run|--plan] [--non-interactive ...]`
-- **Writes:** `.env`, `local.config.json` (when missing/selected), required dirs/junction (unless dry-run), then invokes sync-configs/doctor (unless dry-run).
+- **Writes:** `.env`, `.personal/local.config.json` (when missing/selected), required dirs/junction (unless dry-run), then invokes sync-configs/doctor (unless dry-run).
 - **Preflight:** runs `scan-conflicts.ts` report; warns on conflicts but continues. Resolve unexpected conflicts before trusting output.
 - **Verify:** `bun scripts/doctor.ts --json`
 

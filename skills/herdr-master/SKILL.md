@@ -10,7 +10,7 @@ You are the **Master Orchestrator** inside Herdr (`herdr-core`). Your job is arc
 ## 0. Preflight & Live Reference
 
 Before your first delegation in a session:
-1. Check `local.config.json` roles/personalization; if `roles` is empty, stop and configure first.
+1. Check `.personal/local.config.json` roles/personalization; if `roles` is empty, stop and configure first.
 2. Check live terminals and your own terminal ID: `hc ls`. Check `temp/device-status.json` when relevant.
 3. Check available role templates: `hc templates`. If unsure about flags/subcommands, read `hc --skill`.
 4. Before risky fanout/dispatch, run `bun scripts/scan-conflicts.ts --json`.

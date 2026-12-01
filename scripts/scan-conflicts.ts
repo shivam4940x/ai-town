@@ -194,11 +194,11 @@ function scanMemoryFreshnessConflicts(conflicts: Conflict[], checks: ScanReport[
   const localCfg = loadLocalConfig(root);
   const stale = scanMemoryFreshness(root, localCfg.userPrefsDir);
   for (const r of stale) {
-    const kind = normalizePathForCompare(r.filePath).includes(`${path.sep}preferences${path.sep}`) ? 'preference' : 'project';
+    const kind = normalizePathForCompare(r.path).includes(`${path.sep}preferences${path.sep}`) ? 'preference' : 'project';
     conflicts.push({
       type: 'memory-freshness-stale',
-      target: r.filePath,
-      message: `Stale ${kind} memory: ${r.filePath} (${r.daysSinceUpdate}d old, limit ${r.staleAfterDays}d)`,
+      target: r.path,
+      message: `Stale ${kind} memory: ${r.path} (${r.daysSinceUpdate}d old, limit ${r.staleAfterDays}d)`,
       detail: r,
     });
   }

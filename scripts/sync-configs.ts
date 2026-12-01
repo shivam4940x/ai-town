@@ -157,6 +157,16 @@ const applyKiloRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
   }
 };
 
+export function getRtkConfigTarget(home: string) {
+  if (process.platform === 'win32') {
+    return path.join(home, 'AppData', 'Roaming', 'rtk', 'config.toml');
+  }
+  if (process.platform === 'darwin') {
+    return path.join(home, 'Library', 'Application Support', 'rtk', 'config.toml');
+  }
+  return path.join(home, '.config', 'rtk', 'config.toml');
+}
+
 /** Render and sync harness configs, personal context, and marker-bounded CLAUDE.md. */
 export function syncConfigs(opts: any = {}) {
   const repoRoot = opts.root ? path.resolve(opts.root) : getRootDir();
@@ -200,13 +210,13 @@ export function syncConfigs(opts: any = {}) {
     }
   }
 
-  // Project personal context into temp/context/personal-context.md before wiring OpenCode.
+  // Project personal context into .personal/context/personal-context.md before wiring OpenCode.
   const contextProvider = createContextProvider({
     root,
     config: localCfg,
     userPrefsDir: opts.userPrefsDir,
   });
-  const personalContextPath = path.join(root, 'temp', 'context', 'personal-context.md');
+  const personalContextPath = path.join(root, '.personal', 'context', 'personal-context.md');
   const personalContextMd = contextProvider.formatPersonalContextMarkdown();
   const currentPersonalContext = fs.existsSync(personalContextPath)
     ? fs.readFileSync(personalContextPath, 'utf8')
@@ -232,6 +242,12 @@ export function syncConfigs(opts: any = {}) {
   const herdrKeysPath = path.join(root, 'configs', 'herdr', 'keys.json');
   const hermesCfgPath = path.join(root, 'configs', 'hermes', 'config.yaml');
   const claudeMdPath = path.join(root, 'configs', 'claude-code', 'CLAUDE.md');
+  const rtkCfgPath = path.join(root, 'configs', 'rtk', 'config.toml');
+  const rtkEnabled = localCfg.integrations?.rtk?.enabled !== false;
+  const rtkCfgRendered =
+    rtkEnabled && fs.existsSync(rtkCfgPath)
+      ? renderTemplate(fs.readFileSync(rtkCfgPath, 'utf8'), vars)
+      : null;
 
   openCodeCfg.mcp = { servers: toMcpMap(canonicalMcp.mcpServers, 'environment') };
   if (fs.existsSync(personalContextPath) && Array.isArray(openCodeCfg.instructions)) {
@@ -257,11 +273,13 @@ export function syncConfigs(opts: any = {}) {
   const hermesCfgRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars);
   const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
   const guardrailsSrc = path.join(root, 'plugins', 'ai-town-guardrails.ts');
+  const configuredUserPrefsDir =
+    localCfg.integrations?.preferences?.userDir || localCfg.userPrefsDir;
   const guardrailsSource = fs.existsSync(guardrailsSrc)
     ? fs
         .readFileSync(guardrailsSrc, 'utf8')
         .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
-        .replace(/\{\{AI_TOWN_USER_DIR\}\}/g, escapeJsonValue(localCfg.userPrefsDir))
+        .replace(/\{\{AI_TOWN_USER_DIR\}\}/g, escapeJsonValue(configuredUserPrefsDir))
         .replace(/\{\{OPENCODE_ROLE\}\}/g, escapeJsonValue(String(roles.opencode || '').trim()))
     : null;
   const guardrailsRendered =
@@ -335,6 +353,16 @@ export function syncConfigs(opts: any = {}) {
       markerBounded: true,
       backupOnce: true,
     },
+    ...(rtkCfgRendered !== null
+      ? [
+          {
+            target: getRtkConfigTarget(home),
+            content: rtkCfgRendered,
+            label: 'RTK',
+            backupOnce: true,
+          },
+        ]
+      : []),
   ];
 
   for (const { target, content, guardDir, guardFile, label, markerBounded, backupOnce } of syncTargets) {

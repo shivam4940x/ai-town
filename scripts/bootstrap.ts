@@ -428,7 +428,7 @@ function ensurePreferenceTemplates(opts: any) {
   if (opts.skipPreferences) return;
   const userPrefsDir = getUserPrefsDir(ROOT, parseEnvFile(ROOT), process.env);
   const prefsDir = path.join(userPrefsDir, 'preferences');
-  const templateDir = path.join(ROOT, 'configs', 'preferences');
+  const templateDir = path.join(ROOT, 'configs', 'preference-templates');
   if (!fs.existsSync(templateDir)) return;
 
   if (!fs.existsSync(prefsDir)) {

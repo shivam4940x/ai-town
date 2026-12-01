@@ -15,27 +15,27 @@
 
 ## 2. Default Unassigned Roles & Onboarding Gate
 
-1. **Zero Default Roles:** Out of the box, **no harness holds any role** (`local.config.json` initializes with `"roles": {}`). No agent may self-assign a role or assume another harness is `master`.
-2. **Agent-Agnostic Onboarding Gate:** If `roles` in `local.config.json` is missing or empty (`{}`), **all multi-agent dispatch is halted**. Whichever supported harness the developer starts in must walk them through configuring `local.config.json` (or the user can run `bun scripts/bootstrap.ts --master <harness>`):
+1. **Zero Default Roles:** Out of the box, **no harness holds any role** (`.personal/local.config.json` initializes with `"roles": {}`). No agent may self-assign a role or assume another harness is `master`.
+2. **Agent-Agnostic Onboarding Gate:** If `roles` in `.personal/local.config.json` is missing or empty (`{}`), **all multi-agent dispatch is halted**. Whichever supported harness the developer starts in must walk them through configuring `.personal/local.config.json` (or the user can run `bun scripts/bootstrap.ts --master <harness>`):
    - **Master & Role Assignments (`roles`):** Assign `"master"` to any installed harness (e.g. `"claude": "master"`, `"opencode": "master"`, `"agy": "master"`, etc.) and optionally assign `"builder"`, `"scout"`, or `"ops"` to additional installed harnesses.
    - **Agent Support (`agents`, `projectsRoot`, `extraAllowedPaths`):** Declare active harnesses and allowed workspace roots.
    - **Personalizations (`personalization`):** Set `ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, and custom workflow `notes`.
-3. **Sync After Setup:** Immediately after editing `local.config.json`, run:
+3. **Sync After Setup:** Immediately after editing `.personal/local.config.json`, run:
    ```sh
    bun scripts/sync-configs.ts
    bun scripts/doctor.ts
    ```
-   `sync-configs.ts` automatically adapts generated harness permissions (`opencode`, `kilo`, `pi`, etc.) to match the roles configured in `local.config.json`.
+   `sync-configs.ts` automatically adapts generated harness permissions (`opencode`, `kilo`, `pi`, etc.) to match the roles configured in `.personal/local.config.json`.
 
 ---
 
 ## 3. Roles & Permissions Matrix
 
-Once assigned in `local.config.json`, each role operates strictly within its granted boundary (regardless of which harness holds that role):
+Once assigned in `.personal/local.config.json`, each role operates strictly within its granted boundary (regardless of which harness holds that role):
 
 | Role | Repo & Project Files | `temp/` (`tasks/`, `reports/`, `responses/`) | `memory/` & `agent-memory-mcp` | `skills/`, `configs/`, `mcp/` | Shell Execution |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Master (`master` / Coordinator)** | Read all; approve & integrate final diffs | Full read/write | **Read / Write** | Full read/write (`local.config.json` & hub upkeep) | Full (orchestration, `hc`, `git`, verification) |
+| **Master (`master` / Coordinator)** | Read all; approve & integrate final diffs | Full read/write | **Read / Write** | Full read/write (`.personal/local.config.json` & hub upkeep) | Full (orchestration, `hc`, `git`, verification) |
 | **Builder (`builder`)** | **Read / Write** inside assigned repo or `git worktree` only | Read assigned brief; **Write** own report (`temp/reports/`) | **Read-Only** (never write) | **Read-Only** | Scoped to build, lint, test, `git` status/diff, and `hc send` |
 | **Scout / Reviewer (`scout`)** | **Read-Only** (search, read, inspect) | Read assigned brief; **Write** own report (`temp/reports/`) | **Read-Only** (never write) | **Read-Only** | Read-only inspection commands & `hc send` only |
 | **Ops / Memory (`ops`)** | **Read-Only** | **Read / Write** | **Read / Write** (distillation & notes) | **Read / Write** (skill/doc hygiene) | Scoped to memory/skill maintenance & `hc send` |
@@ -52,7 +52,7 @@ If a task requires permissions outside an agent's assigned role (e.g., a Scout n
 2. **Memory Write-Gate:** Only harnesses explicitly assigned memory-write roles (**`master`** or **`ops`**) may write to `agent-memory-mcp` or `memory/projects/<project>/notes.md`. Always tag shared DB entries with `project:<name>`.
 3. **Secret & Privacy Isolation:**
    - Never read, print, or copy `.env` secrets, `*auth.json`, `*credentials*`, `*.key`, or `*.pem` files into prompts, reports, or tracked files.
-   - Never commit `local.config.json`, `.env`, `temp/`, `sessions/pi/*`, `memory/**/agent-memory-db/`, or real project folders under `memory/projects/*` (only `memory/projects/_example/` is tracked).
+   - Never commit `.personal/local.config.json`, `.env`, `temp/`, `sessions/pi/*`, `memory/**/agent-memory-db/`, or real project folders under `memory/projects/*` (only `memory/projects/_example/` is tracked).
 4. **No Hardcoded Machine Paths:** All tracked configs, templates, skills, and docs must stay portable using `<AI_TOWN_ROOT>`, `<PROJECTS_ROOT>`, `{{AI_TOWN_ROOT}}`, `{{HOME}}`, `{{PROJECTS_ROOT}}`, and `{{EXE_EXT}}`.
 5. **No Nested `tmux` in Herdr:** Never launch `tmux` inside Herdr (`hc`) panes so Herdr's pane status indicators remain accurate.
 6. **User Response Logging & Side-Panel Delivery (All Harnesses, Repo-Wide Rule):** Applies to every AI harness in `ai-town`: save every final user-facing response (only when a human user interacts) under `temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md` (or `dd-mm-yyyy/hh-mm-ss.md` when untitled; hyphens replace `:` for Windows filename compatibility). **Do NOT record A2A (agent-to-agent) responses** (`hc send`, subagent replies, `temp/tasks/`, `temp/reports/`) here. When open via `hc`, also send/display user-facing outputs in the adjacent panel so they are easy to copy.
@@ -61,7 +61,7 @@ If a task requires permissions outside an agent's assigned role (e.g., a Scout n
 
 ## 5. Personalizations & Harness Support
 
-### Personalizations (`local.config.json` → `personalization`)
+### Personalizations (`.personal/local.config.json` → `personalization`)
 All agents must read and honor the user's configured preferences when present:
 - **`ownerName`:** Optional attribution/addressing preference.
 - **`defaultBranch`:** Base branch used for diffs, reviews, and PRs (default: `main`).
@@ -70,9 +70,9 @@ All agents must read and honor the user's configured preferences when present:
 - **`notes`:** Free-form local conventions (formatting, test runner preferences, review strictness).
 
 ### Harness Sync (`scripts/sync-configs.ts`)
-- Core configs (`opencode`, `kilo`, `pi`) and MCP definitions (`mcp/mcp.json`) are rendered from repo templates into the user's home directory, with permissions shaped by `local.config.json` (`roles`).
+- Core configs (`opencode`, `kilo`, `pi`) and MCP definitions (`mcp/mcp.json`) are rendered from repo templates into the user's home directory, with permissions shaped by `.personal/local.config.json` (`roles`).
 - Optional/external configs (`herdr-app`, `hermes`, `claude-code`) are synced when installed/active and skipped cleanly otherwise.
-- Never edit generated home configs directly—update the repo templates (or `local.config.json`) and re-run `bun scripts/sync-configs.ts`.
+- Never edit generated home configs directly—update the repo templates (or `.personal/local.config.json`) and re-run `bun scripts/sync-configs.ts`.
 
 ---
 

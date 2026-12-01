@@ -12,6 +12,7 @@ temp/
 temp/device-status.json
 
 # Device-local config, credentials, secrets, and local env overrides
+.personal/
 local.config.json
 .env
 .env.*

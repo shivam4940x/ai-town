@@ -34,6 +34,9 @@ interface LoadLocalConfigOptions {
 }
 
 export const REQUIRED_DIRS = [
+  '.personal',
+  '.personal/preferences',
+  '.personal/context',
   'temp/tasks',
   'temp/reports',
   'temp/responses',
@@ -76,6 +79,9 @@ export const DEFAULT_INTEGRATIONS = {
   herdr: {
     enabled: true,
     fallback: 'shell',
+  },
+  rtk: {
+    enabled: true,
   },
 };
 
@@ -190,7 +196,7 @@ export function upsertEnvFile(root: string, updates: Record<string, string>): { 
   return { envPath, created: !existed };
 }
 
-/** Resolve personal preferences root (`AI_TOWN_USER_DIR` in env/`.env`, else `~/.ai-town`). */
+/** Resolve personal preferences root (`AI_TOWN_USER_DIR` in env/`.env`, else `<root>/.personal`). */
 export function getUserPrefsDir(
   root: string = getRootDir(),
   dotEnv: EnvParseResult | null = null,
@@ -204,13 +210,14 @@ export function getUserPrefsDir(
       ? parsedEnv.values.AI_TOWN_USER_DIR.trim()
       : '';
   if (fromDotEnv) return resolveUserPath(fromDotEnv);
-  return path.join(getHomeDir(), '.ai-town');
+  return path.join(root, '.personal');
 }
 
 function normalizeIntegrations(rawIntegrations: unknown) {
   const raw: AnyRecord = isPlainObject(rawIntegrations) ? rawIntegrations : {};
   const rawPrefs: AnyRecord = isPlainObject(raw.preferences) ? raw.preferences : {};
   const rawHerdr: AnyRecord = isPlainObject(raw.herdr) ? raw.herdr : {};
+  const rawRtk: AnyRecord = isPlainObject(raw.rtk) ? raw.rtk : {};
   const rawUserDir = typeof rawPrefs.userDir === 'string' ? rawPrefs.userDir.trim() : '';
 
   return {
@@ -231,17 +238,23 @@ function normalizeIntegrations(rawIntegrations: unknown) {
           ? rawHerdr.fallback.trim().toLowerCase()
           : DEFAULT_INTEGRATIONS.herdr.fallback,
     },
+    rtk: {
+      enabled:
+        typeof rawRtk.enabled === 'boolean' ? rawRtk.enabled : DEFAULT_INTEGRATIONS.rtk.enabled,
+    },
   };
 }
 
-/** Load `local.config.json` from `USER_PREFS_DIR` first, falling back to repo root. */
+/** Load local config from the personal directory first, then legacy repo-root locations. */
 export function loadLocalConfig(root: string, opts: LoadLocalConfigOptions = {}): LocalConfigResult {
   const userPrefsDir = opts.userPrefsDir
     ? resolveUserPath(opts.userPrefsDir)
     : getUserPrefsDir(root, opts.dotEnv, opts.env);
   const userConfigPath = path.join(userPrefsDir, 'local.config.json');
-  const repoConfigPath = path.join(root, 'local.config.json');
-  const configPath = fs.existsSync(userConfigPath) ? userConfigPath : repoConfigPath;
+  const personalConfigPath = path.join(root, '.personal', 'local.config.json');
+  const legacyRepoConfigPath = path.join(root, 'local.config.json');
+  const candidates = [userConfigPath, personalConfigPath, legacyRepoConfigPath];
+  const configPath = candidates.find((candidate) => fs.existsSync(candidate)) ?? userConfigPath;
   const defaultProjectsRoot = path.dirname(root);
 
   if (!fs.existsSync(configPath)) {

@@ -234,7 +234,10 @@ function checkShellCommand(command: any, ctx: any) {
   }
 
   if (hasObviousShellWrite(cmd)) {
-    if (/[\\/]\.ai-town[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd)) {
+    if (
+      /[\\/]\.ai-town[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd) ||
+      /[\\/]\.personal[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd)
+    ) {
       throw new Error(
         'Blocked by ai-town guardrails: writes to personal preferences directory are prohibited.',
       );

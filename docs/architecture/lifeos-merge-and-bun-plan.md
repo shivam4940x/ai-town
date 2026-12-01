@@ -1,7 +1,7 @@
 # LifeOS Merge & Bun Migration Plan (Windows-First)
 
 > **Status:** Approved Direction — **M4 In Progress** (Keep `scripts/*.mjs` on `bun`; trimmed 10-skill core roster for M6)  
-> **Target Boundary:** `ai-town` becomes **100% self-contained** inside this repo. Only user personal preferences and machine-local config (`IDENTITY.md`, `TELOS.md`, `PROJECTS.md`, `OPERATIONAL_PREFERENCES.md`, `AI_WRITING_PATTERNS.md`, `local.config.json`, private project notes) live outside the repo at `%USERPROFILE%\.ai-town\` (`AI_TOWN_USER_DIR`).  
+> **Target Boundary:** `ai-town` becomes **100% self-contained** inside this repo. Only user personal preferences and machine-local config (`IDENTITY.md`, `TELOS.md`, `PROJECTS.md`, `OPERATIONAL_PREFERENCES.md`, `AI_WRITING_PATTERNS.md`, `.personal/local.config.json`, private project notes) live outside the repo at `.personal\` (`AI_TOWN_USER_DIR`).  
 > **Platform Scope:** Windows-first (`win32`, NTFS junctions, PowerShell, `hc.exe`, `bun.exe`). macOS/Linux-only components are explicitly excluded.
 > **Historical record:** This plan documents the earlier `.mjs` design. First-party sources have since migrated to TypeScript (`.ts`); see `tsconfig.json` and `README.md` for current commands.
 
@@ -20,22 +20,22 @@
 | Selected pure-Markdown skills (`skills/<Name>/`) | `skills/<Name>/` (or `skills/lifeos/` tracked/curated) | Linked via `.agents/skills` NTFS junction; loaded natively by OpenCode (`opencode.json` `skills`) and `agy`. |
 | `LIFEOS/USER/MEMORY/{KNOWLEDGE,LEARNING,WORK,STATE}` taxonomy | `memory/` + `memory/projects/_example/` + `memory/README.md` | Pure Markdown conventions + `updated:` freshness frontmatter + `FailureCapture`/`Errata` friction notes. No new DB. |
 | `hooks/lib/label-redact.ts`, `LIFEOS/TOOLS/lib/Boundary.ts` ideas | `plugins/ai-town-guardrails.js` + `scripts/common.mjs` | Reimplemented cleanly in zero-dep JS: secret redaction, `realpath` confinement, single-writer worktree guard. |
-| `LIFEOS/TOOLS/Doctor.ts` (`decline <name>`) | `scripts/doctor.mjs` + `local.config.json` (`doctor.declined[]`) | Permanently opt out of unused harnesses/tools (`claude`, `kilo`, `pi`, `hermes`) so `doctor` reports clean status. |
+| `LIFEOS/TOOLS/Doctor.ts` (`decline <name>`) | `scripts/doctor.mjs` + `.personal/local.config.json` (`doctor.declined[]`) | Permanently opt out of unused harnesses/tools (`claude`, `kilo`, `pi`, `hermes`) so `doctor` reports clean status. |
 | `workflows/CriticPanel.js`, `workflows/ResearchFanout.js`, `agents/*.md` patterns | `skills/town-dispatch/` brief templates / role presets | Translated into multi-harness `RuntimeAdapter` (`hc` / shell) dispatch briefs for `opencode` + `agy`. |
 | `LIFEOS/TOOLS/HerdrDisplayAgent.ts` label compaction ideas | `scripts/adapters/runtime-adapter.mjs` | Clean worker pane labels/names when spawning via `hc run --name ... --label ...`. |
 | `skills/LifeOS/INSTALL.md` backup-before-write pattern | `scripts/sync-configs.mjs` | Already partially implemented in M2 (`.ai-town.bak`); keep idempotent non-destructive sync. |
 
-### 1.3 Migrate to `%USERPROFILE%\.ai-town\` (User-Owned Outside Repo)
+### 1.3 Migrate to `.personal\` (User-Owned Outside Repo)
 
-| LifeOS-data Source | Target in `%USERPROFILE%\.ai-town\` | Notes |
+| LifeOS-data Source | Target in `.personal\` | Notes |
 | :--- | :--- | :--- |
-| `USER/TELOS/*` (`PRINCIPAL_TELOS.md`, `TELOS.md`, `CURRENT_STATE`, `IDEAL_STATE`) | `%USERPROFILE%\.ai-town\preferences\TELOS.md` | Projected read-only into `temp/context/personal-context.md` by `ContextProvider`. |
-| `USER/PRINCIPAL/PRINCIPAL_IDENTITY.md` | `%USERPROFILE%\.ai-town\preferences\IDENTITY.md` | Personal role, voice, working style. |
-| `USER/CONFIG/OPERATIONAL_PREFERENCES.md` | `%USERPROFILE%\.ai-town\preferences\OPERATIONAL_PREFERENCES.md` | Global work preferences & conventions. |
-| `USER/AI_WRITING_PATTERNS.md` | `%USERPROFILE%\.ai-town\preferences\AI_WRITING_PATTERNS.md` | Output style & anti-slop rules. |
-| `USER/PROJECTS.md` | `%USERPROFILE%\.ai-town\preferences\PROJECTS.md` | Personal active project list. |
-| `ai-town/local.config.json` (optional move) | `%USERPROFILE%\.ai-town\local.config.json` | Already supported in M2 (`loadLocalConfig()` prefers `USER_PREFS_DIR/local.config.json`). |
-| `USER/MEMORY/{KNOWLEDGE,LEARNING,WORK}` (personal notes) | `%USERPROFILE%\.ai-town\memory\` (optional) or `ai-town/memory/projects/<name>/` | Repo-specific notes stay in `ai-town/memory/projects/<name>/` (gitignored); personal cross-project notes stay in `%USERPROFILE%\.ai-town\`. |
+| `USER/TELOS/*` (`PRINCIPAL_TELOS.md`, `TELOS.md`, `CURRENT_STATE`, `IDEAL_STATE`) | `.personal\preferences\TELOS.md` | Projected read-only into `.personal/context/personal-context.md` by `ContextProvider`. |
+| `USER/PRINCIPAL/PRINCIPAL_IDENTITY.md` | `.personal\preferences\IDENTITY.md` | Personal role, voice, working style. |
+| `USER/CONFIG/OPERATIONAL_PREFERENCES.md` | `.personal\preferences\OPERATIONAL_PREFERENCES.md` | Global work preferences & conventions. |
+| `USER/AI_WRITING_PATTERNS.md` | `.personal\preferences\AI_WRITING_PATTERNS.md` | Output style & anti-slop rules. |
+| `USER/PROJECTS.md` | `.personal\preferences\PROJECTS.md` | Personal active project list. |
+| `ai-town/.personal/local.config.json` (optional move) | `.personal\.personal/local.config.json` | Already supported in M2 (`loadLocalConfig()` prefers `USER_PREFS_DIR/.personal/local.config.json`). |
+| `USER/MEMORY/{KNOWLEDGE,LEARNING,WORK}` (personal notes) | `.personal\memory\` (optional) or `ai-town/memory/projects/<name>/` | Repo-specific notes stay in `ai-town/memory/projects/<name>/` (gitignored); personal cross-project notes stay in `.personal\`. |
 
 ### 1.4 Exclude (macOS / Linux / Out of Scope)
 
@@ -47,7 +47,7 @@
 | `LIFEOS/STATUSLINE/`, `LIFEOS_StatusLine.sh`, `commands/statusline.md` | Claude-Code Unix shell statusline + `launchd` refresher. |
 | `LIFEOS/CODEX/`, `LIFEOS/MAESTRO/`, `LIFEOS/HERMES/` (sidecar daemon), `hooks/` (`.hook.ts`) | Harness-specific Claude/Codex/iMessage wrappers; replaced by `ai-town`'s `sync-configs.mjs` + `plugins/ai-town-guardrails.js`. |
 | `LIFEOS/CONDUIT`, `LIFEOS/VIGIL`, `LIFEOS/STATVS`, `LIFEOS/CENSVS`, `LIFEOS/VERA`, `LIFEOS/SOCRATES`, `LIFEOS/ATLAS`, `LIFEOS/BUNKER`, `LIFEOS/WORKFLOWS`, `LIFEOS/WORK`, `LIFEOS/RINGS`, `LIFEOS/ROUTER`, `LIFEOS/AS3`, `LIFEOS/IDEALSTATE`, `LIFEOS/EVIDENCE`, `LIFEOS/REVIEW`, `LIFEOS/ERRATA`, `LIFEOS/ASSAY`, `LIFEOS/ALGORITHM` | Heavy LifeOS-specific daemon/ledger/Cloudflare/GitHub-Issue subsystems; only cherry-pick lightweight patterns (Section 3), never the runtime trees. |
-| `commands/` (34 slash-command `.md`), `agents/` (13 Claude subagent `.md`), `CLAUDE.md`, `settings.json` | Claude-Code-specific; `ai-town` uses `AGENTS.md`, `local.config.json` roles, and OpenCode/Antigravity configs. |
+| `commands/` (34 slash-command `.md`), `agents/` (13 Claude subagent `.md`), `CLAUDE.md`, `settings.json` | Claude-Code-specific; `ai-town` uses `AGENTS.md`, `.personal/local.config.json` roles, and OpenCode/Antigravity configs. |
 | `node_modules/` & `bun.lock` inside `LifeOS/` | Never vendor third-party `node_modules/` or lockfiles from LifeOS. |
 
 ### 1.5 License & Binary Hygiene
@@ -97,11 +97,11 @@
 | `Herdr` | Runtime | `hc --skill`/`schema` source-of-truth & pane hygiene rules | Partial (`herdr` vs `hc` CLI) | `Tools/` (`Freshness.ts`) | **ADAPT** | **Overlap:** merge useful source-of-truth rules into `skills/town-dispatch/SKILL.md`. |
 | `Hermes` | Harness | Hermes sidecar health, logs, and guard diagnostics | Partial (macOS/Pulse refs) | None (`Intents/`) | **ADAPT** | Fold Windows-safe Hermes checks into `doctor.mjs` / M6 when `hermes` is enabled. |
 | `HillClimb` | Optimization | Experiment-driven iterative metric/prompt improvement | Partial (`Errata`/`Assay` refs) | `Tools/` | **ADAPT** | Keep pure experiment-loop workflow; drop LifeOS `Errata`/`ISA` CLI hooks. |
-| `Interview` | Context | Refreshes `TELOS` and current-state claims against evidence | Partial (Oura/Conduit refs) | `Tools/` | **ADAPT** | Adapt to review `%USERPROFILE%\.ai-town\preferences\TELOS.md` + `PROJECTS.md`. |
-| `Profile` | Identity | Views/edits persistent principal identity file | Partial (`LIFEOS/USER` path) | None (`Intents/`) | **ADAPT** | Re-target to `%USERPROFILE%\.ai-town\preferences\IDENTITY.md`. |
+| `Interview` | Context | Refreshes `TELOS` and current-state claims against evidence | Partial (Oura/Conduit refs) | `Tools/` | **ADAPT** | Adapt to review `.personal\preferences\TELOS.md` + `PROJECTS.md`. |
+| `Profile` | Identity | Views/edits persistent principal identity file | Partial (`LIFEOS/USER` path) | None (`Intents/`) | **ADAPT** | Re-target to `.personal\preferences\IDENTITY.md`. |
 | `Research` | Research | Multi-agent web research with URL verification & confidence tags | Partial (`Tools/` scripts) | `Tools/` | **ADAPT** | Adapt multi-agent protocol for `agy`/`opencode` subagents; drop LifeOS CLI scripts. |
 | `Simplify` | Refactoring | Dependency-mapped dead-code & over-abstraction cutting | Yes (pure Markdown) | None | **ADAPT** | **Overlap:** `ponytail` already covers minimalism; adopt its caller-check rule if desired. |
-| `Telos` | Goals | Reads/updates goals, narratives, and risk registers | Partial (HTML dashboard) | `Tools/` + templates | **ADAPT** | Re-target to `%USERPROFILE%\.ai-town\preferences\TELOS.md`; skip HTML templates. |
+| `Telos` | Goals | Reads/updates goals, narratives, and risk registers | Partial (HTML dashboard) | `Tools/` + templates | **ADAPT** | Re-target to `.personal\preferences\TELOS.md`; skip HTML templates. |
 | `Trim` | Context | Shrinks always-on context files without dropping directives | Partial (LifeOS file names) | `Tools/` | **ADAPT** | Adapt for periodic cleanup of `AGENTS.md` and `personal-context.md`. |
 
 ### 2.3 `SKIP` (65 Skills — macOS-Only, Claude-Hook-Only, Overkill, or Personal/Domain-Specific)
@@ -138,7 +138,7 @@
 | `ISA` | Spec | Ideal State Artifact schema, rating, HTML renderer | Partial | `Context.json` + LifeOS tools | **SKIP** | Heavy LifeOS ceremony; overlaps `ask-matt` planning. |
 | `LifeOS` | Meta | LifeOS installer, updater, uninstaller, Doctor | No (LifeOS root) | `Tools/` + `install/` | **SKIP** | Retired once merge into `ai-town` is complete. |
 | `LifeOSHooks` | Hooks | Claude Code function-hooks plugin | **No (Claude-only)** | Claude plugin API | **SKIP** | Replaced by `plugins/ai-town-guardrails.js`. |
-| `Migrate` | Import | Bulk intake from Apple Notes/Obsidian/Notion | Partial | LifeOS taxonomy | **SKIP** | Manual one-time move to `~/.ai-town/preferences/` is simpler. |
+| `Migrate` | Import | Bulk intake from Apple Notes/Obsidian/Notion | Partial | LifeOS taxonomy | **SKIP** | Manual one-time move to `.personal/preferences/` is simpler. |
 | `Music` | Personal | Personal music taste & playlist builder | Yes (Markdown) | None | **SKIP** | Personal lifestyle skill. |
 | `Novelty` | Ideation | Evolutionary causal-theory discovery engine | Yes (Markdown) | None | **SKIP** | Niche philosophical exploration. |
 | `OpenSourceManagement` | GitHub | Triage personal GitHub issues/PRs + Ollama model diff | Partial | `gh` CLI + `Tools/` | **SKIP** | Personal repo/Ollama maintenance. |
@@ -182,14 +182,14 @@
    - Borrow the dispatch patterns from `workflows/CriticPanel.js` (parallel multi-angle review) and `workflows/ResearchFanout.js` (parallel recon fanout) as concise recipes in `skills/town-dispatch/SKILL.md` using `RuntimeAdapter` (`hc` / manual shell) + `opencode` / `agy`.
    - Do **not** import LifeOS's 13 Claude-specific `agents/*.md` or 34 `commands/*.md` files.
 
-2. **4-Tier Markdown Memory Patterns (`USER/MEMORY/` -> `ai-town/memory/` + `%USERPROFILE%\.ai-town\`):**
+2. **4-Tier Markdown Memory Patterns (`USER/MEMORY/` -> `ai-town/memory/` + `.personal\`):**
    - Adopt LifeOS's clean Markdown taxonomy without adding any database (`agent-memory-mcp` + Markdown remains sufficient):
-     - **Freshness Frontmatter:** Add optional `updated: YYYY-MM-DD` to `memory/projects/<name>/notes.md` (and `configs/preferences/*.md`) so agents flag stale project context before acting.
+     - **Freshness Frontmatter:** Add optional `updated: YYYY-MM-DD` to `memory/projects/<name>/notes.md` (and `configs/preference-templates/*.md`) so agents flag stale project context before acting.
      - **Learning & Friction Loop (`FailureCapture` / `Errata`):** Add a lightweight `memory/projects/<name>/learnings.md` (or `## Learnings & Gotchas` section in `notes.md`) where `master`/`ops` distills verified fixes and recurring friction from `temp/reports/`.
-     - **Personal Cross-Project Preferences:** Stored strictly in `%USERPROFILE%\.ai-town\preferences\` and projected read-only into `temp/context/personal-context.md`.
+     - **Personal Cross-Project Preferences:** Stored strictly in `.personal\preferences\` and projected read-only into `.personal/context/personal-context.md`.
 
 3. **Selective Tooling Patterns (`LIFEOS/TOOLS/`):**
-   - **Doctor Opt-Out (`Doctor.ts decline <name>`):** Support `doctor.declined` in `local.config.json` (e.g. `node scripts/doctor.mjs --decline claude,kilo,pi,hermes`) so intentionally unused harnesses/tools report `[DECLINED]` instead of `[MISSING]`.
+   - **Doctor Opt-Out (`Doctor.ts decline <name>`):** Support `doctor.declined` in `.personal/local.config.json` (e.g. `node scripts/doctor.mjs --decline claude,kilo,pi,hermes`) so intentionally unused harnesses/tools report `[DECLINED]` instead of `[MISSING]`.
    - **Boundary & Redaction (`Boundary.ts` + `hooks/lib/label-redact.ts`):** Already started in `plugins/ai-town-guardrails.js`. Add:
      - `fs.realpathSync` prefix confinement check on existing parent paths so NTFS junctions/symlinks inside allowed paths cannot escape to `.ssh`/`.env`/read-only `preferences/`.
      - Single-writer / worktree reminder or check in `tool.execute.before` when `AI_TOWN_WORKTREE_REQUIRED=1` or multiple writers are active.
@@ -232,5 +232,5 @@
 | :--- | :--- | :--- | :--- |
 | **M4: Node → Bun Migration & License Attribution** | Add minimal root `package.json` (`scripts` + `"type": "module"`), update script shebangs/docs to `bun`, migrate `tests/*.test.mjs` from `node:test` -> `bun:test`, update `THIRD_PARTY_NOTICES.md` (LifeOS MIT attribution). | `package.json`, `THIRD_PARTY_NOTICES.md`, `scripts/*.mjs` (shebangs), `tests/*.test.mjs`, `README.md`, `AGENTS.md`, `rules-and-guidelines.md` | `bun test` (`23/23` pass), `bun scripts/sync-configs.mjs --check`, `bun scripts/doctor.mjs`. |
 | **M5: Core LifeOS Patterns (Guardrails, 4-Tier Memory, `doctor --decline`)** | Enhance `plugins/ai-town-guardrails.js` (`realpath` confinement + destructive shell command guard + single-writer reminder); add freshness/learnings conventions to `memory/projects/_example/notes.md` & `memory/README.md`; add `--decline` support in `doctor.mjs` + `RuntimeAdapter.probe()` status (`READY`/`MISSING`/`DEGRADED`/`DISABLED`) + `hc` optionality. | `plugins/ai-town-guardrails.js`, `memory/README.md`, `memory/projects/_example/notes.md`, `scripts/doctor.mjs`, `scripts/common.mjs`, `tests/guardrails.test.mjs`, `tests/doctor.test.mjs` | `bun test`, `bun scripts/sync-configs.mjs`, `bun scripts/sync-configs.mjs --check`, `bun scripts/doctor.mjs` (verify `DEGRADED`/`DECLINED` states). |
-| **M6: Trimmed 10-Skill Core Import + Unified Harness Sync & Bootstrap** | Import the finalized **trimmed 10-skill core roster** (from the approved `BRING`/`ADAPT` candidates, finalized before M6 starts) into `ai-town/skills/` (with attribution); verify `herdr-app` real Windows config path on this machine before adjusting `sync-configs.mjs`; wire `USER_PREFS_DIR` scaffolding (`configs/preferences/` -> `%USERPROFILE%\.ai-town\preferences\`) non-destructively into `bootstrap.mjs` (`--init-prefs`); add cross-harness capability table in `common.mjs` / `sync-configs.mjs`. | `skills/*`, `scripts/common.mjs`, `scripts/bootstrap.mjs`, `scripts/sync-configs.mjs`, `tests/*` | `bun test tests`, `bun scripts/bootstrap.mjs --yes` (temp-dir + dry checks), `bun scripts/sync-configs.mjs --check`, `bun scripts/doctor.mjs`. |
-| **M7: User Data Migration & Cleanup of Sibling `LifeOS` Folders** | Migrate Shivam's personal markdown files (`TELOS`, `IDENTITY`, `OPERATIONAL_PREFERENCES`, `AI_WRITING_PATTERNS`, `PROJECTS`) into `%USERPROFILE%\.ai-town\preferences\`, verify `temp/context/personal-context.md` + OpenCode + `agy` end-to-end, then retire/remove `C:\Users\shivam\VsCode\LifeOS` and `LifeOS-data`. | `%USERPROFILE%\.ai-town\preferences\*` (outside repo), `bun scripts/sync-configs.mjs` | `bun scripts/sync-configs.mjs --check`, `bun scripts/doctor.mjs`, verify `personal-context.md` renders cleanly with zero external LifeOS dependencies. |
+| **M6: Trimmed 10-Skill Core Import + Unified Harness Sync & Bootstrap** | Import the finalized **trimmed 10-skill core roster** (from the approved `BRING`/`ADAPT` candidates, finalized before M6 starts) into `ai-town/skills/` (with attribution); verify `herdr-app` real Windows config path on this machine before adjusting `sync-configs.mjs`; wire `USER_PREFS_DIR` scaffolding (`configs/preference-templates/` -> `.personal\preferences\`) non-destructively into `bootstrap.mjs` (`--init-prefs`); add cross-harness capability table in `common.mjs` / `sync-configs.mjs`. | `skills/*`, `scripts/common.mjs`, `scripts/bootstrap.mjs`, `scripts/sync-configs.mjs`, `tests/*` | `bun test tests`, `bun scripts/bootstrap.mjs --yes` (temp-dir + dry checks), `bun scripts/sync-configs.mjs --check`, `bun scripts/doctor.mjs`. |
+| **M7: User Data Migration & Cleanup of Sibling `LifeOS` Folders** | Migrate Shivam's personal markdown files (`TELOS`, `IDENTITY`, `OPERATIONAL_PREFERENCES`, `AI_WRITING_PATTERNS`, `PROJECTS`) into `.personal\preferences\`, verify `.personal/context/personal-context.md` + OpenCode + `agy` end-to-end, then retire/remove `C:\Users\shivam\VsCode\LifeOS` and `LifeOS-data`. | `.personal\preferences\*` (outside repo), `bun scripts/sync-configs.mjs` | `bun scripts/sync-configs.mjs --check`, `bun scripts/doctor.mjs`, verify `personal-context.md` renders cleanly with zero external LifeOS dependencies. |

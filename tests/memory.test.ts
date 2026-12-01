@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, it } from 'bun:test';
-import { checkFreshness, findStrayAgentMemoryDbs, parseSimpleFrontmatter } from '../scripts/lib/memory.js';
+import { checkFreshness, findStrayAgentMemoryDbs, parseSimpleFrontmatter, scanMemoryFreshness } from '../scripts/lib/memory.js';
 
 const tempDirs: string[] = [];
 function makeTempDir() {
@@ -37,5 +37,17 @@ describe('memory lib', () => {
     const stray = findStrayAgentMemoryDbs(root);
     assert.equal(stray.length, 1);
     assert.match(stray[0].path, /memory[\\/]projects[\\/]demo[\\/]agent-memory-db/);
+  });
+
+  it('reports stale project README.md as well as notes.md', () => {
+    const root = makeTempDir();
+    const projectDir = path.join(root, 'memory', 'projects', 'demo');
+    fs.mkdirSync(projectDir, { recursive: true });
+    const stale = '---\nupdated: 2020-01-01\nstale_after_days: 30\n---\n# stale\n';
+    fs.writeFileSync(path.join(projectDir, 'README.md'), stale, 'utf8');
+    fs.writeFileSync(path.join(projectDir, 'notes.md'), stale, 'utf8');
+
+    const results = scanMemoryFreshness(root, path.join(root, 'personal', 'preferences'));
+    assert.deepEqual(results.map((r) => path.basename(r.path)).sort(), ['README.md', 'notes.md']);
   });
 });

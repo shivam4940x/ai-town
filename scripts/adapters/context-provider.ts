@@ -9,11 +9,11 @@ import {
   PREFERENCE_FILES,
   resolveUserPath,
 } from '../common.js';
+import { readProjectContext } from '../lib/project-context.js';
 
 export { PREFERENCE_FILES };
 
 const DEFAULT_MAX_CONTEXT_CHARS = 4000;
-const VALID_PROJECT_NAME = /^[A-Za-z0-9._-]+$/;
 
 function readOptionalText(filePath: any) {
   return fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
@@ -63,7 +63,7 @@ export function formatPersonalContextMarkdown(input: any = {}, maybeOpts: any = 
   const lines = [
     '# Personal Context (ai-town)',
     '',
-    '> Auto-projected read-only context from `local.config.json` and `USER_PREFS_DIR/preferences/`. Do not edit directly.',
+    '> Auto-projected read-only context from `.personal/local.config.json` and `.personal/preferences/`. Do not edit directly.',
     '',
     '## Core Preferences',
     `- **Owner:** ${ctx.ownerName || '(unset)'}`,
@@ -87,7 +87,7 @@ export function formatPersonalContextMarkdown(input: any = {}, maybeOpts: any = 
   return `${truncateBounded(lines.join('\n'), maxChars)}\n`;
 }
 
-/** Create a self-contained ContextProvider reading USER_PREFS_DIR/preferences/ + local.config.json. */
+/** Create a self-contained ContextProvider reading .personal/preferences/ + local.config.json. */
 export function createContextProvider(opts: any = {}) {
   const root = opts.root ? path.resolve(opts.root) : getRootDir();
   const config = opts.config ?? loadLocalConfig(root, { userPrefsDir: opts.userPrefsDir });
@@ -115,7 +115,7 @@ export function createContextProvider(opts: any = {}) {
   }
 
   const provider = {
-    /** Detect whether external USER_PREFS_DIR/preferences/ exists alongside native local.config.json. */
+    /** Detect whether external .personal/preferences/ exists alongside native local.config.json. */
     detect() {
       const { filesFound } = readPreferenceDocs();
       const hasExternalPrefs = prefsEnabled && filesFound.length > 0;
@@ -132,7 +132,7 @@ export function createContextProvider(opts: any = {}) {
       };
     },
 
-    /** Return Tier 1 personal context merged from USER_PREFS_DIR/preferences/ and local.config.json. */
+    /** Return Tier 1 personal context merged from .personal/preferences/ and local.config.json. */
     getPersonalContext() {
       const { documents, filesFound } = readPreferenceDocs();
       return {
@@ -158,34 +158,23 @@ export function createContextProvider(opts: any = {}) {
 
     /** Return Tier 2 project context from memory/projects/<projectName>/. */
     getProjectContext(projectName: any) {
-      if (
-        typeof projectName !== 'string' ||
-        !projectName ||
-        projectName === '.' ||
-        projectName === '..' ||
-        !VALID_PROJECT_NAME.test(projectName)
-      ) {
-        throw new Error(`Invalid project name: "${projectName}"`);
-      }
-
-      const dir = path.join(root, 'memory', 'projects', projectName);
-      const readmePath = path.join(dir, 'README.md');
-      const notesPath = path.join(dir, 'notes.md');
-      const memoryDbPath = path.join(dir, 'agent-memory-db');
-      const canonicalMemoryDbPath = path.join(root, 'memory', 'agent-memory-db');
+      const ctx = readProjectContext(root, projectName);
+      const readme = ctx.files.find((file) => file.name === 'README.md');
+      const notes = ctx.files.find((file) => file.name === 'notes.md');
 
       return {
-        project: projectName,
-        exists: fs.existsSync(dir),
-        dir,
-        readmePath,
-        notesPath,
-        readme: readOptionalText(readmePath),
-        notes: readOptionalText(notesPath),
-        memoryDbPath,
-        canonicalMemoryDbPath,
-        hasIsolatedDb: fs.existsSync(memoryDbPath),
-        memoryTags: [`project:${projectName}`],
+        project: ctx.project,
+        exists: ctx.exists,
+        dir: ctx.dir,
+        readmePath: readme?.path ?? path.join(ctx.dir, 'README.md'),
+        notesPath: notes?.path ?? path.join(ctx.dir, 'notes.md'),
+        readme: readme?.content ?? null,
+        notes: notes?.content ?? null,
+        memoryDbPath: path.join(ctx.dir, 'agent-memory-db'),
+        canonicalMemoryDbPath: ctx.canonicalMemoryDbPath,
+        hasIsolatedDb: ctx.hasIsolatedDb,
+        memoryTags: ctx.memoryTags,
+        warnings: ctx.warnings,
         source: 'native',
       };
     },
@@ -193,7 +182,7 @@ export function createContextProvider(opts: any = {}) {
     /** Describe the projected personal-context file path for harness instruction wiring. */
     syncInstructionHook(harness: any, hookOpts: any = {}) {
       const targetHarness = typeof harness === 'string' ? harness.trim().toLowerCase() : '';
-      const projectionPath = path.join(root, 'temp', 'context', 'personal-context.md');
+      const projectionPath = path.join(root, '.personal', 'context', 'personal-context.md');
       return {
         supported: true,
         applied: false,

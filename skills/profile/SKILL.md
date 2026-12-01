@@ -5,7 +5,7 @@ description: View, draft, or update ai-town personal/DA identity preferences saf
 
 # Profile / Personalization
 
-Manage ai-town personalization through the canonical sources: `local.config.json` (structured personalization) and `USER_PREFS_DIR/preferences/*.md` (readable identity/preference docs).
+Manage ai-town personalization through the canonical sources: `.personal/local.config.json` (structured personalization) and `.personal/preferences/*.md` (readable identity/preference docs).
 
 ## Ideal State
 
@@ -15,8 +15,8 @@ Manage ai-town personalization through the canonical sources: `local.config.json
 
 ## Sources
 
-- **Structured config:** `local.config.json` → `personalization.ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, `notes`.
-- **Preference docs (Tier 1, read-only to agents):** `USER_PREFS_DIR/preferences/`
+- **Structured config:** `.personal/local.config.json` → `personalization.ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, `notes`.
+- **Preference docs (Tier 1, read-only to agents):** `.personal/preferences/`
   - `IDENTITY.md` — user identity/working style
   - `DA_IDENTITY.md` — assistant persona/voice/boundaries
   - `PRINCIPAL_IDENTITY.md` — principal goals/constraints
@@ -24,19 +24,19 @@ Manage ai-town personalization through the canonical sources: `local.config.json
   - `AI_WRITING_PATTERNS.md` — writing voice/patterns
   - `TELOS.md` — mission/goals/problems
   - `PROJECTS.md` — active project priorities
-- **Projection:** `temp/context/personal-context.md` is generated read-only context; do not edit directly.
+- **Projection:** `.personal/context/personal-context.md` is generated read-only context; do not edit directly.
 
 ## Workflow
 
-1. **Inspect** current context: read `local.config.json` personalization, check `USER_PREFS_DIR/preferences/` files, and read `temp/context/personal-context.md` if present.
+1. **Inspect** current context: read `.personal/local.config.json` personalization, check `.personal/preferences/` files, and read `.personal/context/personal-context.md` if present.
 2. **Classify** change:
-   - Structured field → propose/update `local.config.json.personalization` via normal config flow.
+   - Structured field → propose/update `.personal/local.config.json.personalization` via normal config flow.
    - Narrative/identity preference → draft markdown for the correct preference file.
 3. **Apply safely**:
-   - Guardrails block agent writes to `USER_PREFS_DIR/preferences/**`. Do **not** bypass.
+   - Guardrails block agent writes to `.personal/preferences/**`. Do **not** bypass.
    - If user asked to update preference files, provide the exact file path + ready-to-paste content, or ask the user to run `bun scripts/bootstrap.ts` to scaffold missing templates.
-   - Master/ops may update `local.config.json` only when explicitly requested and consistent with role/config rules.
-4. **Verify**: run `bun scripts/sync-configs.ts --check` or `bun scripts/bootstrap.ts --dry-run` as appropriate; confirm `temp/context/personal-context.md` reflects changes after sync.
+   - Master/ops may update `.personal/local.config.json` only when explicitly requested and consistent with role/config rules.
+4. **Verify**: run `bun scripts/sync-configs.ts --check` or `bun scripts/bootstrap.ts --dry-run` as appropriate; confirm `.personal/context/personal-context.md` reflects changes after sync.
 
 ## Guardrails
 

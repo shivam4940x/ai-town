@@ -105,14 +105,16 @@ export function findStrayAgentMemoryDbs(root: string): StrayDbFinding[] {
   return findings.sort((a, b) => a.path.localeCompare(b.path));
 }
 
-export function collectProjectNotes(root: string): string[] {
+export function collectProjectMemoryFiles(root: string): string[] {
   const projectsDir = path.join(root, 'memory', 'projects');
   if (!fs.existsSync(projectsDir)) return [];
   const out: string[] = [];
   for (const entry of fs.readdirSync(projectsDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    const notes = path.join(projectsDir, entry.name, 'notes.md');
-    if (fs.existsSync(notes)) out.push(notes);
+    for (const name of ['README.md', 'notes.md']) {
+      const file = path.join(projectsDir, entry.name, name);
+      if (fs.existsSync(file)) out.push(file);
+    }
   }
   return out.sort((a, b) => a.localeCompare(b));
 }
@@ -128,7 +130,7 @@ export function collectPreferenceFiles(userPrefsDir: string): string[] {
 
 export function scanMemoryFreshness(root: string, userPrefsDir: string, defaultProjectDays = 30, defaultPrefDays = 90) {
   const stale: FreshnessResult[] = [];
-  for (const n of collectProjectNotes(root)) {
+  for (const n of collectProjectMemoryFiles(root)) {
     const f = checkFreshness(n, defaultProjectDays);
     if (f.stale) stale.push(f);
   }

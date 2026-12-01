@@ -8,7 +8,12 @@ import {
   createContextProvider,
   formatPersonalContextMarkdown,
 } from '../scripts/adapters/context-provider.js';
-import { MARKER_END, MARKER_START, syncConfigs } from '../scripts/sync-configs.js';
+import {
+  getRtkConfigTarget,
+  MARKER_END,
+  MARKER_START,
+  syncConfigs,
+} from '../scripts/sync-configs.js';
 
 const REPO_ROOT = getRootDir();
 const tempDirs: string[] = [];
@@ -28,6 +33,7 @@ function createFakeRepo() {
   fs.mkdirSync(path.join(root, 'configs', 'herdr'), { recursive: true });
   fs.mkdirSync(path.join(root, 'configs', 'hermes'), { recursive: true });
   fs.mkdirSync(path.join(root, 'configs', 'claude-code'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'configs', 'rtk'), { recursive: true });
 
   fs.copyFileSync(path.join(REPO_ROOT, 'mcp', 'mcp.json'), path.join(root, 'mcp', 'mcp.json'));
   fs.copyFileSync(
@@ -57,6 +63,10 @@ function createFakeRepo() {
   fs.copyFileSync(
     path.join(REPO_ROOT, 'configs', 'claude-code', 'CLAUDE.md'),
     path.join(root, 'configs', 'claude-code', 'CLAUDE.md'),
+  );
+  fs.copyFileSync(
+    path.join(REPO_ROOT, 'configs', 'rtk', 'config.toml'),
+    path.join(root, 'configs', 'rtk', 'config.toml'),
   );
 
   return root;
@@ -94,6 +104,31 @@ describe('USER_PREFS_DIR resolution & preferences loading', () => {
     assert.equal(cfg.configPath, path.join(userDir, 'local.config.json'));
     assert.equal(cfg.personalization.ownerName, 'ExternalUser');
     assert.equal(fs.existsSync(path.join(repoRoot, 'local.config.json')), true);
+  });
+
+  it('defaults user dir to .personal and loads .personal/local.config.json', () => {
+    const repoRoot = makeTempDir();
+    const personalDir = path.join(repoRoot, '.personal');
+    fs.mkdirSync(path.join(personalDir, 'preferences'), { recursive: true });
+    fs.writeFileSync(
+      path.join(personalDir, 'local.config.json'),
+      JSON.stringify({
+        projectsRoot: 'C:\\Projects',
+        personalization: { ownerName: 'LocalUser' },
+      }),
+      'utf8',
+    );
+
+    assert.equal(getUserPrefsDir(repoRoot, null, {}), personalDir);
+    const cfg = loadLocalConfig(repoRoot, { env: {} });
+    assert.equal(cfg.configPath, path.join(personalDir, 'local.config.json'));
+    assert.equal(cfg.personalization.ownerName, 'LocalUser');
+    const provider = createContextProvider({ root: repoRoot, config: cfg });
+    assert.equal(provider.detect().prefsDir, path.join(personalDir, 'preferences'));
+    assert.equal(
+      provider.syncInstructionHook('opencode').projectionPath,
+      path.join(personalDir, 'context', 'personal-context.md'),
+    );
   });
 
   it('reads preferences/*.md read-only, merges with local.config.json, and bounds markdown', () => {
@@ -232,7 +267,7 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
     assert.ok(syncedClaude.includes(MARKER_END));
 
     // Projected personal context written and wired into OpenCode instructions
-    const projectedPath = path.join(root, 'temp', 'context', 'personal-context.md');
+    const projectedPath = path.join(root, '.personal', 'context', 'personal-context.md');
     assert.equal(fs.existsSync(projectedPath), true);
     assert.match(fs.readFileSync(projectedPath, 'utf8'), /Ship cleanly/);
     const syncedOpenCode = JSON.parse(fs.readFileSync(openCodePath, 'utf8'));
@@ -290,5 +325,65 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
       fs.readFileSync(`${claudeMdPath}.ai-town.bak`, 'utf8'),
       '# My Existing Claude Rules\nKeep me intact.\n',
     );
+  });
+});
+
+describe('RTK config sync', () => {
+  it('syncs the town-owned config to the OS config path by default', () => {
+    const root = createFakeRepo();
+    const homeDir = makeTempDir();
+    const userDir = makeTempDir();
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: 'C:\\Projects', roles: { opencode: 'master' } }),
+      'utf8',
+    );
+
+    const result = syncConfigs({
+      root,
+      homeDir,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(result.ok, true);
+
+    const target = getRtkConfigTarget(homeDir);
+    assert.equal(fs.existsSync(target), true);
+    assert.equal(
+      fs.readFileSync(target, 'utf8'),
+      fs.readFileSync(path.join(root, 'configs', 'rtk', 'config.toml'), 'utf8'),
+    );
+    assert.equal(
+      syncConfigs({ root, homeDir, userPrefsDir: userDir, checkOnly: true, log: () => {}, error: () => {} }).drifted,
+      false,
+    );
+  });
+
+  it('does not sync RTK config when the integration is disabled', () => {
+    const root = createFakeRepo();
+    const homeDir = makeTempDir();
+    const userDir = makeTempDir();
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({
+        projectsRoot: 'C:\\Projects',
+        roles: { opencode: 'master' },
+        integrations: { rtk: { enabled: false } },
+      }),
+      'utf8',
+    );
+
+    const result = syncConfigs({
+      root,
+      homeDir,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(result.ok, true);
+    assert.equal(fs.existsSync(getRtkConfigTarget(homeDir)), false);
   });
 });

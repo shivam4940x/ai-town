@@ -2,10 +2,10 @@
 
 Read and follow `{{AI_TOWN_ROOT}}/AGENTS.md` before taking action.
 
-- **Role:** Configured in `{{AI_TOWN_ROOT}}/local.config.json` (`roles.claude`). If `roles` is empty (`{}`), help the user configure `master` (which can be `claude` or any other installed harness), `roles`, `agents`, and `personalization` first.
+- **Role:** Configured in `{{AI_TOWN_ROOT}}/.personal/local.config.json` (`roles.claude`). If `roles` is empty (`{}`), help the user configure `master` (which can be `claude` or any other installed harness), `roles`, `agents`, and `personalization` first.
 - **Parallel Writes:** If assigned `builder` or `co-lead` alongside another active writer on the same repo, work in an isolated `git worktree`.
 - **Shared Skills:** `{{AI_TOWN_ROOT}}/skills/`
 - **Shared MCPs:** `{{AI_TOWN_ROOT}}/mcp/mcp.json`
-- **Personal Context:** `{{AI_TOWN_ROOT}}/temp/context/personal-context.md`
+- **Personal Context:** `{{AI_TOWN_ROOT}}/.personal/context/personal-context.md`
 - **Memory:** Markdown project context in `{{AI_TOWN_ROOT}}/memory/projects/<project-name>/` (`README.md`, `notes.md`). One shared structured DB at `{{AI_TOWN_ROOT}}/memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`); always tag `project:<name>` and never create private DBs.
 - **Handoff Protocol:** Use `{{AI_TOWN_ROOT}}/temp/tasks/<id>-<role>.md` and `{{AI_TOWN_ROOT}}/temp/reports/<id>-<role>.md`.

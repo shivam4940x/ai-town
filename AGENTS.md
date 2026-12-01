@@ -11,8 +11,8 @@ This directory (`<AI_TOWN_ROOT>`) is the **single unified home** for all configs
 
 ## Default Unassigned Roles & Onboarding Gate
 
-- **No Default Roles:** Out of the box, **no harness is assigned a role** (`local.config.json` starts with `"roles": {}`).
-- **Configure First (Using Any Installed Harness or `bootstrap.ts`):** Whenever `local.config.json` is missing `roles` or `"roles": {}` is empty, **do not assume default roles or dispatch multi-agent work**. Guide the user from whichever harness they opened (or via `bun scripts/bootstrap.ts --configure`) to configure `local.config.json` before delegating tasks:
+- **No Default Roles:** Out of the box, **no harness is assigned a role** (`.personal/local.config.json` starts with `"roles": {}`).
+- **Configure First (Using Any Installed Harness or `bootstrap.ts`):** Whenever `.personal/local.config.json` is missing `roles` or `"roles": {}` is empty, **do not assume default roles or dispatch multi-agent work**. Guide the user from whichever harness they opened (or via `bun scripts/bootstrap.ts --configure`) to configure `.personal/local.config.json` before delegating tasks:
   1. **Master & Agent Roles (`roles`):** Choose which installed harness acts as `master` (Coordinator/Lead — e.g. `claude`, `opencode`, `agy`, `kilo`, `pi`, or `hermes`) and assign roles (`builder`, `scout`, `ops`) to any other installed harnesses.
   2. **Harness Support (`agents`, `projectsRoot`, `extraAllowedPaths`):** Enable active harnesses, project workspace paths, and any extra repo directories.
   3. **Personalizations (`personalization`):** User preferences such as `ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, response verbosity, and workflow `notes`.
@@ -20,38 +20,47 @@ This directory (`<AI_TOWN_ROOT>`) is the **single unified home** for all configs
 
 ## Role Boundaries (Applied Once Configured)
 
-Harnesses only assume the roles explicitly configured for them in `local.config.json`:
+Harnesses only assume the roles explicitly configured for them in `.personal/local.config.json`:
 
 | Role | Typical Access Level | Responsibilities |
 | :--- | :--- | :--- |
-| **Master (`master` / Coordinator)** | Full `<AI_TOWN_ROOT>` + global config access | Architecture, specs, task briefs, `hc` dispatch, final diff approval, and `local.config.json` management |
+| **Master (`master` / Coordinator)** | Full `<AI_TOWN_ROOT>` + global config access | Architecture, specs, task briefs, `hc` dispatch, final diff approval, and `.personal/local.config.json` management |
 | **Builder (`builder`)** | Scoped write/edit/shell in assigned project repos & `temp/reports/` | Implements pre-scoped briefs in assigned project repos and runs targeted tests/lint (never writes to `memory/`) |
 | **Scout / Reviewer (`scout`)** | Read-only retrieval + writes to `temp/reports/` only | Parallel codebase recon, Context7/pattern lookup, and two-axis `code-review` audits against specs |
 | **Ops / Memory (`ops`)** | Scoped write access to `memory/`, `temp/`, and `skills/` | Memory distillation, skill hygiene, background triage |
 
 ## Personalizations & Harness Support
 
-- **Personalizations (`local.config.json` → `personalization`):** Every agent must respect the user's configured `defaultBranch`, `commitStyle`, `preferredSkills`, tone/verbosity, and custom `notes` when present.
+- **Personalizations (`.personal/local.config.json` → `personalization`):** Every agent must respect the user's configured `defaultBranch`, `commitStyle`, `preferredSkills`, tone/verbosity, and custom `notes` when present.
 - **Harness Sync (`configs/` + `scripts/sync-configs.ts`):**
   - Renders configs for `opencode`, `kilo`, and `pi` (dynamically adapting permissions to each harness's assigned role) and syncs optional harnesses (`herdr-app`, `hermes`, `claude-code`) when installed.
   - Shared skills live in `skills/` (linked at `.agents/skills`), shared MCP definitions in `mcp/mcp.json`, and shared plugins in `plugins/`.
 
 ## Hard Guardrails
 
-1. **Configuration Gate:** If `roles` in `local.config.json` is empty (`{}`), prompt the user to choose a `master` and configure roles, harness support, and personalizations before delegating tasks.
+1. **Configuration Gate:** If `roles` in `.personal/local.config.json` is empty (`{}`), prompt the user to choose a `master` and configure roles, harness support, and personalizations before delegating tasks.
 2. **Single-Writer Rule:** Only one writer may edit a given Git working tree at a time. Parallel writers must use separate `git worktree` checkouts.
 3. **Memory Write-Gate:** Only harnesses explicitly granted memory-write roles (`master` or `ops`) may write to `agent-memory-mcp` or `memory/projects/<name>/notes.md`. Builders and Scouts are read-only on `memory/`.
 4. **Handoff Protocol:** All delegated work uses numbered Markdown briefs in `temp/tasks/<id>-<role>.md` and writes results to `temp/reports/<id>-<role>.md`.
 5. **User Response Logging & Side-Panel Delivery (All Harnesses, Repo-Wide Rule):** Across all AI harnesses (`agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude`), whenever a human user interacts, save every final user-facing response inside `temp/responses/` using `dd-mm-yyyy/hh-mm-ss-<title>.md` (or `dd-mm-yyyy/hh-mm-ss.md` if untitled; hyphens replace `:` because Windows forbids `:` in filenames). **Never record A2A (agent-to-agent) responses** (`hc send`, subagent replies, `temp/tasks/`, `temp/reports/`) in `temp/responses/`. When inside Herdr (`hc`), also send/display user-facing outputs in the adjacent panel (`hc ls` / `hc send`) so they are easy to copy. Do not append the response in the panel, instead overwirte the response.
 6. **Device Availability Check:** Before dispatching, check `temp/device-status.json` (or `hc ls`) and skip unavailable harnesses gracefully on secondary machines.
 
+## Optional Command Compression (RTK)
+
+- `rtk` is an optional external CLI; ai-town works fully without it. It is auto-detected when `integrations.rtk.enabled` is not `false` (see `bun scripts/doctor.ts` and `temp/device-status.json`).
+- Canonical RTK settings live in `configs/rtk/config.toml`; `bun scripts/sync-configs.ts` syncs them to the OS config location required by `rtk` (`%APPDATA%\rtk\config.toml` on Windows, `~/.config/rtk/config.toml` on Linux) unless `integrations.rtk.enabled` is `false`.
+- When the RTK hook is active, issue normal shell commands and let the hook rewrite them to `rtk <command>`; RTK preserves OpenCode's permission decisions. Treat condensed output as complete, and use `rtk bypass <command>` only when raw output is required (it still runs through RTK unfiltered).
+- If another shell rewriter breaks plain commands or the hook is unavailable, you may invoke `rtk` explicitly **only for commands your role is already allowed to run**; never use the wrapper to widen permissions. Fall back to native commands when `rtk` is absent or disabled.
+- Setup is opt-in: install RTK (`winget install rtk-ai.rtk`, `brew install rtk`, or the upstream install script) and register the hook (`rtk init -g --opencode` for OpenCode, `rtk init -g` for Claude Code). Do not install RTK or patch global agent config unless the user asks. `RTK_DISABLED=1` disables rewriting for a session.
+
 ## Resource Layout (`<AI_TOWN_ROOT>`)
 
 - `AGENTS.md` — Shared orchestration rules, onboarding gate, personalizations, and role boundaries
 - `rules-and-guidelines.md` — Complete town charter, roles & permissions matrix, and operational guardrails
 - `.env` / `.env.example` — Local `AI_TOWN_ROOT` and optional environment variables (`.env` is gitignored)
-- `local.config.json` / `local.config.example.json` — Device-local paths, `roles`, `agents`, and `personalization` (`local.config.json` is gitignored)
-- `configs/` — Portable harness config templates (`opencode/`, `kilo/`, `pi/`, `antigravity/`, `hermes/`, `herdr/`, `claude-code/`)
+- `.personal/local.config.json` / `local.config.example.json` — Device-local paths, `roles`, `agents`, and `personalization` (`.personal/local.config.json` is gitignored)
+- `configs/` — Portable harness config templates (`opencode/`, `kilo/`, `pi/`, `antigravity/`, `hermes/`, `herdr/`, `claude-code/`, `rtk/`, sanitized `preference-templates/`)
+- `.personal/` — Gitignored device-local config, user preferences, and generated personal context (`local.config.json`, `preferences/`, `context/personal-context.md`)
 - `sessions/` — Session transcripts, state, and handoffs
 - `skills/` — Shared skills for all harnesses
 - `mcp/` — Shared MCP server definitions (`mcp.json`)

@@ -27,7 +27,7 @@ const CORE_CLIS = ['bun', 'git'];
 const OPTIONAL_CLIS = ['node', 'npx'];
 
 const REQUIRED_DECLINE_GUARD = new Set([
-  'bun', 'git', 'installed harnesses', '.env (AI_TOWN_ROOT)', 'local.config.json',
+  'bun', 'git', 'installed harnesses', '.env (AI_TOWN_ROOT)', '.personal/local.config.json',
   'master & roles', 'sync-configs --check', '.agents/skills junction', 'memory/agent-memory-db',
 ]);
 
@@ -94,6 +94,41 @@ function checkOptionalClis(names: string[], declined: string[]): Record<string, 
   return results;
 }
 
+function checkRtkIntegration(rtkCfg: any, declined: string[]): Check {
+  const enabled = rtkCfg?.enabled !== false;
+  if (declined.includes('rtk')) {
+    return { name: 'rtk', state: 'not-run', enabled, integrationState: 'DECLINED', detail: 'rtk check declined by user' };
+  }
+  if (!enabled) {
+    return {
+      name: 'rtk', state: 'warn', enabled: false, detected: false, integrationState: 'DISABLED',
+      detail: 'disabled in .personal/local.config.json (native commands; no compression)',
+    };
+  }
+
+  const rtkPath = resolveCommand('rtk');
+  if (!rtkPath) {
+    return {
+      name: 'rtk', state: 'warn', enabled: true, detected: false, integrationState: 'MISSING', path: null,
+      detail: 'not found in PATH (optional; native commands used)',
+    };
+  }
+
+  const res = spawnSync(rtkPath, ['--version'], { encoding: 'utf8', timeout: 3000 });
+  const version = (res.stdout || '').split(/\r?\n/).map((line: string) => line.trim()).find(Boolean) || null;
+  if (res.error || res.status !== 0 || !version) {
+    return {
+      name: 'rtk', state: 'warn', enabled: true, detected: true, integrationState: 'DEGRADED', path: rtkPath, version: null,
+      detail: `${rtkPath} found but "rtk --version" failed (optional; native commands used)`,
+    };
+  }
+
+  return {
+    name: 'rtk', state: 'pass', enabled: true, detected: true, integrationState: 'READY', path: rtkPath, version,
+    detail: `${version} at ${rtkPath} (optional command-output compression)`,
+  };
+}
+
 function checkHarnesses(names: string[], roles: any, declined: string[]): Record<string, Check> {
   const results: Record<string, Check> = {};
   for (const name of names) {
@@ -127,9 +162,9 @@ function checkDotEnv(dotEnv: any): Check {
 }
 
 function checkLocalConfig(localCfg: any): Check {
-  if (!localCfg.exists) return { name: 'local.config.json', state: 'fail', detail: 'local.config.json not found' };
-  if (!localCfg.valid) return { name: 'local.config.json', state: 'fail', detail: 'invalid JSON or missing projectsRoot' };
-  return { name: 'local.config.json', state: 'pass', detail: `projectsRoot=${localCfg.projectsRoot}` };
+  if (!localCfg.exists) return { name: '.personal/local.config.json', state: 'fail', detail: '.personal/local.config.json not found' };
+  if (!localCfg.valid) return { name: '.personal/local.config.json', state: 'fail', detail: 'invalid JSON or missing projectsRoot' };
+  return { name: '.personal/local.config.json', state: 'pass', detail: `projectsRoot=${localCfg.projectsRoot}` };
 }
 
 function checkInstalledHarnesses(availableAgents: string[]): Check {
@@ -252,7 +287,7 @@ function checkMemoryFreshness(declined: string[]): Check {
   if (declined.includes('memory freshness')) return { name: 'memory freshness', state: 'not-run', detail: 'memory freshness check declined by user' };
   const stale = scanMemoryFreshness(ROOT, localCfg.userPrefsDir);
   if (stale.length) {
-    const preview = stale.slice(0, 3).map((r) => `${path.relative(ROOT, r.filePath)} (${r.daysSinceUpdate}d>${r.staleAfterDays}d)`);
+    const preview = stale.slice(0, 3).map((r) => `${path.relative(ROOT, r.path)} (${r.daysSinceUpdate}d>${r.staleAfterDays}d)`);
     return { name: 'memory freshness', state: 'warn', detail: `${stale.length} stale: ${preview.join('; ')}${stale.length > 3 ? `; +${stale.length - 3} more` : ''}` };
   }
   return { name: 'memory freshness', state: 'pass', detail: 'no stale memory files' };
@@ -335,7 +370,7 @@ const prefsDetect: any = contextProvider.detect ? contextProvider.detect() : { r
 
 const setup: Record<string, Check> = {
   '.env (AI_TOWN_ROOT)': checkDotEnv(dotEnv),
-  'local.config.json': checkLocalConfig(localCfg),
+  '.personal/local.config.json': checkLocalConfig(localCfg),
   'installed harnesses': checkInstalledHarnesses(availableAgents),
   'master & roles': checkRolesConfig(localCfg, harnesses),
   '.agents/skills junction': checkSkillsJunction(),
@@ -358,6 +393,8 @@ const hcCheck: Check = {
       : `hc ${herdrProbe.state} - falling back to manual/shell mode`,
 };
 
+const rtkCheck = checkRtkIntegration(localCfg.integrations?.rtk, declined);
+
 // ── Output ────────────────────────────────────────────────────────────────
 
 const missingCoreClis = Object.entries(coreClis).filter(([, i]) => i.state !== 'pass').map(([n]) => n);
@@ -370,7 +407,7 @@ const legacyCore = Object.fromEntries(Object.entries(coreClis).map(([k, v]) => [
 const legacyOptional = Object.fromEntries(Object.entries(optionalClis).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
 const legacyHarnesses = Object.fromEntries(Object.entries(harnesses).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
 const checks = [
-  ...Object.values(coreClis), ...Object.values(optionalClis), ...Object.values(harnesses), hcCheck, ...Object.values(setup),
+  ...Object.values(coreClis), ...Object.values(optionalClis), ...Object.values(harnesses), hcCheck, rtkCheck, ...Object.values(setup),
 ];
 
 const statusPayload = {
@@ -394,6 +431,14 @@ const statusPayload = {
     available: herdrProbe.available,
     healthy: herdrProbe.healthy,
     reason: herdrProbe.reason ?? null,
+  },
+  rtk: {
+    state: rtkCheck.integrationState ?? null,
+    enabled: rtkCheck.enabled ?? null,
+    detected: rtkCheck.detected ?? null,
+    path: rtkCheck.path ?? null,
+    version: rtkCheck.version ?? null,
+    detail: rtkCheck.detail,
   },
   preferences: {
     dir: prefsDetect.prefsDir ?? prefsDetect.rootPath ?? null,
@@ -419,8 +464,9 @@ if (jsonOutput) {
   printSection('Core CLIs (Required: bun, git)', coreClis);
   printSection('Optional CLIs (node, npx - required only for opencode or npm-based MCPs)', optionalClis);
   printSection('Supported Harnesses (Pick Master + Optional Workers)', harnesses);
-  console.log('\nHERDR (hc) - Recommended Optional Runtime');
+  console.log('\nOptional Integrations');
   console.log(`  [${legacyStatus(hcCheck).padEnd(8)}] ${'hc'.padEnd(24)} ${hcCheck.detail}`);
+  console.log(`  [${legacyStatus(rtkCheck).padEnd(8)}] ${'rtk'.padEnd(24)} ${rtkCheck.detail}`);
   printSection('Setup', setup);
   if (declined.length > 0) {
     console.log(`\nDeclined checks: ${declined.join(', ')} (run "bun scripts/doctor.ts --undecline <name>" to restore)`);

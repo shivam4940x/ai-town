@@ -7,10 +7,10 @@ description: Orchestrate AI Town agents via Herdr (`hc`) using structured task b
 
 Use this skill whenever the configured **`master`** (Coordinator/Lead - any supported harness: `agy`, `claude`, `opencode`, `kilo`, `pi`, `hermes`) delegates recon, implementation, review, or ops tasks across installed AI Town harnesses:
 - **Core Infrastructure:** `hc` (Herdr), `node`, `git`, `npx`.
-- **Supported Harnesses:** `agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude` (each takes whatever role is configured in `local.config.json`).
+- **Supported Harnesses:** `agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude` (each takes whatever role is configured in `.personal/local.config.json`).
 
 > **Onboarding & Availability Gate:**
-> 1. Check `local.config.json` (`roles`). If `roles` is missing or empty (`{}`), **stop and guide the user to choose a `master` and configure `roles` and `personalization`** (or run `bun scripts/bootstrap.ts --master <harness>`) before dispatching work.
+> 1. Check `.personal/local.config.json` (`roles`). If `roles` is missing or empty (`{}`), **stop and guide the user to choose a `master` and configure `roles` and `personalization`** (or run `bun scripts/bootstrap.ts --master <harness>`) before dispatching work.
 > 2. Always check `temp/device-status.json` (or `hc ls`) before dispatching so unavailable harnesses are skipped gracefully on secondary machines.
 
 ## Dispatch Modes
@@ -44,9 +44,9 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 ## Execution Pattern
 
 1. **Preflight**: confirm `roles` configured, check `hc ls` / `temp/device-status.json`, and run `bun scripts/scan-conflicts.ts --json` before risky fanout/dispatch.
-2. **Write brief** in `temp/tasks/` with clear scope, constraints, output path, deadline, and claim/report schema when using fanout.
+2. **Write brief** in `temp/tasks/` with clear scope, constraints, output path, deadline, and claim/report schema when using fanout. If the task targets a project with memory, run `bun scripts/project-context.ts --project <name> --strict-freshness` and include **only that output** in the brief. If strict mode exits 2, keep the omission warning in the brief, do not rely on omitted files, and proceed without that memory only when the task does not depend on it. Never paste personal preferences, neighboring project notes, or unfiltered shared memory into a brief.
 3. **Dispatch** via `hc send <pane-or-session> -- "Read and execute <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md"`.
-4. **Collect reports** from `temp/reports/`. For fanout/critic panels, dedupe claims, mark conflicts, and run a skeptic pass when stakes are high.
+4. **Collect reports** from `temp/reports/`. For fanout/critic panels, dedupe claims, mark conflicts, and run a skeptic pass when stakes are high. Worker reports may propose learnings, but only `master`/`ops` verify and promote them into Tier 2/3 memory.
 5. **Close** by acknowledging completion and persisting durable learnings if memory-worthy (following the town's memory write-gate: only master/ops roles write to `memory/`).
 
 ## Brief Template (`<AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md`)
@@ -55,13 +55,18 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 # Task <id>: <Short Title>
 - **Harness / Role:** <configured-harness (configured-role)>
 - **Target Repo / Paths:** <absolute path(s)>
+- **Project Memory:** `<name>` or `none`
 - **Report Path:** `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`
 
 ## Goal
 <Clear, single-purpose objective.>
 
+## Project Context
+<Only the output of `bun scripts/project-context.ts --project <name> --strict-freshness`, or "none". Never paste personal preferences or other projects' notes. If strict mode omits a file, keep the warning and do not rely on its content.>
+
 ## Constraints & Out-of-Scope
 - <Enforce configured role boundaries / Single-writer / Memory write-gate>
+- <Workers propose evidence-backed learnings in the report; only master/ops promote them.>
 
 ## Acceptance Criteria
 - <Concrete, verifiable checks.>
@@ -83,6 +88,17 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 
 ## Verification
 - `<command>` — <result>
+
+## Learning Proposal (optional)
+- **Trigger:** failure / user correction / repeated friction
+- **Project scope:** `project:<name>`
+- **Symptom:** <what went wrong>
+- **Evidenced root cause:** <cause verified against code/tests/logs>
+- **Prevention:** <specific change or check>
+- **Verification:** <command/test that proves it>
+- **Confidence:** high / medium / low
+
+> Optional and evidence-backed only. Do not persist one-off corrections or global personal preferences to project memory; only master/ops promote after review.
 ```
 
 ## Herdr (`hc`) Dispatch Rules
@@ -99,7 +115,7 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 3. **Collect results** without polling loops:
    - Preferred: use `hc wait <agent>` (or `hc wait --children any`) from the Master pane—no callback needed. Then read `hc read --lines 60 <agent>` and `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`.
 4. **Never nest `tmux` inside Herdr panes** so Herdr's OSC status indicators (`idle`, `working`, `blocked`, `done`) stay visible.
-5. **Respect Guardrails & Personalizations:** Enforce the Single-Writer Rule, Memory Write-Gate, and any user preferences in `local.config.json` (`personalization`).
+5. **Respect Guardrails & Personalizations:** Enforce the Single-Writer Rule, Memory Write-Gate, and any user preferences in `.personal/local.config.json` (`personalization`).
 
 ## Fallback When `hc` Is `MISSING` or `DEGRADED` (`os error 5`)
 
