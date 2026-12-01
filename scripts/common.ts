@@ -52,7 +52,7 @@ export const DEFAULT_PERSONALIZATION = {
   ownerName: '',
   defaultBranch: 'main',
   commitStyle: 'conventional',
-  preferredSkills: [],
+  preferredSkills: ['graphify'],
   notes: '',
 };
 

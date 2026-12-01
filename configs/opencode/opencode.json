@@ -75,6 +75,11 @@
       "effect": "allow"
     },
     {
+      "action": "shell",
+      "resource": "graphify *",
+      "effect": "allow"
+    },
+    {
       "action": "generate_image",
       "resource": "*",
       "effect": "deny"

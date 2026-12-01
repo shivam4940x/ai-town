@@ -26,7 +26,7 @@ Harnesses only assume the roles explicitly configured for them in `.personal/loc
 | :--- | :--- | :--- |
 | **Master (`master` / Coordinator)** | Full `<AI_TOWN_ROOT>` + global config access | Architecture, specs, task briefs, `hc` dispatch, final diff approval, and `.personal/local.config.json` management |
 | **Builder (`builder`)** | Scoped write/edit/shell in assigned project repos & `temp/reports/` | Implements pre-scoped briefs in assigned project repos and runs targeted tests/lint (never writes to `memory/`) |
-| **Scout / Reviewer (`scout`)** | Read-only retrieval + writes to `temp/reports/` only | Parallel codebase recon, Context7/pattern lookup, and two-axis `code-review` audits against specs |
+| **Scout / Reviewer (`scout`)** | Read-only retrieval + writes to `temp/reports/` only; on an explicit Graph Refresh brief, write only the target repo's `graphify-out/` | Parallel codebase recon, Context7/pattern lookup, two-axis `code-review` audits against specs, and sequential graph refreshes after writer handoff |
 | **Ops / Memory (`ops`)** | Scoped write access to `memory/`, `temp/`, and `skills/` | Memory distillation, skill hygiene, background triage |
 
 ## Personalizations & Harness Support
@@ -36,6 +36,10 @@ Harnesses only assume the roles explicitly configured for them in `.personal/loc
   - Renders configs for `opencode`, `kilo`, and `pi` (dynamically adapting permissions to each harness's assigned role) and syncs optional harnesses (`herdr-app`, `hermes`, `claude-code`) when installed.
   - Shared skills live in `skills/` (linked at `.agents/skills`), shared MCP definitions in `mcp/mcp.json`, and shared plugins in `plugins/`.
 
+## Core Skills
+
+- **`graphify`** — Query-first codebase memory. On any question about a codebase's architecture, file relationships, or contents, check the target root for `graphify-out/graph.json`; if present, run `graphify query` / `graphify path` / `graphify explain` before broad scans or file reads. Build a graph with `/graphify <path>` only when none exists or the user asks to (re)build. Full contract: `skills/graphify/SKILL.md`.
+
 ## Hard Guardrails
 
 1. **Configuration Gate:** If `roles` in `.personal/local.config.json` is empty (`{}`), prompt the user to choose a `master` and configure roles, harness support, and personalizations before delegating tasks.
@@ -44,6 +48,8 @@ Harnesses only assume the roles explicitly configured for them in `.personal/loc
 4. **Handoff Protocol:** All delegated work uses numbered Markdown briefs in `temp/tasks/<id>-<role>.md` and writes results to `temp/reports/<id>-<role>.md`.
 5. **User Response Logging & Side-Panel Delivery (All Harnesses, Repo-Wide Rule):** Across all AI harnesses (`agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude`), whenever a human user interacts, save every final user-facing response inside `temp/responses/` using `dd-mm-yyyy/hh-mm-ss-<title>.md` (or `dd-mm-yyyy/hh-mm-ss.md` if untitled; hyphens replace `:` because Windows forbids `:` in filenames). **Never record A2A (agent-to-agent) responses** (`hc send`, subagent replies, `temp/tasks/`, `temp/reports/`) in `temp/responses/`. When inside Herdr (`hc`), also send/display user-facing outputs in the adjacent panel (`hc ls` / `hc send`) so they are easy to copy. Do not append the response in the panel, instead overwirte the response.
 6. **Device Availability Check:** Before dispatching, check `temp/device-status.json` (or `hc ls`) and skip unavailable harnesses gracefully on secondary machines.
+7. **Scan Hygiene (Generated/Cached Folders):** Recursive scans, greps, globs, and file enumerations must exclude `.git/`, `node_modules/`, `build/`, `.dart_tool/`, `dist/`, `out/`, `target/`, `bin/`, `obj/`, `.venv/`, `venv/`, `__pycache__/`, `coverage/`, `.idea/`, `.vscode/`, `Pods/`, `DerivedData/`, and similar generated/cached/dependency directories by default. Any inspection of those paths (including a targeted file read) requires **explicit user permission first**: name the exact path(s) and reason, wait for approval, then report what was accessed. Delegated briefs must carry this constraint.
+8. **Graph Refresh After Changes:** After source changes in a tracked repo, refresh its `graphify-out/` tree before reporting the work done. Run `graphify update <repo-root>` (or dispatch a dedicated pi/kilo/any subagent with a Graph Refresh brief) sequentially after the writer finishes; never concurrently in the same worktree. Full contract: `rules-and-guidelines.md` §4.9.
 
 ## Optional Command Compression (RTK)
 

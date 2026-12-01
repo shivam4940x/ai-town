@@ -136,6 +136,11 @@ const applyOpenCodeRole = (cfg: any, role: any, rootDir: any, projectsDir: any) 
         ? { ...rule, effect: 'deny' }
         : rule,
     );
+    cfg.permissions.push({
+      action: 'edit',
+      resource: path.join(projectsDir, '**', 'graphify-out', '**'),
+      effect: 'allow',
+    });
   }
 };
 
@@ -154,6 +159,9 @@ const applyKiloRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
     for (const cmd of ['pnpm *', 'node *', 'git *']) {
       cfg.permission.bash[cmd] = 'allow';
     }
+  } else if (normalized === 'scout' || normalized === 'reviewer') {
+    cfg.permission.edit ??= {};
+    cfg.permission.edit[path.join(projectsDir, '**', 'graphify-out', '**')] = 'allow';
   }
 };
 

@@ -6,7 +6,7 @@
     "ownerName": "",
     "defaultBranch": "main",
     "commitStyle": "conventional",
-    "preferredSkills": [],
+    "preferredSkills": ["graphify"],
     "notes": ""
   },
   "agents": {
