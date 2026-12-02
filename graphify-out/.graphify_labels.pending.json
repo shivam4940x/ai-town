@@ -1,0 +1,21 @@
+{
+  "0": "common.ts",
+  "1": "doctor.ts",
+  "2": "lib/project-context.ts",
+  "3": "ai-town-guardrails.ts",
+  "4": "scan-conflicts.ts",
+  "5": "createRuntimeAdapter",
+  "6": "report.ts",
+  "7": "compilerOptions",
+  "8": "opencode.json",
+  "9": "scripts",
+  "10": "lib/learning.ts",
+  "11": "event-log.ts",
+  "12": "mcp.json",
+  "13": "self-improvement-loop.sh",
+  "14": "bun.d.ts",
+  "15": "learning-graph.ts",
+  "16": "memory-graph.ts",
+  "17": "legacyStatus",
+  "18": "resolveCommand"
+}

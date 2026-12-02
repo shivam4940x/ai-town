@@ -38,6 +38,3 @@ node_modules/
 *.tmp
 .DS_Store
 Thumbs.db
-
-# Generated Graphify graph output (rebuild locally; never commit)
-graphify-out/
