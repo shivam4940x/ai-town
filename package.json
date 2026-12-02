@@ -8,7 +8,13 @@
     "sync": "bun scripts/sync-configs.ts",
     "check": "bun scripts/sync-configs.ts --check",
     "doctor": "bun scripts/doctor.ts",
-    "bootstrap": "bun scripts/bootstrap.ts"
+    "bootstrap": "bun scripts/bootstrap.ts",
+    "graph": "bun scripts/memory-graph.ts build",
+    "graph:stats": "bun scripts/memory-graph.ts stats",
+    "learning": "bun scripts/learning.ts status",
+    "learning:review": "bun scripts/learning.ts review",
+    "learning:apply": "bun scripts/learning.ts apply",
+    "learning:reject": "bun scripts/learning.ts reject"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

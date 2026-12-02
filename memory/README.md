@@ -123,6 +123,59 @@ Session files are transient and cleared between task cycles. The guardrail plugi
 
 ---
 
+## Learning Graph (Derived View)
+
+`bun scripts/memory-graph.ts build` projects the memory above into a local graph:
+
+| Source | Node kind |
+|--------|-----------|
+| `skills/*/SKILL.md` | `skill` |
+| `memory/projects/<name>/{README,notes}.md` | `project` |
+| `.personal/preferences/*.md` | `preference` |
+| Tier 3 `agent-memory-mcp` entries | `agent-memory` |
+
+Edges come from explicit `related_skills`/`related` frontmatter, `[[wikilinks]]`, and lexical similarity between node bodies. The graph is **derived, read-only, and never a source of truth**: rebuilding it cannot change memory.
+
+```bash
+bun scripts/memory-graph.ts build            # write memory/graph/{graph.json,GRAPH_REPORT.md}
+bun scripts/memory-graph.ts stats
+bun scripts/memory-graph.ts list --kind skill
+bun scripts/memory-graph.ts query "image paths"
+bun scripts/memory-graph.ts explain skill:self-learning
+bun scripts/memory-graph.ts path self-learning graphify
+bun scripts/memory-graph.ts journey --days 14
+```
+
+`memory/graph/` is gitignored. Tier 3 reads are best-effort: if `agent-memory-mcp` is unavailable the build still succeeds and records a warning.
+
+---
+
+## Learning Curator (Proposal → Apply)
+
+The curator turns evidence into durable memory without letting a report write wherever it wants.
+
+1. **Review** - `bun scripts/learning.ts review` scans recent `temp/reports/*.md` for explicit `## Learning Proposal` blocks and writes a pending JSON file under `memory/learning/pending/`. It never writes Tier 2/3.
+2. **Apply** - `bun scripts/learning.ts apply memory/learning/pending/<file>.json --role master` validates the role (`master`/`ops` only), redacts secrets/paths, skips duplicates, backs up the target, and appends a ledger entry. A fully applied proposal moves to `memory/learning/applied/`; use `--dry-run` to preview.
+3. **Reject** - `bun scripts/learning.ts reject memory/learning/pending/<file>.json --reason "why"` moves a proposal to `memory/learning/rejected/` without touching memory, keeping an audit trail.
+4. **Rollback / prune** - `bun scripts/learning.ts rollback <ledger-id>` restores a Tier 2 file only when it has not drifted. `bun scripts/learning.ts prune` lists stale/isolated memory and deletes nothing.
+
+Proposal template inside a report:
+
+```markdown
+## Learning Proposal
+- **Trigger:** failure
+- **Project scope:** `project:<name>`
+- **Symptom:** what went wrong
+- **Evidenced root cause:** verified cause
+- **Prevention:** the specific change or check
+- **Verification:** command or test that proves it
+- **Confidence:** high | medium | low
+```
+
+Tier 2 entries append under `## Learnings & Gotchas` in that project's `notes.md`. Tier 3 entries (`Suggested tier: 3`, or project scope `global`) are stored through `agent-memory-mcp` with `project:<name>` tags. `memory/learning/` is gitignored except that it should be backed up alongside the DB if it matters.
+
+---
+
 ## Freshness Check Rule
 
 Before an agent acts on a Tier 1 or Tier 2 file, it should:
@@ -144,7 +197,7 @@ Before an agent acts on a Tier 1 or Tier 2 file, it should:
 ## Zero New Databases
 
 > [!NOTE]  
-> AI Town intentionally uses **no new databases**. All structured memory is plain Markdown (`notes.md`, `preferences/*.md`) or the existing `agent-memory-mcp` LanceDB store. This keeps the system portable, inspectable, and Git-friendly (excluding binary DB files via `.gitignore`).
+> AI Town intentionally uses **no new databases**. Structured memory is plain Markdown (`notes.md`, `preferences/*.md`) or the existing `agent-memory-mcp` LanceDB store. The learning graph and curator add only derived JSON/JSONL/Markdown files under gitignored `memory/graph/` and `memory/learning/`, so the system stays portable, inspectable, and Git-friendly.
 
 ---
 

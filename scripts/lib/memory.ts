@@ -28,7 +28,7 @@ export function parseSimpleFrontmatter(text: string): MemoryFrontmatter {
   const m = text.match(FRONTMATTER_RE);
   if (!m) return {};
   const out: MemoryFrontmatter = {};
-  for (const line of m[1].split(/\r?\n/)) {
+  for (const line of (m[1] ?? '').split(/\r?\n/)) {
     const idx = line.indexOf(':');
     if (idx <= 0) continue;
     const key = line.slice(0, idx).trim();

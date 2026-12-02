@@ -1,0 +1,397 @@
+#!/usr/bin/env bun
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { atomicWriteJson, atomicWriteText, getRootDir, getUserPrefsDir } from './common.js';
+import { AgentMemoryClient } from './lib/agent-memory-client.js';
+import {
+  buildLearningGraph,
+  explainLearningNode,
+  findLearningPath,
+  searchLearningNodes,
+  type LearningGraph,
+  type LearningNode,
+} from './lib/learning-graph.js';
+
+const USAGE = `Usage: bun scripts/memory-graph.ts [command] [options]
+
+Commands:
+  build                    Build and persist the learning graph (default)
+  stats                    Print graph statistics
+  list                     List nodes (filter with --kind/--project)
+  query <text>             Search nodes by keyword
+  explain <node>           Show one node and its neighbours
+  path <from> <to>         Shortest path between two nodes
+  journey                  Print the recent learning timeline
+
+Options:
+  --root <dir>             AI Town root (default: repository root)
+  --out <dir>              Output directory (default: memory/graph)
+  --user-dir <dir>         Personal preferences root (default: .personal)
+  --kind <kind>            skill | project | preference | agent-memory
+  --project <name>         Only nodes tagged project:<name>
+  --limit <n>              Max results for list/query (default 20)
+  --days <n>               Journey window (default 30)
+  --no-agent-memory        Skip Tier 3 entries
+  --agent-memory-limit <n> Max Tier 3 entries to read (default 2000)
+  --json                   Machine-readable output
+  -h, --help               Show this help`;
+
+function readOption(argv: string[], name: string): string | null {
+  const idx = argv.indexOf(name);
+  if (idx === -1) return null;
+  const value = argv[idx + 1];
+  return typeof value === 'string' && !value.startsWith('--') ? value : null;
+}
+
+function readPositiveIntOption(argv: string[], name: string): number | null | undefined {
+  const idx = argv.indexOf(name);
+  if (idx === -1) return undefined;
+  const raw = argv[idx + 1];
+  if (typeof raw !== 'string' || raw.startsWith('--')) return null;
+  const value = Number(raw);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function resolveRoot(argv: string[]): string {
+  const raw = readOption(argv, '--root');
+  return raw ? path.resolve(raw) : getRootDir(import.meta.url);
+}
+
+function graphFile(root: string, outDir: string): string {
+  return path.join(outDir === path.join(root, 'memory', 'graph') ? outDir : path.resolve(outDir), 'graph.json');
+}
+
+function readPersistedGraph(file: string): LearningGraph | null {
+  if (!fs.existsSync(file)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as LearningGraph;
+    if (!Array.isArray(parsed.nodes) || !Array.isArray(parsed.edges)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function loadGraph(root: string, argv: string[], outDir: string): Promise<LearningGraph> {
+  const persisted = readPersistedGraph(graphFile(root, outDir));
+  if (persisted) return persisted;
+  return buildGraph(root, argv);
+}
+
+async function buildGraph(root: string, argv: string[]): Promise<LearningGraph> {
+  const userDir = readOption(argv, '--user-dir');
+  const userPrefsDir = userDir ? path.resolve(userDir) : getUserPrefsDir(root);
+  const skipAgentMemory = argv.includes('--no-agent-memory');
+  const limit = readPositiveIntOption(argv, '--agent-memory-limit');
+  const warnings: string[] = [];
+  let agentMemory: Awaited<ReturnType<AgentMemoryClient['listRecent']>> = [];
+
+  if (!skipAgentMemory) {
+    const client = new AgentMemoryClient({ root });
+    try {
+      agentMemory = await client.listRecent(limit ?? 2000);
+    } catch (err) {
+      warnings.push(
+        `Tier 3 agent memory unavailable: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    } finally {
+      client.close();
+    }
+  }
+
+  const graph = buildLearningGraph({
+    root,
+    userPrefsDir,
+    ...(agentMemory.length ? { agentMemory } : {}),
+  });
+  graph.warnings.unshift(...warnings);
+  return graph;
+}
+
+function topConnected(graph: LearningGraph, limit = 8): Array<{ node: LearningNode; degree: number }> {
+  const degrees = new Map<string, number>();
+  for (const edge of graph.edges) {
+    degrees.set(edge.from, (degrees.get(edge.from) ?? 0) + 1);
+    degrees.set(edge.to, (degrees.get(edge.to) ?? 0) + 1);
+  }
+  return graph.nodes
+    .map((node) => ({ node, degree: degrees.get(node.id) ?? 0 }))
+    .filter((entry) => entry.degree > 0)
+    .sort((a, b) => b.degree - a.degree || a.node.title.localeCompare(b.node.title))
+    .slice(0, limit);
+}
+
+function shortDate(iso: string): string {
+  const date = new Date(iso);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10) : iso;
+}
+
+function renderReport(graph: LearningGraph): string {
+  const lines: string[] = [
+    '# Learning Graph Report',
+    '',
+    `Generated: ${graph.generatedAt}`,
+    '',
+    '> Derived view of ai-town skills, project memory, preferences, and Tier 3 agent memory.',
+    '> Rebuild with `bun scripts/memory-graph.ts build`; this file is local and gitignored.',
+    '',
+    '## Stats',
+    '',
+    '| Metric | Value |',
+    '| --- | --- |',
+    `| Nodes | ${graph.stats.nodes} |`,
+    `| Edges | ${graph.stats.edges} |`,
+    `| Density (edges/node) | ${graph.stats.density} |`,
+    `| Isolated nodes | ${graph.stats.isolated} (${graph.stats.isolatedPct}%) |`,
+    `| Connected components | ${graph.stats.components} |`,
+    `| Stale memory nodes | ${graph.stats.stale} |`,
+    '',
+    'By kind:',
+    '',
+  ];
+
+  for (const [kind, count] of Object.entries(graph.stats.byKind).sort()) {
+    lines.push(`- \`${kind}\`: ${count}`);
+  }
+
+  lines.push('', '## Clusters', '');
+  for (const cluster of graph.clusters) {
+    lines.push(`- **${cluster.label}** (${cluster.kind}): ${cluster.count}`);
+  }
+
+  lines.push('', '## Most connected', '');
+  const connected = topConnected(graph);
+  if (connected.length === 0) {
+    lines.push('_No connected nodes yet._');
+  } else {
+    for (const entry of connected) {
+      lines.push(`- \`${entry.node.id}\` — ${entry.node.title} (${entry.degree} edges)`);
+    }
+  }
+
+  lines.push('', '## Recent learning', '');
+  const recent = graph.timeline.slice(-14).reverse();
+  if (recent.length === 0) {
+    lines.push('_No dated nodes in the last 90 days._');
+  } else {
+    for (const day of recent) {
+      lines.push(`- ${day.date}: ${day.total} node(s), ${day.skills} skill(s), ${day.memories} memory entr(ies)`);
+    }
+  }
+
+  lines.push('', '## Stale nodes', '');
+  const stale = graph.nodes.filter((node) => node.stale);
+  if (stale.length === 0) {
+    lines.push('_None._');
+  } else {
+    for (const node of stale) lines.push(`- \`${node.id}\` — ${node.path ?? node.title}`);
+  }
+
+  if (graph.warnings.length) {
+    lines.push('', '## Warnings', '');
+    for (const warning of graph.warnings) lines.push(`- ${warning}`);
+  }
+
+  lines.push(
+    '',
+    '## Suggested queries',
+    '',
+    '- `bun scripts/memory-graph.ts query "deployment"`',
+    '- `bun scripts/memory-graph.ts explain skill:self-learning`',
+    '- `bun scripts/memory-graph.ts journey --days 14`',
+    '',
+  );
+  return lines.join('\n');
+}
+
+function writeGraph(root: string, outDir: string, graph: LearningGraph): { json: string; report: string } {
+  const dir = outDir === path.join(root, 'memory', 'graph') ? outDir : path.resolve(outDir);
+  fs.mkdirSync(dir, { recursive: true });
+  const json = path.join(dir, 'graph.json');
+  const report = path.join(dir, 'GRAPH_REPORT.md');
+  atomicWriteJson(json, graph);
+  atomicWriteText(report, renderReport(graph));
+  return { json, report };
+}
+
+function printStats(graph: LearningGraph): void {
+  console.log(`Nodes: ${graph.stats.nodes}  Edges: ${graph.stats.edges}  Density: ${graph.stats.density}`);
+  console.log(`Components: ${graph.stats.components}  Isolated: ${graph.stats.isolated} (${graph.stats.isolatedPct}%)  Stale: ${graph.stats.stale}`);
+  console.log(
+    `Kinds: ${Object.entries(graph.stats.byKind)
+      .sort()
+      .map(([kind, count]) => `${kind}=${count}`)
+      .join('  ')}`,
+  );
+  if (graph.stats.topTags.length) {
+    console.log(`Top tags: ${graph.stats.topTags.map((tag) => `${tag.tag}(${tag.count})`).join('  ')}`);
+  }
+  for (const warning of graph.warnings) console.log(`WARNING: ${warning}`);
+}
+
+function filterNodes(graph: LearningGraph, argv: string[]): LearningNode[] {
+  const kind = readOption(argv, '--kind');
+  const project = readOption(argv, '--project');
+  const limit = readPositiveIntOption(argv, '--limit');
+  return graph.nodes
+    .filter((node) => (!kind || node.kind === kind))
+    .filter((node) => (!project || node.tags.includes(`project:${project}`)))
+    .slice(0, limit ?? 20);
+}
+
+function printNodeLine(node: LearningNode): void {
+  const location = node.path ? ` — ${node.path}` : '';
+  console.log(`${node.kind.padEnd(13)} ${node.title}  [${shortDate(node.timestamp)}]${location}`);
+}
+
+function printJourney(graph: LearningGraph, days: number): void {
+  const cutoff = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  const timeline = graph.timeline.filter((day) => day.date >= cutoff);
+  if (timeline.length === 0) {
+    console.log(`No learning recorded in the last ${days} days.`);
+    return;
+  }
+  const max = Math.max(...timeline.map((day) => day.total));
+  for (const day of timeline) {
+    const width = Math.max(1, Math.round((day.total / max) * 24));
+    const bar = '█'.repeat(width);
+    const detail = [
+      day.skills ? `${day.skills} skill` : '',
+      day.memories ? `${day.memories} memory` : '',
+    ]
+      .filter(Boolean)
+      .join(', ');
+    console.log(`${day.date}  ${bar.padEnd(24)} ${String(day.total).padStart(2)}  ${detail}`);
+  }
+  console.log('\nLegend: █ = learning events that day (skills + Tier 3 memories + refreshed project memory).');
+}
+
+async function main(argv: string[]): Promise<number> {
+  if (argv.includes('-h') || argv.includes('--help')) {
+    console.log(USAGE);
+    return 0;
+  }
+  const command = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'build';
+  const root = resolveRoot(argv);
+  const outOption = readOption(argv, '--out');
+  const outDir = outOption ? path.resolve(outOption) : path.join(root, 'memory', 'graph');
+
+  try {
+    if (command === 'build') {
+      const graph = await buildGraph(root, argv);
+      const files = writeGraph(root, outDir, graph);
+      if (argv.includes('--json')) {
+        console.log(JSON.stringify({ ...graph, files }, null, 2));
+      } else {
+        console.log(`Learning graph built: ${graph.stats.nodes} nodes, ${graph.stats.edges} edges, ${graph.stats.components} components.`);
+        console.log(`  ${files.json}`);
+        console.log(`  ${files.report}`);
+        for (const warning of graph.warnings) console.log(`WARNING: ${warning}`);
+      }
+      return 0;
+    }
+
+    const graph = await loadGraph(root, argv, outDir);
+    switch (command) {
+      case 'stats': {
+        if (argv.includes('--json')) console.log(JSON.stringify(graph.stats, null, 2));
+        else printStats(graph);
+        return 0;
+      }
+      case 'list': {
+        const nodes = filterNodes(graph, argv);
+        if (argv.includes('--json')) console.log(JSON.stringify(nodes, null, 2));
+        else {
+          if (nodes.length === 0) console.log('No matching nodes.');
+          for (const node of nodes) printNodeLine(node);
+        }
+        return 0;
+      }
+      case 'query': {
+        const query = argv[1] ?? '';
+        if (!query || query.startsWith('--')) {
+          console.error('query requires a search string');
+          return 1;
+        }
+        const limit = readPositiveIntOption(argv, '--limit');
+        const hits = searchLearningNodes(graph, query, limit ?? 20);
+        if (argv.includes('--json')) console.log(JSON.stringify(hits, null, 2));
+        else if (hits.length === 0) console.log('No matches.');
+        else for (const hit of hits) console.log(`${String(hit.score).padStart(2)}  ${hit.node.kind.padEnd(13)} ${hit.node.title}`);
+        return 0;
+      }
+      case 'explain': {
+        const reference = argv[1] ?? '';
+        if (!reference || reference.startsWith('--')) {
+          console.error('explain requires a node id or title');
+          return 1;
+        }
+        const result = explainLearningNode(graph, reference);
+        if (!result) {
+          console.error(`No node matches "${reference}"`);
+          return 1;
+        }
+        if (argv.includes('--json')) {
+          console.log(JSON.stringify(result, null, 2));
+        } else {
+          const { node } = result;
+          console.log(`${node.id}`);
+          console.log(`  title:     ${node.title}`);
+          console.log(`  kind:      ${node.kind}`);
+          console.log(`  category:  ${node.category}`);
+          console.log(`  timestamp: ${shortDate(node.timestamp)}`);
+          console.log(`  path:      ${node.path ?? '(agent memory)'}`);
+          console.log(`  tags:      ${node.tags.join(', ')}`);
+          console.log(`  stale:     ${node.stale ? 'yes' : 'no'}`);
+          console.log(`  body:      ${node.body.replace(/\s+/g, ' ').slice(0, 240)}${node.body.length > 240 ? '…' : ''}`);
+          console.log('  neighbours:');
+          if (result.neighbours.length === 0) console.log('    (none)');
+          for (const neighbour of result.neighbours) {
+            console.log(`    ${neighbour.edge.kind.padEnd(8)} ${String(neighbour.edge.weight).padStart(2)}  ${neighbour.node.kind.padEnd(13)} ${neighbour.node.title}`);
+          }
+        }
+        return 0;
+      }
+      case 'path': {
+        const from = argv[1] ?? '';
+        const to = argv[2] ?? '';
+        if (!from || !to || from.startsWith('--') || to.startsWith('--')) {
+          console.error('path requires <from> and <to>');
+          return 1;
+        }
+        const nodes = findLearningPath(graph, from, to);
+        if (!nodes) {
+          console.error('No path found within 6 hops.');
+          return 1;
+        }
+        if (argv.includes('--json')) console.log(JSON.stringify(nodes, null, 2));
+        else console.log(nodes.map((node) => `${node.kind}:${node.title}`).join(' -> '));
+        return 0;
+      }
+      case 'journey': {
+        const days = readPositiveIntOption(argv, '--days');
+        if (days === null) {
+          console.error('--days must be a positive integer');
+          return 1;
+        }
+        if (argv.includes('--json')) console.log(JSON.stringify(graph.timeline, null, 2));
+        else printJourney(graph, days ?? 30);
+        return 0;
+      }
+      default: {
+        console.error(`Unknown command: ${command}`);
+        console.error(USAGE);
+        return 1;
+      }
+    }
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    return 1;
+  }
+}
+
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isCli) {
+  process.exit(await main(process.argv.slice(2)));
+}

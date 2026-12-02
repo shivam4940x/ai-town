@@ -36,7 +36,7 @@ describe('memory lib', () => {
     fs.mkdirSync(path.join(root, 'memory', 'projects', 'demo', 'agent-memory-db'), { recursive: true });
     const stray = findStrayAgentMemoryDbs(root);
     assert.equal(stray.length, 1);
-    assert.match(stray[0].path, /memory[\\/]projects[\\/]demo[\\/]agent-memory-db/);
+    assert.match(stray[0]!.path, /memory[\\/]projects[\\/]demo[\\/]agent-memory-db/);
   });
 
   it('reports stale project README.md as well as notes.md', () => {

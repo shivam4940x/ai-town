@@ -191,7 +191,7 @@ function parseArgs(argv: string[]) {
     if (a === '--json') args.json = true;
     else if (a === '--write') args.write = true;
     else if (a === '--check') args.check = true;
-    else if (a === '--manifest' && i + 1 < argv.length) args.manifestPath = argv[++i];
+    else if (a === '--manifest' && i + 1 < argv.length) args.manifestPath = argv[++i]!;
   }
   return args;
 }

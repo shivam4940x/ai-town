@@ -78,7 +78,7 @@ export function checkEventLog(root: string): EventLogCheck {
   }
   const stat = fs.statSync(logPath);
   const { events, corruptLines } = readEvents(root, Number.MAX_SAFE_INTEGER);
-  const last = events.length ? events[events.length - 1].ts : null;
+  const last = events.length ? events[events.length - 1]?.ts ?? null : null;
   const lastMs = last ? Date.parse(last) : NaN;
   const stale = Number.isFinite(lastMs) ? (Date.now() - lastMs) > STALE_DAYS_WARN * 24 * 3600 * 1000 : false;
   const oversize = stat.size > MAX_BYTES_WARN;

@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, it } from 'bun:test';
+import {
+  LearningError,
+  applyLearningProposal,
+  archiveLearningProposal,
+  learningStatus,
+  readLearningLedger,
+  rejectLearningProposal,
+  reviewLearningReports,
+  rollbackLearningEntry,
+  writeLearningProposal,
+  type LearningProposal,
+} from '../scripts/lib/learning.js';
+
+const tempDirs: string[] = [];
+function makeRoot() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-learning-'));
+  tempDirs.push(dir);
+  return dir;
+}
+afterAll(() => {
+  for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function write(root: string, relative: string, content: string): string {
+  const file = path.join(root, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, 'utf8');
+  return file;
+}
+
+const REPORT = `# Report 010: demo
+
+## Findings
+- Something broke.
+
+## Learning Proposal
+- **Trigger:** failure
+- **Project scope:** \`project:demo\`
+- **Symptom:** Deployment failed because the build read the old asset folder.
+- **Evidenced root cause:** Files were moved without updating data/manifest.json.
+- **Prevention:** Verify paths after moving assets and run the production build.
+- **Verification:** pnpm build
+- **Confidence:** high
+`;
+
+describe('learning curator', () => {
+  it('extracts proposals, applies them to project notes, dedupes, and rolls back', async () => {
+    const root = makeRoot();
+    const notes = write(
+      root,
+      'memory/projects/demo/notes.md',
+      `---\nupdated: 2020-01-01\nstale_after_days: 30\n---\n# Demo — Notes\n\n## Learnings & Gotchas\n`,
+    );
+    write(root, 'temp/reports/010-demo.md', REPORT);
+
+    const proposal = reviewLearningReports({
+      root,
+      all: true,
+      now: new Date('2026-12-02T10:00:00Z'),
+    });
+    assert.equal(proposal.entries.length, 1);
+    assert.equal(proposal.skipped.length, 0);
+    const entry = proposal.entries[0]!;
+    assert.equal(entry.project, 'demo');
+    assert.equal(entry.tier, 2);
+    assert.equal(entry.confidence, 'high');
+
+    const saved = writeLearningProposal(root, proposal);
+    assert.ok(saved);
+    assert.equal(fs.existsSync(path.join(root, saved)), true);
+
+    const first = await applyLearningProposal({
+      root,
+      proposal,
+      role: 'master',
+      now: new Date('2026-12-02T10:01:00Z'),
+    });
+    assert.equal(first.applied.length, 1);
+    assert.equal(first.skipped.length, 0);
+
+    const text = fs.readFileSync(notes, 'utf8');
+    assert.match(text, /Deployment failed because the build read the old asset folder/);
+    assert.match(text, /updated: 2026-12-02/);
+    assert.match(text, /confidence: high/);
+
+    const ledger = readLearningLedger(root);
+    assert.equal(ledger.length, 1);
+    assert.equal(ledger[0]!.tier, 2);
+    assert.match(ledger[0]!.note ?? '', /^backup:/);
+
+    const second = await applyLearningProposal({ root, proposal, role: 'master' });
+    assert.equal(second.applied.length, 0);
+    assert.match(second.skipped[0]!.reason, /already applied/);
+
+    const rolledBack = rollbackLearningEntry({ root, ledgerId: ledger[0]!.id });
+    assert.equal(rolledBack.restored, 'memory/projects/demo/notes.md');
+    assert.doesNotMatch(fs.readFileSync(notes, 'utf8'), /Deployment failed/);
+
+    const status = learningStatus(root);
+    assert.equal(status.applied, 1);
+    assert.equal(status.rolledBack, 1);
+    assert.equal(status.pendingProposals.length, 1);
+  });
+
+  it('refuses memory writes from builder/scout roles', async () => {
+    const root = makeRoot();
+    const proposal: LearningProposal = {
+      version: 1,
+      createdAt: '2026-12-02T10:00:00Z',
+      source: 'test',
+      entries: [],
+      skipped: [],
+    };
+    await assert.rejects(
+      () => applyLearningProposal({ root, proposal, role: 'builder' }),
+      (err: unknown) => err instanceof LearningError && err.code === 'role-denied',
+    );
+    await assert.rejects(
+      () => applyLearningProposal({ root, proposal, role: undefined }),
+      (err: unknown) => err instanceof LearningError && err.code === 'role-required',
+    );
+  });
+
+  it('writes Tier 3 entries through the injected store with project tags and redaction', async () => {
+    const root = makeRoot();
+    const proposal: LearningProposal = {
+      version: 1,
+      createdAt: '2026-12-02T10:00:00Z',
+      source: 'test',
+      skipped: [],
+      entries: [
+        {
+          id: 'learn-tier3',
+          project: 'demo',
+          tier: 3,
+          trigger: 'failure',
+          symptom: 'API_KEY=abcd1234efgh broke the deploy.',
+          rootCause: 'The key was rotated.',
+          prevention: 'Check the key before deploying.',
+          verification: 'pnpm build',
+          confidence: 'medium',
+          source: 'temp/reports/011-demo.md',
+          tags: ['project:demo', 'type:learning'],
+          content: 'API_KEY=abcd1234efgh broke the deploy. Check the key before deploying.',
+        },
+      ],
+    };
+    const stored: Array<{ content: string; category: string; tags: string[] }> = [];
+    const result = await applyLearningProposal({
+      root,
+      proposal,
+      role: 'ops',
+      agentMemoryStore: async (request) => {
+        stored.push(request);
+        return { id: 'mem-123' };
+      },
+    });
+    assert.equal(result.applied.length, 1);
+    assert.equal(result.applied[0]!.memoryId, 'mem-123');
+    assert.deepEqual(stored[0]!.tags, ['project:demo', 'type:learning']);
+    assert.doesNotMatch(stored[0]!.content, /abcd1234efgh/);
+
+    const ledger = readLearningLedger(root);
+    assert.equal(ledger[0]!.memoryId, 'mem-123');
+    assert.equal(ledger[0]!.tier, 3);
+  });
+
+  it('archives a fully applied proposal so it leaves the pending queue', async () => {
+    const root = makeRoot();
+    write(root, 'temp/reports/010-demo.md', REPORT);
+    const proposal = reviewLearningReports({ root, all: true });
+    const saved = writeLearningProposal(root, proposal);
+    assert.ok(saved);
+    assert.equal(learningStatus(root).pendingProposals.length, 1);
+
+    const applied = await applyLearningProposal({ root, proposal, role: 'master' });
+    assert.equal(applied.skipped.length, 0);
+    const archived = archiveLearningProposal(root, saved);
+    assert.match(archived ?? '', /memory\/learning\/applied\//);
+    assert.equal(fs.existsSync(path.join(root, saved)), false);
+    assert.equal(learningStatus(root).pendingProposals.length, 0);
+  });
+
+  it('rejects a pending proposal without touching memory and keeps it for audit', () => {
+    const root = makeRoot();
+    write(root, 'temp/reports/010-demo.md', REPORT);
+    const proposal = reviewLearningReports({ root, all: true });
+    const saved = writeLearningProposal(root, proposal);
+    assert.ok(saved);
+
+    const rejected = rejectLearningProposal(root, saved, 'superseded by a newer note');
+    assert.match(rejected, /memory\/learning\/rejected\//);
+    assert.equal(fs.existsSync(path.join(root, saved)), false);
+    assert.equal(fs.existsSync(path.join(root, rejected)), true);
+    assert.match(
+      fs.readFileSync(path.join(root, rejected.replace(/\.json$/, '.reason.txt')), 'utf8'),
+      /superseded/,
+    );
+    assert.equal(learningStatus(root).pendingProposals.length, 0);
+    assert.equal(learningStatus(root).applied, 0);
+    assert.equal(fs.existsSync(path.join(root, 'memory/projects/demo/notes.md')), false);
+  });
+
+  it('refuses to reject a file outside the pending queue', () => {
+    const root = makeRoot();
+    write(root, 'temp/reports/010-demo.md', REPORT);
+    assert.throws(
+      () => rejectLearningProposal(root, 'temp/reports/010-demo.md'),
+      (err: unknown) => err instanceof LearningError && err.code === 'invalid-proposal',
+    );
+  });
+});

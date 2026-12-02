@@ -87,7 +87,7 @@ function parseArgs(argv: string[]) {
   const args = { write: '', dryRun: true };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--write' && i + 1 < argv.length) { args.write = argv[++i]; args.dryRun = false; }
+    if (a === '--write' && i + 1 < argv.length) { args.write = argv[++i]!; args.dryRun = false; }
     else if (a === '--dry-run') args.dryRun = true;
   }
   return args;

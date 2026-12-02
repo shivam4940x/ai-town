@@ -399,7 +399,7 @@ const rtkCheck = checkRtkIntegration(localCfg.integrations?.rtk, declined);
 
 const missingCoreClis = Object.entries(coreClis).filter(([, i]) => i.state !== 'pass').map(([n]) => n);
 const masterAgent = findMasterAgent(localCfg.roles);
-const rolesConfigured = setup['master & roles'].state === 'pass';
+const rolesConfigured = setup['master & roles']?.state === 'pass';
 const requiredReady = missingCoreClis.length === 0 && availableAgents.length > 0;
 
 const legacySetup = Object.fromEntries(Object.entries(setup).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));

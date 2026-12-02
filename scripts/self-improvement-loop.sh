@@ -142,7 +142,13 @@ elif [[ "$fire_failed" -eq 1 ]]; then
   exit 1
 fi
 
-# Learning capture / recall would go here, after master/ops review.
-# Tier 2 notes stay in memory/projects/_example/notes.md only via master/ops.
+# Learning capture / recall: only after the health gates pass. Both steps are
+# advisory - they never turn a healthy day into a failed one.
+if [[ "$fire_failed" -eq 0 ]]; then
+  echo "[improvement-loop] Learning review (proposals only; master/ops apply)"
+  bun scripts/learning.ts review || echo "[improvement-loop] WARN: learning review failed" >&2
+  echo "[improvement-loop] Refresh learning graph"
+  bun scripts/memory-graph.ts build || echo "[improvement-loop] WARN: graph build failed" >&2
+fi
 
 exit 0

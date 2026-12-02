@@ -7,6 +7,9 @@ memory/**/agent-memory-db/
 memory/projects/*
 !memory/projects/_example/
 !memory/projects/_example/**
+# Derived learning graph and curator state (rebuild locally; never commit)
+memory/graph/
+memory/learning/
 backups/
 temp/
 temp/device-status.json

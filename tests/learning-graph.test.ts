@@ -1,0 +1,117 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, it } from 'bun:test';
+import {
+  buildLearningGraph,
+  explainLearningNode,
+  findLearningPath,
+  searchLearningNodes,
+} from '../scripts/lib/learning-graph.js';
+
+const tempDirs: string[] = [];
+function makeRoot() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-graph-'));
+  tempDirs.push(dir);
+  return dir;
+}
+afterAll(() => {
+  for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+});
+
+function write(root: string, relative: string, content: string): string {
+  const file = path.join(root, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, 'utf8');
+  return file;
+}
+
+describe('learning graph', () => {
+  it('builds nodes, explicit edges, clusters, and stats from memory files', () => {
+    const root = makeRoot();
+    write(
+      root,
+      'skills/self-learning/SKILL.md',
+      `---\nname: self-learning\ncategory: workflow\nrelated_skills: graphify\ntags: type:workflow\n---\n\nCapture durable lessons in project memory and graph them.`,
+    );
+    write(
+      root,
+      'skills/graphify/SKILL.md',
+      `---\nname: graphify\ncategory: navigation\n---\n\nQuery the codebase architecture graph before scanning files.`,
+    );
+    write(
+      root,
+      'memory/projects/demo/README.md',
+      `---\nupdated: 2020-01-01\nstale_after_days: 30\n---\n# Demo\n\nA demo project.`,
+    );
+    write(
+      root,
+      'memory/projects/demo/notes.md',
+      `---\nupdated: 2020-01-01\nstale_after_days: 30\n---\n# Demo notes\n\n## Learnings & Gotchas\n- Graph refresh runs after the writer finishes.\n`,
+    );
+    write(
+      root,
+      '.personal/preferences/OPERATIONAL_PREFERENCES.md',
+      `---\nupdated: 2026-11-01\nstale_after_days: 90\n---\nUse conventional commits and verify builds.`,
+    );
+
+    const graph = buildLearningGraph({
+      root,
+      userPrefsDir: path.join(root, '.personal'),
+      now: new Date('2026-12-02T10:00:00Z'),
+      agentMemory: [
+        {
+          id: 'mem-1',
+          content: 'Deployment requires the graph refresh after the writer finishes.',
+          category: 'learning',
+          tags: ['project:demo', 'type:learning'],
+          createdAt: '2026-12-02T09:00:00Z',
+        },
+      ],
+    });
+
+    assert.equal(graph.stats.nodes, 6);
+    assert.deepEqual(graph.stats.byKind, {
+      'agent-memory': 1,
+      preference: 1,
+      project: 2,
+      skill: 2,
+    });
+    assert.equal(graph.stats.stale, 2);
+    assert.ok(graph.nodes.filter((node) => node.kind === 'project').every((node) => node.stale));
+    assert.ok(graph.edges.some((edge) => edge.kind === 'explicit'));
+    assert.ok(
+      graph.edges.some(
+        (edge) =>
+          edge.kind === 'lexical' &&
+          [edge.from, edge.to].includes('memory:mem-1') &&
+          [edge.from, edge.to].includes('project:demo-notes'),
+      ),
+      'memory entry should link to the project notes',
+    );
+    assert.ok(graph.clusters.some((cluster) => cluster.id === 'project:demo' && cluster.count >= 3));
+    assert.ok(graph.timeline.some((day) => day.date === '2026-12-02' && day.memories === 1));
+    assert.equal(graph.stats.components >= 1, true);
+  });
+
+  it('searches, explains, and finds paths between nodes', () => {
+    const root = makeRoot();
+    write(root, 'skills/self-learning/SKILL.md', `---\nname: self-learning\nrelated_skills: graphify\n---\nDurable lessons.`);
+    write(root, 'skills/graphify/SKILL.md', `---\nname: graphify\n---\nCodebase graph scanner.`);
+    const graph = buildLearningGraph({ root, userPrefsDir: path.join(root, '.personal') });
+
+    const hits = searchLearningNodes(graph, 'graph');
+    assert.equal(hits[0]?.node.id, 'skill:graphify');
+
+    const explained = explainLearningNode(graph, 'self-learning');
+    assert.equal(explained?.node.id, 'skill:self-learning');
+    assert.ok(explained?.neighbours.some((entry) => entry.node.id === 'skill:graphify'));
+
+    const route = findLearningPath(graph, 'self-learning', 'graphify');
+    assert.deepEqual(
+      route?.map((node) => node.id),
+      ['skill:self-learning', 'skill:graphify'],
+    );
+  });
+});
