@@ -49,13 +49,9 @@ const REPORT = `# Report 010: demo
 `;
 
 describe('learning curator', () => {
-  it('extracts proposals, applies them to project notes, dedupes, and rolls back', async () => {
+  it('extracts proposals, applies them to town memory, dedupes, and rolls back', async () => {
     const root = makeRoot();
-    const notes = write(
-      root,
-      'memory/projects/demo/notes.md',
-      `---\nupdated: 2020-01-01\nstale_after_days: 30\n---\n# Demo — Notes\n\n## Learnings & Gotchas\n`,
-    );
+    write(root, 'memory/town/LEARNINGS.md', `---\nupdated: 2020-01-01\nstale_after_days: 30\n---\n# Town Memory - Learnings\n`);
     write(root, 'temp/reports/010-demo.md', REPORT);
 
     const proposal = reviewLearningReports({
@@ -82,29 +78,71 @@ describe('learning curator', () => {
     });
     assert.equal(first.applied.length, 1);
     assert.equal(first.skipped.length, 0);
+    assert.equal(first.applied[0]!.target, 'memory/town/LEARNINGS.md');
 
-    const text = fs.readFileSync(notes, 'utf8');
+    const townFile = path.join(root, 'memory/town/LEARNINGS.md');
+    const text = fs.readFileSync(townFile, 'utf8');
     assert.match(text, /Deployment failed because the build read the old asset folder/);
+    assert.match(text, /## project:demo/);
     assert.match(text, /updated: 2026-12-02/);
     assert.match(text, /confidence: high/);
+    assert.equal(fs.existsSync(path.join(root, 'memory/projects/demo/notes.md')), false);
 
     const ledger = readLearningLedger(root);
     assert.equal(ledger.length, 1);
     assert.equal(ledger[0]!.tier, 2);
-    assert.match(ledger[0]!.note ?? '', /^backup:/);
+    assert.equal(ledger[0]!.target, 'memory/town/LEARNINGS.md');
+    assert.match(ledger[0]!.note ?? '', /backup:/);
 
     const second = await applyLearningProposal({ root, proposal, role: 'master' });
     assert.equal(second.applied.length, 0);
     assert.match(second.skipped[0]!.reason, /already applied/);
 
     const rolledBack = rollbackLearningEntry({ root, ledgerId: ledger[0]!.id });
-    assert.equal(rolledBack.restored, 'memory/projects/demo/notes.md');
-    assert.doesNotMatch(fs.readFileSync(notes, 'utf8'), /Deployment failed/);
+    assert.equal(rolledBack.restored, 'memory/town/LEARNINGS.md');
+    assert.doesNotMatch(fs.readFileSync(townFile, 'utf8'), /Deployment failed/);
 
     const status = learningStatus(root);
     assert.equal(status.applied, 1);
     assert.equal(status.rolledBack, 1);
     assert.equal(status.pendingProposals.length, 1);
+  });
+
+  it('rolls back a first apply that created the town-memory file', async () => {
+    const root = makeRoot();
+    write(root, 'temp/reports/010-demo.md', REPORT);
+
+    const proposal = reviewLearningReports({ root, all: true });
+    assert.equal(proposal.entries.length, 1);
+    const applied = await applyLearningProposal({ root, proposal, role: 'master' });
+    assert.equal(applied.applied.length, 1);
+
+    const townFile = path.join(root, 'memory/town/LEARNINGS.md');
+    assert.equal(fs.existsSync(townFile), true);
+    const ledger = readLearningLedger(root);
+    assert.equal(ledger[0]!.beforeHash, null);
+    assert.doesNotMatch(ledger[0]!.note ?? '', /backup:/);
+
+    const rolledBack = rollbackLearningEntry({ root, ledgerId: ledger[0]!.id });
+    assert.equal(rolledBack.restored, 'memory/town/LEARNINGS.md');
+    assert.equal(fs.existsSync(townFile), false);
+  });
+
+  it('refuses to roll back a created town-memory file after it drifted', async () => {
+    const root = makeRoot();
+    write(root, 'temp/reports/010-demo.md', REPORT);
+
+    const proposal = reviewLearningReports({ root, all: true });
+    await applyLearningProposal({ root, proposal, role: 'master' });
+    const townFile = path.join(root, 'memory/town/LEARNINGS.md');
+    fs.appendFileSync(townFile, '\n- later edit\n', 'utf8');
+
+    const ledger = readLearningLedger(root);
+    await assert.rejects(
+      () => Promise.resolve().then(() => rollbackLearningEntry({ root, ledgerId: ledger[0]!.id })),
+      (err: unknown) => err instanceof LearningError && err.code === 'drift',
+    );
+    assert.equal(fs.existsSync(townFile), true);
   });
 
   it('refuses memory writes from builder/scout roles', async () => {
@@ -162,12 +200,15 @@ describe('learning curator', () => {
     });
     assert.equal(result.applied.length, 1);
     assert.equal(result.applied[0]!.memoryId, 'mem-123');
+    assert.equal(result.applied[0]!.target, 'memory/town/LEARNINGS.md');
     assert.deepEqual(stored[0]!.tags, ['project:demo', 'type:learning']);
     assert.doesNotMatch(stored[0]!.content, /abcd1234efgh/);
+    assert.doesNotMatch(fs.readFileSync(path.join(root, 'memory/town/LEARNINGS.md'), 'utf8'), /abcd1234efgh/);
 
     const ledger = readLearningLedger(root);
     assert.equal(ledger[0]!.memoryId, 'mem-123');
     assert.equal(ledger[0]!.tier, 3);
+    assert.equal(ledger[0]!.target, 'memory/town/LEARNINGS.md');
   });
 
   it('archives a fully applied proposal so it leaves the pending queue', async () => {
@@ -203,7 +244,7 @@ describe('learning curator', () => {
     );
     assert.equal(learningStatus(root).pendingProposals.length, 0);
     assert.equal(learningStatus(root).applied, 0);
-    assert.equal(fs.existsSync(path.join(root, 'memory/projects/demo/notes.md')), false);
+    assert.equal(fs.existsSync(path.join(root, 'memory/town/LEARNINGS.md')), false);
   });
 
   it('refuses to reject a file outside the pending queue', () => {

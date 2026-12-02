@@ -24,5 +24,6 @@ Short summary of the project (domain, purpose, and key users).
 
 ## Notes
 - Ongoing module notes: `./notes.md`
+- Durable lessons and improvements belong in town memory (`memory/town/LEARNINGS.md`), not in this file. Keep project memory facts-only.
 - Refresh `updated:` whenever you copy or edit this project memory; strict recall omits files with stale, invalid, or missing freshness metadata.
 - When using the shared `agent-memory` DB, always tag stores with `project:example-project` and filter searches by `tags: ["project:example-project"]`.

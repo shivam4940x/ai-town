@@ -49,7 +49,7 @@ If a task requires permissions outside an agent's assigned role (e.g., a Scout n
 ## 4. Non-Negotiable Guardrails
 
 1. **Single-Writer Rule:** Only **one** writer may modify a given Git working tree at any time. Parallel implementation tasks must each run in separate `git worktree` checkouts.
-2. **Memory Write-Gate:** Only harnesses explicitly assigned memory-write roles (**`master`** or **`ops`**) may write to `agent-memory-mcp` or `memory/projects/<project>/notes.md`. Always tag shared DB entries with `project:<name>`.
+2. **Memory Write-Gate:** Only harnesses explicitly assigned memory-write roles (**`master`** or **`ops`**) may write to `agent-memory-mcp`, `memory/projects/<project>/notes.md`, or `memory/town/LEARNINGS.md`. Always tag shared DB entries with `project:<name>`. Project memory is facts-only; lessons, gotchas, and improvements belong in town memory.
 3. **Secret & Privacy Isolation:**
    - Never read, print, or copy `.env` secrets, `*auth.json`, `*credentials*`, `*.key`, or `*.pem` files into prompts, reports, or tracked files.
    - Never commit `.personal/local.config.json`, `.env`, `temp/`, `sessions/pi/*`, `memory/**/agent-memory-db/`, or real project folders under `memory/projects/*` (only `memory/projects/_example/` is tracked).

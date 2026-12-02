@@ -289,7 +289,7 @@ export function formatProjectContextMarkdown(
 
   if (!context.exists) {
     return finalizeBounded(
-      `# Project Context: ${context.project}\n\n> No memory found at \`memory/projects/${context.project}/\`. Create that directory (README.md, notes.md) before relying on project memory.\n> Query Tier 3 only with tags: \`["project:${context.project}"]\`.\n`,
+      `# Project Context: ${context.project}\n\n> No memory found at \`memory/projects/${context.project}/\`. Create that directory (README.md, notes.md) before relying on project memory.\n> Project memory is facts-only; lessons and improvements live in \`memory/town/LEARNINGS.md\` under \`## project:${context.project}\`.\n> Query Tier 3 only with tags: \`["project:${context.project}"]\`.\n`,
       maxChars,
     );
   }
@@ -299,9 +299,11 @@ export function formatProjectContextMarkdown(
     '',
     `> Read-only projection of \`memory/projects/${context.project}/{README.md,notes.md}\`.`,
     '> This contains no personal preferences and no other project folders.',
+    `> Project memory is facts-only. Lessons, gotchas, and improvements live in \`memory/town/LEARNINGS.md\` under \`## project:${context.project}\`.`,
     '',
-    '## Tier 3 Memory Lookup',
-    `- Shared DB: \`memory/agent-memory-db\` (LanceDB via \`agent-memory-mcp\`).`,
+    '## Memory Lookup',
+    `- Town lessons: \`memory/town/LEARNINGS.md\` section \`## project:${context.project}\` (read-only projection; all agents may read it).`,
+    '- Shared DB: `memory/agent-memory-db` (LanceDB via `agent-memory-mcp`).',
     `- Query/recall only with tags: \`["${tag}"]\`.`,
     '- Never query shared memory without this project tag.',
     '- Only master/ops may store memory; workers propose evidence-backed learnings in their reports.',

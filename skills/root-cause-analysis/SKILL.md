@@ -31,4 +31,4 @@ Find the cause that, when fixed, prevents recurrence - not just the symptom.
 ## AI-town guardrails
 - Read code/logs before changing behavior.
 - Add/adjust tests when fixing regressions.
-- Record durable learnings in project memory only through memory-write gate.
+- Record durable lessons and improvements in `memory/town/LEARNINGS.md` only through the memory write-gate; keep project memory facts-only.

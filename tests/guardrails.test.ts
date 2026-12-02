@@ -161,6 +161,48 @@ describe('OpenCode guardrail plugin rules', () => {
   });
 
 
+  it('enforces Memory Write-Gate for town memory', () => {
+    const townTarget = `${rootDir}\\memory\\town\\LEARNINGS.md`;
+    for (const role of ['builder', 'scout', '']) {
+      assert.throws(
+        () =>
+          checkToolExecuteBefore({
+            tool: 'write',
+            args: { filePath: townTarget },
+            homeDir,
+            rootDir,
+            userPrefsDir,
+            role,
+          }),
+        /Memory Write-Gate/,
+      );
+    }
+    for (const role of ['master', 'ops']) {
+      assert.doesNotThrow(() =>
+        checkToolExecuteBefore({
+          tool: 'write',
+          args: { filePath: townTarget },
+          homeDir,
+          rootDir,
+          userPrefsDir,
+          role,
+        }),
+      );
+    }
+    assert.throws(
+      () =>
+        checkToolExecuteBefore({
+          tool: 'bash',
+          args: { command: `Set-Content ${townTarget} "x"` },
+          homeDir,
+          rootDir,
+          userPrefsDir,
+          role: 'builder',
+        }),
+      /Memory Write-Gate/,
+    );
+  });
+
   it('enforces Memory Write-Gate for agent-memory-db and fallback path args', () => {
     const dbTarget = `${rootDir}\\memory\\agent-memory-db\\data.lance`;
     assert.throws(

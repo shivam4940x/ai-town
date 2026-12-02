@@ -28,7 +28,7 @@ Options:
   --root <dir>             AI Town root (default: repository root)
   --out <dir>              Output directory (default: memory/graph)
   --user-dir <dir>         Personal preferences root (default: .personal)
-  --kind <kind>            skill | project | preference | agent-memory
+  --kind <kind>            skill | project | town | preference | agent-memory
   --project <name>         Only nodes tagged project:<name>
   --limit <n>              Max results for list/query (default 20)
   --days <n>               Journey window (default 30)
@@ -133,7 +133,7 @@ function renderReport(graph: LearningGraph): string {
     '',
     `Generated: ${graph.generatedAt}`,
     '',
-    '> Derived view of ai-town skills, project memory, preferences, and Tier 3 agent memory.',
+    '> Derived view of ai-town skills, project facts, town lessons, preferences, and Tier 3 agent memory.',
     '> Rebuild with `bun scripts/memory-graph.ts build`; this file is local and gitignored.',
     '',
     '## Stats',
@@ -264,7 +264,7 @@ function printJourney(graph: LearningGraph, days: number): void {
       .join(', ');
     console.log(`${day.date}  ${bar.padEnd(24)} ${String(day.total).padStart(2)}  ${detail}`);
   }
-  console.log('\nLegend: █ = learning events that day (skills + Tier 3 memories + refreshed project memory).');
+  console.log('\nLegend: █ = learning events that day (skills + town lessons + Tier 3 memories + refreshed project memory).');
 }
 
 async function main(argv: string[]): Promise<number> {

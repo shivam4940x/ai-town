@@ -8,15 +8,18 @@ No new databases are introduced; all memory is plain Markdown files or the exist
 ## Tier Overview
 
 ```
-Personal  →  Project  →  Agent  →  Session
+Personal  →  Project + Town  →  Agent  →  Session
 ```
+
+Project memory holds **facts**. Town memory holds **lessons and improvements**. Both are readable by every agent.
 
 | Tier | Location | Writer | Reader | Lifetime |
 |------|----------|--------|--------|----------|
-| **1 — Personal** | `<AI_TOWN_ROOT>/.personal/preferences/*.md` | User only | All agents (read-only) | Long-lived / stable |
-| **2 — Project** | `memory/projects/<name>/notes.md` | `master` / `ops` | All agents | Per-project, evolves over time |
-| **3 — Agent** | `memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`, one shared DB) | `master` / `ops` | All agents | Persistent, tagged by project |
-| **4 — Session** | `.personal/context/personal-context.md`, `temp/tasks/`, `temp/reports/` | All agents | All agents | Ephemeral (gitignored) |
+| **1 - Personal** | `<AI_TOWN_ROOT>/.personal/preferences/*.md` | User only | All agents (read-only) | Long-lived / stable |
+| **2 - Project** | `memory/projects/<name>/{README,notes}.md` | `master` / `ops` | All agents | Per-project facts, evolves over time |
+| **2 - Town** | `memory/town/LEARNINGS.md` | `master` / `ops` | All agents | Shared lessons and improvements |
+| **3 - Agent** | `memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`, one shared DB) | `master` / `ops` | All agents | Persistent semantic index, tagged by project |
+| **4 - Session** | `.personal/context/personal-context.md`, `temp/tasks/`, `temp/reports/` | All agents | All agents | Ephemeral (gitignored) |
 
 ---
 
@@ -49,11 +52,11 @@ Agents check `updated:` on load; if `stale_after_days` has elapsed, flag the fil
 
 ---
 
-## Tier 2 — Project Notes
+## Tier 2 - Project Facts
 
 **Path:** `memory/projects/<project-name>/notes.md`
 
-Human- and agent-readable notes per project: architectural decisions, non-obvious invariants, known caveats.
+Human- and agent-readable facts per project: purpose, architecture, non-obvious invariants, current state, and outstanding work. This file must stay project-specific; lessons, gotchas, and improvements belong in town memory.
 
 **Freshness frontmatter** (optional, recommended):
 ```yaml
@@ -69,15 +72,14 @@ stale_after_days: 30
 ## Module Notes
 - Architectural decisions, invariants, non-obvious caveats.
 
-## Learnings & Gotchas
-<!-- FailureCapture: Symptom → Root Cause → Prevention -->
-<!-- Errata: Recurring trap + where it appears -->
+## Outstanding / Blocked
+- Current project work and blockers.
 ```
 
 > [!WARNING]  
-> **Write-gate policy:** Only `master` or `ops` roles may write to `memory/projects/`; `builder` and `scout` are read-only. This policy applies town-wide, but the checked-in OpenCode guardrail technically enforces it only in OpenCode. Enforcement in other harnesses varies; never assume it is technically enforced everywhere.
+> **Write-gate policy:** Only `master` or `ops` roles may write to `memory/projects/` or `memory/town/`; `builder` and `scout` are read-only. This policy applies town-wide, but the checked-in OpenCode guardrail technically enforces it only in OpenCode. Enforcement in other harnesses varies; never assume it is technically enforced everywhere.
 
-**When using the shared `agent-memory-db/`:** Always tag every `store` call with `project:<name>` and filter `search` by `tags: ["project:<name>"]` to prevent cross-project contamination.
+**When using the shared `agent-memory-db/`:** Always tag every `store` call with `project:<name>` and filter `search` by `tags: ["project:<name>"]` to prevent cross-project contamination. Lessons still land in town memory first.
 
 **Reading project context:** `bun scripts/project-context.ts --project <name>` prints a read-only projection of only that project's `README.md` and `notes.md`, plus the exact `project:<name>` lookup instruction. It rejects invalid names and any symlink/path escape, flags stale or invalid freshness metadata, and bounds output size. A missing project folder is not an error: the CLI prints a no-memory projection and exits 0. Freshness warnings are emitted once in the Markdown/JSON stdout payload (stderr is reserved for actual errors). Task briefs must include only this output - never personal preferences or neighboring project notes.
 
@@ -85,7 +87,28 @@ stale_after_days: 30
 
 ---
 
-## Tier 3 — Shared Agent Memory (MCP)
+## Tier 2 - Town Memory
+
+**Path:** `memory/town/LEARNINGS.md` (tracked in git)
+
+The shared learning layer for every agent. It holds durable lessons, gotchas, and improvements with their symptom, root cause, prevention, and verification. Entries stay attached to their origin with a `project:<name>` section, but they are readable by every agent and every project.
+
+```markdown
+## project:<name>
+- **YYYY-MM-DD - symptom** Root cause: ... Prevention: ... Verification: ... _(source: ..., confidence: ...)_
+
+## town
+- Cross-project lessons that are not tied to one project.
+```
+
+- Only `master` and `ops` may write town memory; all agents read it.
+- Project memory stays facts-only. Do not append lessons to `memory/projects/<name>/notes.md`.
+- The learning curator appends here automatically (see below).
+- Keep entries small, evidence-backed, and non-secret.
+
+---
+
+## Tier 3 - Shared Agent Memory (MCP)
 
 **Path:** `memory/agent-memory-db/` — the **only** agent-memory database for the town.
 
@@ -93,6 +116,7 @@ Managed via `agent-memory-mcp` (LanceDB). Binary data and vector-index files —
 
 **Rules:**
 - Every harness (opencode, kilo, pi, hermes, claude, agy/gemini) MUST set `MEMORY_DB_PATH={{AI_TOWN_ROOT}}/memory/agent-memory-db`. Harness-private or per-project DBs are not allowed.
+- Durable lessons and improvements live in `memory/town/LEARNINGS.md` first. A Tier 3 learning proposal also writes a compact structured copy here for semantic recall; the DB is not the only home for a lesson.
 - Always include `project:<name>` in `tags` on every `store`, and filter `search`/`recall` with `tags: ["project:<name>"]`.
 - Only `master` and `ops` roles may write memory; `builder` and `scout` are read-only.
 - At session start, `recall` relevant topics before acting; at session end, `store`/`store_batch` durable decisions, fixes, and gotchas.
@@ -131,6 +155,7 @@ Session files are transient and cleared between task cycles. The guardrail plugi
 |--------|-----------|
 | `skills/*/SKILL.md` | `skill` |
 | `memory/projects/<name>/{README,notes}.md` | `project` |
+| `memory/town/*.md` | `town` |
 | `.personal/preferences/*.md` | `preference` |
 | Tier 3 `agent-memory-mcp` entries | `agent-memory` |
 
@@ -154,10 +179,10 @@ bun scripts/memory-graph.ts journey --days 14
 
 The curator turns evidence into durable memory without letting a report write wherever it wants.
 
-1. **Review** - `bun scripts/learning.ts review` scans recent `temp/reports/*.md` for explicit `## Learning Proposal` blocks and writes a pending JSON file under `memory/learning/pending/`. It never writes Tier 2/3.
-2. **Apply** - `bun scripts/learning.ts apply memory/learning/pending/<file>.json --role master` validates the role (`master`/`ops` only), redacts secrets/paths, skips duplicates, backs up the target, and appends a ledger entry. A fully applied proposal moves to `memory/learning/applied/`; use `--dry-run` to preview.
+1. **Review** - `bun scripts/learning.ts review` scans recent `temp/reports/*.md` for explicit `## Learning Proposal` blocks and writes a pending JSON file under `memory/learning/pending/`. It never writes town memory or the DB.
+2. **Apply** - `bun scripts/learning.ts apply memory/learning/pending/<file>.json --role master` validates the role (`master`/`ops` only), redacts secrets/paths, skips duplicates, backs up the target, and appends a ledger entry. Every proposal lands in `memory/town/LEARNINGS.md`; a Tier 3 proposal also stores a compact entry in the shared DB. A fully applied proposal moves to `memory/learning/applied/`; use `--dry-run` to preview.
 3. **Reject** - `bun scripts/learning.ts reject memory/learning/pending/<file>.json --reason "why"` moves a proposal to `memory/learning/rejected/` without touching memory, keeping an audit trail.
-4. **Rollback / prune** - `bun scripts/learning.ts rollback <ledger-id>` restores a Tier 2 file only when it has not drifted. `bun scripts/learning.ts prune` lists stale/isolated memory and deletes nothing.
+4. **Rollback / prune** - `bun scripts/learning.ts rollback <ledger-id>` restores a town-memory file only when it has not drifted. For a Tier 3 apply, delete the matching DB entry separately if needed. `bun scripts/learning.ts prune` lists stale/isolated memory and deletes nothing.
 
 Proposal template inside a report:
 
@@ -172,7 +197,7 @@ Proposal template inside a report:
 - **Confidence:** high | medium | low
 ```
 
-Tier 2 entries append under `## Learnings & Gotchas` in that project's `notes.md`. Tier 3 entries (`Suggested tier: 3`, or project scope `global`) are stored through `agent-memory-mcp` with `project:<name>` tags. `memory/learning/` is gitignored except that it should be backed up alongside the DB if it matters.
+Every proposal appends under its `## project:<name>` (or `## town`) section in `memory/town/LEARNINGS.md`. Tier 3 entries (`Suggested tier: 3`, or project scope `global`) are additionally stored through `agent-memory-mcp` with `project:<name>` tags. `memory/learning/` is gitignored except that it should be backed up alongside the DB if it matters.
 
 ---
 
@@ -191,7 +216,7 @@ Before an agent acts on a Tier 1 or Tier 2 file, it should:
 
 - **Single canonical DB:** only `memory/agent-memory-db/` is allowed. Doctor/scan-conflicts fail on stray `agent-memory-db/` directories elsewhere in the repo.
 - **No isolated project DBs:** project folders under `memory/projects/<name>/` should use Markdown notes and the shared tagged DB; do not create `memory/projects/<name>/agent-memory-db/`.
-- **Placement test:** put stable user preferences in Tier 1, project decisions/gotchas in Tier 2, reusable cross-session facts in Tier 3 with `project:<name>` tags, and transient handoffs in Tier 4 `temp/`.
+- **Placement test:** put stable user preferences in Tier 1, project facts in project memory, lessons/gotchas/improvements in town memory, reusable cross-session facts in Tier 3 with `project:<name>` tags, and transient handoffs in Tier 4 `temp/`.
 - **Boundary check:** never store secrets, credentials, tokens, or private production data in any memory tier; redact before storing/reporting.
 
 ## Zero New Databases

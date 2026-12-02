@@ -7,11 +7,11 @@ import { checkFreshness, parseSimpleFrontmatter } from './memory.js';
  * Native learning graph for ai-town memory.
  *
  * The graph is a derived, read-only view over what the town has actually
- * learned: skills, project memory, personal preferences, and Tier 3
- * agent-memory entries. Nothing here writes memory.
+ * learned: skills, project memory, town memory, personal preferences, and
+ * Tier 3 agent-memory entries. Nothing here writes memory.
  */
 
-export type LearningNodeKind = 'skill' | 'project' | 'preference' | 'agent-memory';
+export type LearningNodeKind = 'skill' | 'project' | 'town' | 'preference' | 'agent-memory';
 
 export interface LearningNode {
   id: string;
@@ -280,6 +280,40 @@ function readProjectNodes(
   return nodes;
 }
 
+function readTownNodes(root: string, now: Date, warnings: string[]): LearningNode[] {
+  const townDir = path.join(root, 'memory', 'town');
+  if (!fs.existsSync(townDir)) return [];
+  const nodes: LearningNode[] = [];
+  for (const entry of fs.readdirSync(townDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.md')) continue;
+    const file = path.join(townDir, entry.name);
+    try {
+      const text = fs.readFileSync(file, 'utf8');
+      const fm = parseSimpleFrontmatter(text);
+      const body = stripFrontmatter(text);
+      const tags = ['tier:town', 'scope:town', ...parseList(fm.tags)];
+      nodes.push(
+        makeNode({
+          id: nodeId('town', entry.name.replace(/\.md$/i, '')),
+          kind: 'town',
+          title: `town/${entry.name}`,
+          category: 'town',
+          body,
+          relativePath: relativePath(root, file),
+          timestamp: readTimestamp(file, fm.updated, now),
+          tags,
+          related: parseList(fm.related),
+          stale: checkFreshness(file, 30).stale,
+          meta: { file: entry.name },
+        }),
+      );
+    } catch (err) {
+      warnings.push(`town ${entry.name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return nodes;
+}
+
 function readPreferenceNodes(
   root: string,
   userPrefsDir: string,
@@ -522,7 +556,7 @@ function buildTimeline(nodes: LearningNode[], now: Date): LearningTimelineDay[] 
     const day = days.get(date) ?? { date, skills: 0, memories: 0, total: 0 };
     day.total += 1;
     if (node.kind === 'skill') day.skills += 1;
-    if (node.kind === 'agent-memory') day.memories += 1;
+    if (node.kind === 'agent-memory' || node.kind === 'town') day.memories += 1;
     days.set(date, day);
   }
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
@@ -537,6 +571,7 @@ export function buildLearningGraph(opts: BuildLearningGraphOptions): LearningGra
   const nodes = [
     ...readSkillNodes(root, now, warnings),
     ...readProjectNodes(root, now, opts.excludeExampleProject !== false, warnings),
+    ...readTownNodes(root, now, warnings),
     ...readPreferenceNodes(root, userPrefsDir, now, warnings),
     ...readAgentMemoryNodes(opts.agentMemory ?? [], now),
   ].sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));

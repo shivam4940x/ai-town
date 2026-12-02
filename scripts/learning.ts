@@ -22,11 +22,11 @@ const USAGE = `Usage: bun scripts/learning.ts <command> [options]
 
 Commands:
   review                   Scan temp/reports for explicit Learning Proposal blocks
-  apply <proposal.json>    Apply a reviewed proposal to Tier 2/Tier 3 memory
+  apply <proposal.json>    Apply a reviewed proposal to town memory (and Tier 3 if requested)
   reject <proposal.json>   Move a proposal out of pending/ without applying it
   status                   Pending proposals, ledger counts, stale memory, graph
   ledger                   Print the append-only learning ledger
-  rollback <ledger-id>     Restore a Tier 2 file from its pre-apply backup
+  rollback <ledger-id>     Restore a town-memory file from its pre-apply backup
   prune                    List stale/isolated memory to review (report-only)
 
 Options:

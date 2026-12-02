@@ -44,7 +44,7 @@ Harnesses only assume the roles explicitly configured for them in `.personal/loc
 
 1. **Configuration Gate:** If `roles` in `.personal/local.config.json` is empty (`{}`), prompt the user to choose a `master` and configure roles, harness support, and personalizations before delegating tasks.
 2. **Single-Writer Rule:** Only one writer may edit a given Git working tree at a time. Parallel writers must use separate `git worktree` checkouts.
-3. **Memory Write-Gate:** Only harnesses explicitly granted memory-write roles (`master` or `ops`) may write to `agent-memory-mcp` or `memory/projects/<name>/notes.md`. Builders and Scouts are read-only on `memory/`.
+3. **Memory Write-Gate:** Only harnesses explicitly granted memory-write roles (`master` or `ops`) may write to `agent-memory-mcp`, `memory/projects/<name>/notes.md`, or `memory/town/LEARNINGS.md`. Builders and Scouts are read-only on `memory/`.
 4. **Handoff Protocol:** All delegated work uses numbered Markdown briefs in `temp/tasks/<id>-<role>.md` and writes results to `temp/reports/<id>-<role>.md`.
 5. **User Response Logging & Side-Panel Delivery (All Harnesses, Repo-Wide Rule):** Across all AI harnesses (`agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude`), whenever a human user interacts, save every final user-facing response inside `temp/responses/` using `dd-mm-yyyy/hh-mm-ss-<title>.md` (or `dd-mm-yyyy/hh-mm-ss.md` if untitled; hyphens replace `:` because Windows forbids `:` in filenames). **Never record A2A (agent-to-agent) responses** (`hc send`, subagent replies, `temp/tasks/`, `temp/reports/`) in `temp/responses/`. When inside Herdr (`hc`), also send/display user-facing outputs in the adjacent panel (`hc ls` / `hc send`) so they are easy to copy. Do not append the response in the panel, instead overwirte the response.
 6. **Device Availability Check:** Before dispatching, check `temp/device-status.json` (or `hc ls`) and skip unavailable harnesses gracefully on secondary machines.
@@ -72,12 +72,14 @@ Harnesses only assume the roles explicitly configured for them in `.personal/loc
 - `skills/` — Shared skills for all harnesses
 - `mcp/` — Shared MCP server definitions (`mcp.json`)
 - `plugins/` — Shared plugins and extensions
-- `memory/` — Shared retrieved data, notes, and per-project memory (`memory/projects/<project>/`, gitignored except `_example/`)
+- `memory/` — Shared memory: project facts in `memory/projects/<project>/` (gitignored except `_example/`), shared lessons in `memory/town/`, and the shared agent-memory DB (`memory/agent-memory-db/`)
 - `scripts/` — Setup, sync, and diagnostic scripts (`bootstrap.ts`, `doctor.ts`, `sync-configs.ts`, `scan-conflicts.ts`, `manifest.ts`, `event-log.ts`, `report.ts`, `common.ts`)
 - `temp/` — Ephemeral task briefs (`tasks/`), agent reports (`reports/`), saved responses (`responses/`), and `device-status.json` (gitignored)
 
-## Per-Project Memory Rules
+## Memory Rules
 
-- Markdown project context lives in `memory/projects/<project-name>/` (`README.md` + `notes.md`). Structured memory lives in **one shared DB**: `memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`). Do not create harness-private or per-project `agent-memory-db/` directories.
+- **Project memory is facts-only.** Markdown project context lives in `memory/projects/<project-name>/` (`README.md` + `notes.md`) and describes purpose, architecture, invariants, current state, and blockers. Do not put lessons, gotchas, or improvement ideas in project notes.
+- **Town memory holds lessons and improvements.** Durable lessons/gotchas and process improvements live in `memory/town/LEARNINGS.md`, organized under `## project:<name>` sections, and are readable by every agent in every project. `master`/`ops` write it; everyone reads it.
+- Structured memory lives in **one shared DB**: `memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`). Do not create harness-private or per-project `agent-memory-db/` directories.
 - Every harness MUST set `MEMORY_DB_PATH={{AI_TOWN_ROOT}}/memory/agent-memory-db`. On session start, `recall` relevant topics; on `store`, always tag `project:<name>` and filter `search` by `tags: ["project:<name>"]` so projects never contaminate each other.
 - **Typed memory convention (optional, lightweight):** when storing durable facts in `agent-memory-mcp`, include `project:<name>` plus a type tag such as `type:decision`, `type:bugfix`, `type:preference`, `type:pattern`, `type:proposal`, or `type:incident`; add `status:*`/`source:*` only when useful. Keep entries small, factual, and non-secret.

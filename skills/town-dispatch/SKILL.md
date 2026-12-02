@@ -46,7 +46,7 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 1. **Preflight**: confirm `roles` configured, check `hc ls` / `temp/device-status.json`, and run `bun scripts/scan-conflicts.ts --json` before risky fanout/dispatch.
 2. **Write brief** in `temp/tasks/` with clear scope, constraints, output path, deadline, and claim/report schema when using fanout. If the task targets a project with memory, run `bun scripts/project-context.ts --project <name> --strict-freshness` and include **only that output** in the brief. If strict mode exits 2, keep the omission warning in the brief, do not rely on omitted files, and proceed without that memory only when the task does not depend on it. Never paste personal preferences, neighboring project notes, or unfiltered shared memory into a brief.
 3. **Dispatch** via `hc send <pane-or-session> -- "Read and execute <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md"`.
-4. **Collect reports** from `temp/reports/`. For fanout/critic panels, dedupe claims, mark conflicts, and run a skeptic pass when stakes are high. Worker reports may propose learnings, but only `master`/`ops` verify and promote them into Tier 2/3 memory.
+4. **Collect reports** from `temp/reports/`. For fanout/critic panels, dedupe claims, mark conflicts, and run a skeptic pass when stakes are high. Worker reports may propose learnings, but only `master`/`ops` verify and promote them into town memory (`memory/town/LEARNINGS.md`), plus a Tier 3 copy when useful.
 5. **Refresh Graph:** After repository changes are complete and the writer has handed off, always dispatch a dedicated Graph Refresh brief to pi/kilo/any available harness — never run a Graphify write yourself. It runs `graphify update <repo-root>` (or extract + cluster-only when none exists) and records the command/result. Completion criterion: the refresh exits 0 (or reports no changes) and the subagent report contains the exact command and result. Never run this concurrently with a writer in the same worktree.
 6. **Close** by acknowledging completion and persisting durable learnings if memory-worthy (following the town's memory write-gate: only master/ops roles write to `memory/`).
 
@@ -102,7 +102,7 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 - **Verification:** <command/test that proves it>
 - **Confidence:** high / medium / low
 
-> Optional and evidence-backed only. Do not persist one-off corrections or global personal preferences to project memory; only master/ops promote after review.
+> Optional and evidence-backed only. Do not persist one-off corrections or global personal preferences to project memory; project facts stay in project memory and lessons/improvements go to `memory/town/LEARNINGS.md`. Only master/ops promote after review.
 ```
 
 ## Herdr (`hc`) Dispatch Rules

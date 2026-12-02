@@ -76,7 +76,7 @@ Example role assignment (using Claude Code as Master and OpenCode as Builder):
 - `.personal/` — Gitignored device-local config, user preferences, and generated personal context
 - [`mcp/mcp.json`](./mcp/mcp.json) — Shared MCP server template (`agent-memory`, `context7`, `caveman`)
 - [`skills/`](./skills/) — Shared agent skills (linked at `.agents/skills`)
-- [`memory/`](./memory/README.md) — Local per-project memory (`memory/projects/*` is gitignored except [`_example/`](./memory/projects/_example/README.md); `agent-memory-db/` is gitignored)
+- [`memory/`](./memory/README.md) — Shared memory: project facts (`memory/projects/*`, gitignored except [`_example/`](./memory/projects/_example/README.md)), town lessons (`memory/town/`), and the shared `agent-memory-db/` (gitignored)
 - [`scripts/`](./scripts/) — `bootstrap.ts`, `sync-configs.ts`, `doctor.ts`, and `common.ts`
 - `temp/` — Ephemeral task briefs (`tasks/`), reports (`reports/`), saved responses (`responses/`), and `device-status.json` (gitignored)
 

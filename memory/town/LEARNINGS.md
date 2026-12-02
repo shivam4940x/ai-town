@@ -1,0 +1,28 @@
+---
+updated: 2026-12-02
+stale_after_days: 30
+---
+
+# Town Memory - Learnings
+
+> Durable lessons and improvements shared across all agents. Project memory holds project facts only.
+
+## project:gm
+
+- **2026-12-02 - `@/*` alias points to the repo root** Root cause: `tsconfig.json` maps `@/*` to the repository root, not `src/`. Prevention: import `src/` code as `@/src/...`. _(source: project memory migration, confidence: high)_
+- **2026-12-02 - lint is pre-existing broken** Root cause: `eslint-plugin-react@7.37.5` is incompatible with `eslint@10.9.1` while linting `eslint.config.mjs`. Prevention: rely on `pnpm exec tsc --noEmit` and `pnpm build` until the plugin/toolchain is fixed; do not "fix" unrelated config blindly. _(source: project memory migration, confidence: high)_
+- **2026-12-02 - Tailwind v4 native utilities** Root cause: v3 habits lead to arbitrary-value classes where a native scale exists. Prevention: follow Tailwind v4 conventions (`w-25` over `w-[100px]`, `rounded-full`, `bg-black/6`, etc.); use arbitrary values only when no native equivalent exists. _(source: project memory migration, confidence: high)_
+- **2026-12-02 - Next.js 16 breaking changes** Root cause: Next.js 16.3.4 has breaking changes relative to older training data; `src/app/layout.tsx` uses ambient `LayoutProps<"/">`. Prevention: verify against `node_modules/next/dist/docs/` before using a Next.js API; do not assume older-version behavior. _(source: project memory migration, confidence: high)_
+
+## project:soul
+
+- **2026-12-02 - build order matters** Root cause: shared packages (config, database, utils, email) must be built before apps. Prevention: always run `pnpm bootstrap` first; never skip straight to `pnpm dev`. _(source: project memory migration, confidence: high)_
+- **2026-12-02 - money is stored in paise** Root cause: all prices are integer minor units, so raw multiplication or division produces x100 display bugs. Prevention: use `@soul/utils` money helpers; never divide or multiply raw DB values in components. _(source: project memory migration, confidence: high)_
+
+## project:ai-town
+
+- **2026-12-02 - borrow patterns, not products** Root cause: adopting another system's runtime, hooks, or daemon payloads adds maintenance and weakens harness neutrality. Prevention: adapt patterns only; keep ai-town harness-neutral and Windows-first. _(source: project memory migration, confidence: high)_
+- **2026-12-02 - redact before sharing diagnostics** Root cause: reports and logs can leak tokens, emails, or local paths. Prevention: run deterministic pattern-based redaction before sharing; review the result. _(source: project memory migration, confidence: high)_
+- **2026-12-02 - managed manifest scope matters** Root cause: adding a managed directory or file without updating manifest scope leaves drift checks blind. Prevention: update `MANAGED_DIRS` and refresh the manifest after adding managed files. _(source: project memory migration, confidence: high)_
+- **2026-12-02 - guardrail shell-string false positives** Root cause: the guardrail blocks shell strings containing sensitive path names such as `.ssh`. Prevention: use the file write tool or avoid literal sensitive strings in commands. _(source: project memory migration, confidence: high)_
+- **2026-12-02 - RTK and git command rewriting** Root cause: RTK can rewrite `git diff` to `caveman shrink` and trigger a PowerShell parser error. Prevention: use `rtk bypass git ...` when raw git output is required. _(source: project memory migration, confidence: high)_

@@ -52,6 +52,11 @@ describe('learning graph', () => {
     );
     write(
       root,
+      'memory/town/LEARNINGS.md',
+      `---\nupdated: 2020-01-01\nstale_after_days: 30\n---\n# Town Memory\n\n## project:demo\n- Graph refresh runs after the writer finishes.\n`,
+    );
+    write(
+      root,
       '.personal/preferences/OPERATIONAL_PREFERENCES.md',
       `---\nupdated: 2026-11-01\nstale_after_days: 90\n---\nUse conventional commits and verify builds.`,
     );
@@ -71,15 +76,17 @@ describe('learning graph', () => {
       ],
     });
 
-    assert.equal(graph.stats.nodes, 6);
+    assert.equal(graph.stats.nodes, 7);
     assert.deepEqual(graph.stats.byKind, {
       'agent-memory': 1,
       preference: 1,
       project: 2,
       skill: 2,
+      town: 1,
     });
-    assert.equal(graph.stats.stale, 2);
+    assert.equal(graph.stats.stale, 3);
     assert.ok(graph.nodes.filter((node) => node.kind === 'project').every((node) => node.stale));
+    assert.ok(graph.nodes.some((node) => node.kind === 'town' && node.stale));
     assert.ok(graph.edges.some((edge) => edge.kind === 'explicit'));
     assert.ok(
       graph.edges.some(

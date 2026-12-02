@@ -244,10 +244,10 @@ function checkShellCommand(command: any, ctx: any) {
     }
     if (
       !ALLOWED_MEMORY_ROLES.has(ctx.role) &&
-      /(?:^|[\s"'`\\/])memory[\\/]projects(?:[\\/]|$)/i.test(cmd)
+      /(?:^|[\s"'`\\/])memory[\\/](?:projects|town)(?:[\\/]|$)/i.test(cmd)
     ) {
       throw new Error(
-        `Blocked by ai-town Memory Write-Gate: role "${ctx.role || 'unassigned'}" cannot write inside memory/projects/ (requires master or ops).`,
+        `Blocked by ai-town Memory Write-Gate: role "${ctx.role || 'unassigned'}" cannot write inside memory/projects/ or memory/town/ (requires master or ops).`,
       );
     }
   }
@@ -297,6 +297,7 @@ export function checkToolExecuteBefore({
   const paths = extractToolPaths(args);
   const prefsDir = path.resolve(userPrefsDir, 'preferences');
   const projectMemoryDir = rootDir ? path.resolve(rootDir, 'memory', 'projects') : '';
+  const townMemoryDir = rootDir ? path.resolve(rootDir, 'memory', 'town') : '';
   const memoryDbDir = rootDir ? path.resolve(rootDir, 'memory', 'agent-memory-db') : '';
   const reportsDir = rootDir ? path.resolve(rootDir, 'temp', 'reports') : '';
   const worktreeRequired = env?.AI_TOWN_WORKTREE_REQUIRED === '1';
@@ -324,6 +325,16 @@ export function checkToolExecuteBefore({
       ) {
         throw new Error(
           `Blocked by ai-town Memory Write-Gate: role "${normalizedRole || 'unassigned'}" cannot write to memory/projects/ ("${rawPath}"). Only master or ops may write.`,
+        );
+      }
+      if (
+        townMemoryDir &&
+        resolved &&
+        isInsideDir(resolved, townMemoryDir) &&
+        !ALLOWED_MEMORY_ROLES.has(normalizedRole)
+      ) {
+        throw new Error(
+          `Blocked by ai-town Memory Write-Gate: role "${normalizedRole || 'unassigned'}" cannot write to memory/town/ ("${rawPath}"). Only master or ops may write.`,
         );
       }
       if (

@@ -12,8 +12,9 @@ import type { AgentMemoryStoreRequest } from './agent-memory-client.js';
  * Curator for ai-town learning.
  *
  * Reports are the raw experience; the curator turns explicit, evidence-backed
- * `## Learning Proposal` blocks into durable Tier 2/Tier 3 memory. It never
- * invents lessons and never deletes memory without an explicit rollback.
+ * `## Learning Proposal` blocks into durable town memory, optionally mirrored
+ * as a Tier 3 structured entry. It never invents lessons and never deletes
+ * memory without an explicit rollback.
  */
 
 export type LearningConfidence = 'high' | 'medium' | 'low';
@@ -118,6 +119,9 @@ const APPLIED_DIR = path.join(LEARNING_DIR, 'applied');
 const REJECTED_DIR = path.join(LEARNING_DIR, 'rejected');
 const BACKUP_DIR = path.join(LEARNING_DIR, 'backups');
 const LEDGER_FILE = path.join(LEARNING_DIR, 'ledger.jsonl');
+const TOWN_DIR = path.join('memory', 'town');
+/** The single shared home for durable lessons and improvements. */
+const TOWN_LEARNINGS_FILE = path.join(TOWN_DIR, 'LEARNINGS.md');
 
 const KNOWN_FIELDS = new Set([
   'trigger',
@@ -170,7 +174,7 @@ function normalizeForCompare(value: string): string {
     .trim();
 }
 
-/** Reject roles that are not allowed to write Tier 2/Tier 3 memory. */
+/** Reject roles that are not allowed to write memory. */
 export function assertLearningRole(role: string | undefined): string {
   const normalized = (role ?? '').trim().toLowerCase();
   if (!normalized) {
@@ -237,12 +241,14 @@ function parseScope(raw: string | undefined): string | null {
   }
 }
 
-function parseTier(raw: string | undefined, project: string): LearningTier {
+function parseTier(raw: string | undefined): LearningTier {
   if (raw) {
     if (/\b3\b/.test(raw)) return 3;
     if (/\b2\b/.test(raw)) return 2;
   }
-  return project === 'town' ? 3 : 2;
+  // Every learning proposal lands in town memory; tier 3 is an opt-in
+  // structured copy in the shared DB, never a replacement for town memory.
+  return 2;
 }
 
 function parseConfidence(raw: string | undefined): LearningConfidence {
@@ -253,7 +259,7 @@ function parseConfidence(raw: string | undefined): LearningConfidence {
 }
 
 function parseTags(raw: string | undefined, project: string, tier: LearningTier): string[] {
-  const tags = new Set<string>([`project:${project}`, 'type:learning', `tier:${tier}`]);
+  const tags = new Set<string>([`project:${project}`, 'scope:town', 'type:learning', `tier:${tier}`]);
   for (const tag of (raw ?? '').split(',')) {
     const trimmed = tag.trim().replace(/^['"]|['"]$/g, '');
     if (trimmed) tags.add(trimmed);
@@ -302,7 +308,7 @@ export function extractLearningProposals(
     }
     const rootCause = collapse(fields.evidenced_root_cause ?? fields.root_cause ?? 'not recorded');
     const verification = collapse(fields.verification ?? '');
-    const tier = parseTier(fields.suggested_tier ?? fields.tier, project);
+    const tier = parseTier(fields.suggested_tier ?? fields.tier);
     const content = [
       `[project:${project}] ${symptom}`,
       `Root cause: ${rootCause}.`,
@@ -397,11 +403,16 @@ export function reviewLearningReports(opts: ReviewLearningOptions = {}): Learnin
   };
 }
 
-function addLearningBullet(text: string, bullet: string): string {
-  const heading = /^##[ \t]+Learnings & Gotchas[ \t]*$/m;
+function townSection(project: string): string {
+  return project === 'town' ? 'town' : `project:${project}`;
+}
+
+function addTownLearningBullet(text: string, bullet: string, project: string): string {
+  const section = townSection(project);
+  const heading = new RegExp(`^##[ \\t]+${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*$`, 'm');
   const match = heading.exec(text);
   if (!match) {
-    return `${text.trimEnd()}\n\n## Learnings & Gotchas\n${bullet}\n`;
+    return `${text.trimEnd()}\n\n## ${section}\n${bullet}\n`;
   }
   const afterHeading = match.index + match[0].length;
   const nextHeading = /\r?\n##[ \t]+\S/.exec(text.slice(afterHeading));
@@ -424,8 +435,8 @@ function bumpUpdated(text: string, date: string): string {
   return text.replace(fm[0], `---\n${nextBody}\n---`);
 }
 
-function newNotesFile(project: string, date: string): string {
-  return `---\nupdated: ${date}\nstale_after_days: 30\n---\n# ${project} — Notes\n\n## Learnings & Gotchas\n`;
+function newTownLearningsFile(date: string): string {
+  return `---\nupdated: ${date}\nstale_after_days: 30\n---\n# Town Memory - Learnings\n\n> Durable lessons and improvements shared across all agents. Project memory holds project facts only.\n`;
 }
 
 function backupFile(root: string, filePath: string, stamp: string): string | null {
@@ -493,7 +504,7 @@ export function validateLearningProposal(proposal: LearningProposal): string[] {
   return problems;
 }
 
-/** Apply a reviewed proposal to Tier 2/Tier 3. Refuses without a writing role. */
+/** Apply a reviewed proposal to town memory (and Tier 3 when requested). Refuses without a writing role. */
 export async function applyLearningProposal(opts: ApplyLearningOptions): Promise<ApplyLearningResult> {
   assertLearningRole(opts.role);
   const root = path.resolve(opts.root);
@@ -532,73 +543,81 @@ export async function applyLearningProposal(opts: ApplyLearningOptions): Promise
       content: redact(entry.content, root),
     };
 
-    if (entry.tier === 2) {
-      const projectDir = path.join(root, 'memory', 'projects', project);
-      const target = path.join(projectDir, 'notes.md');
-      const before = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : newNotesFile(project, date);
-      if (normalizeForCompare(before).includes(normalizeForCompare(symptom))) {
-        skipped.push({ entryId: entry.id, reason: 'already present in project notes' });
-        continue;
-      }
-      const next = bumpUpdated(
-        addLearningBullet(before, learningBullet(clean, date)),
-        date,
-      );
-      if (dryRun) {
-        applied.push({ entryId: entry.id, tier: 2, project, target: toPosix(path.relative(root, target)), memoryId: null, duplicate: false });
-        continue;
-      }
-      const backup = backupFile(root, target, stamp);
-      fs.mkdirSync(projectDir, { recursive: true });
-      atomicWriteText(target, next);
-      appendLedger(root, {
-        id: `led-${sha256(`${entry.id}:${now.toISOString()}`).slice(0, 12)}`,
-        at: now.toISOString(),
-        action: 'apply',
+    const townTarget = path.join(root, TOWN_LEARNINGS_FILE);
+    const townBefore = fs.existsSync(townTarget)
+      ? fs.readFileSync(townTarget, 'utf8')
+      : newTownLearningsFile(date);
+    if (normalizeForCompare(townBefore).includes(normalizeForCompare(symptom))) {
+      skipped.push({ entryId: entry.id, reason: 'already present in town memory' });
+      continue;
+    }
+    const townNext = bumpUpdated(
+      addTownLearningBullet(townBefore, learningBullet(clean, date), project),
+      date,
+    );
+    const townRelative = toPosix(path.relative(root, townTarget));
+
+    if (dryRun) {
+      applied.push({
         entryId: entry.id,
-        tier: 2,
+        tier: entry.tier,
         project,
-        target: toPosix(path.relative(root, target)),
-        beforeHash: backup ? sha256(before) : null,
-        afterHash: sha256(next),
+        target: townRelative,
         memoryId: null,
-        source: entry.source,
-        confidence: entry.confidence,
-        ...(backup ? { note: `backup:${backup}` } : {}),
+        duplicate: false,
       });
-      applied.push({ entryId: entry.id, tier: 2, project, target: toPosix(path.relative(root, target)), memoryId: null, duplicate: false });
-      appliedIds.add(entry.id);
       continue;
     }
 
-    if (!opts.agentMemoryStore) {
-      skipped.push({ entryId: entry.id, reason: 'Tier 3 writer unavailable (--no-agent-memory?)' });
-      continue;
+    const backup = backupFile(root, townTarget, stamp);
+    fs.mkdirSync(path.join(root, TOWN_DIR), { recursive: true });
+    atomicWriteText(townTarget, townNext);
+
+    let memoryId: string | null = null;
+    let note = backup ? `backup:${backup}` : '';
+    if (entry.tier === 3) {
+      if (opts.agentMemoryStore) {
+        try {
+          const stored = await opts.agentMemoryStore({
+            content: clean.content,
+            category: 'learning',
+            tags: clean.tags,
+          });
+          memoryId = stored.id;
+          note = [note, `db-memory:${stored.id}`].filter(Boolean).join(' ');
+        } catch (err) {
+          note = [note, `tier3-store-failed:${err instanceof Error ? err.message : String(err)}`]
+            .filter(Boolean)
+            .join(' ');
+        }
+      } else {
+        note = [note, 'tier3-store:skipped'].filter(Boolean).join(' ');
+      }
     }
-    if (dryRun) {
-      applied.push({ entryId: entry.id, tier: 3, project, target: 'memory/agent-memory-db', memoryId: null, duplicate: false });
-      continue;
-    }
-    const stored = await opts.agentMemoryStore({
-      content: clean.content,
-      category: 'learning',
-      tags: clean.tags,
-    });
+
     appendLedger(root, {
       id: `led-${sha256(`${entry.id}:${now.toISOString()}`).slice(0, 12)}`,
       at: now.toISOString(),
       action: 'apply',
       entryId: entry.id,
-      tier: 3,
+      tier: entry.tier,
       project,
-      target: 'memory/agent-memory-db',
-      beforeHash: null,
-      afterHash: sha256(clean.content),
-      memoryId: stored.id,
+      target: townRelative,
+      beforeHash: backup ? sha256(townBefore) : null,
+      afterHash: sha256(townNext),
+      memoryId,
       source: entry.source,
       confidence: entry.confidence,
+      ...(note ? { note } : {}),
     });
-    applied.push({ entryId: entry.id, tier: 3, project, target: 'memory/agent-memory-db', memoryId: stored.id, duplicate: false });
+    applied.push({
+      entryId: entry.id,
+      tier: entry.tier,
+      project,
+      target: townRelative,
+      memoryId,
+      duplicate: false,
+    });
     appliedIds.add(entry.id);
   }
 
@@ -659,7 +678,7 @@ export function rejectLearningProposal(root: string, file: string, reason?: stri
   return toPosix(path.relative(root, target));
 }
 
-/** Restore a Tier 2 file from its pre-apply backup. */
+/** Restore a town-memory file from its pre-apply backup. */
 export function rollbackLearningEntry(opts: {
   root: string;
   ledgerId: string;
@@ -670,15 +689,48 @@ export function rollbackLearningEntry(opts: {
   const ledger = readLearningLedger(root);
   const target = ledger.find((entry) => entry.id === opts.ledgerId && entry.action === 'apply');
   if (!target) throw new LearningError('not-found', `No applied ledger entry ${opts.ledgerId}`);
-  if (target.tier !== 2 || !target.target || !target.afterHash) {
+  if (!target.target || !target.afterHash) {
     throw new LearningError(
       'unsupported-rollback',
-      'Only Tier 2 applies can be rolled back here. For Tier 3 use agent-memory delete with the stored id.',
+      'This ledger entry has no restorable file. For DB-only writes use agent-memory delete with the stored id.',
     );
   }
   const backupNote = target.note?.startsWith('backup:') ? target.note.slice('backup:'.length) : '';
-  if (!backupNote) throw new LearningError('no-backup', `Ledger entry ${opts.ledgerId} has no backup`);
   const targetPath = path.join(root, target.target);
+  const rollbackId = `led-${sha256(`rollback:${opts.ledgerId}:${now.toISOString()}`).slice(0, 12)}`;
+
+  // First apply on a project may create the town-memory file with no pre-apply
+  // backup. Rollback can safely remove that file when it is still exactly what
+  // the apply wrote.
+  if (!backupNote && target.beforeHash === null) {
+    if (!fs.existsSync(targetPath)) throw new LearningError('target-missing', `Target is missing: ${target.target}`);
+    const currentHash = sha256(fs.readFileSync(targetPath, 'utf8'));
+    if (currentHash !== target.afterHash) {
+      throw new LearningError(
+        'drift',
+        'Target changed after this learning was applied; refusing to remove it.',
+      );
+    }
+    fs.unlinkSync(targetPath);
+    appendLedger(root, {
+      id: rollbackId,
+      at: now.toISOString(),
+      action: 'rollback',
+      entryId: target.entryId,
+      tier: target.tier,
+      project: target.project,
+      target: target.target,
+      beforeHash: target.afterHash,
+      afterHash: sha256(''),
+      memoryId: null,
+      source: target.source,
+      confidence: null,
+      note: `rollback-of:${target.id} created-file-removed`,
+    });
+    return { restored: target.target, ledgerId: opts.ledgerId, rollbackId };
+  }
+
+  if (!backupNote) throw new LearningError('no-backup', `Ledger entry ${opts.ledgerId} has no backup`);
   const backupPath = path.join(root, backupNote);
   if (!fs.existsSync(backupPath)) throw new LearningError('no-backup', `Backup is missing: ${backupNote}`);
   if (!fs.existsSync(targetPath)) throw new LearningError('target-missing', `Target is missing: ${target.target}`);
@@ -690,7 +742,6 @@ export function rollbackLearningEntry(opts: {
     );
   }
   fs.copyFileSync(backupPath, targetPath);
-  const rollbackId = `led-${sha256(`rollback:${opts.ledgerId}:${now.toISOString()}`).slice(0, 12)}`;
   appendLedger(root, {
     id: rollbackId,
     at: now.toISOString(),
@@ -735,22 +786,33 @@ export function learningStatus(root: string, now: Date = new Date()): LearningSt
   const applies = ledger.filter((entry) => entry.action === 'apply');
 
   const staleMemory: LearningStatus['staleMemory'] = [];
+  const projectFiles: string[] = [];
   const projectsDir = path.join(root, 'memory', 'projects');
   if (fs.existsSync(projectsDir)) {
     for (const project of fs.readdirSync(projectsDir, { withFileTypes: true })) {
       if (!project.isDirectory() || project.name === '_example') continue;
       for (const name of ['README.md', 'notes.md']) {
-        const file = path.join(projectsDir, project.name, name);
-        if (!fs.existsSync(file)) continue;
-        const freshness = checkFreshness(file, 30);
-        if (!freshness.stale) continue;
-        staleMemory.push({
-          path: toPosix(path.relative(root, file)),
-          updated: freshness.updated,
-          daysSinceUpdate: freshness.daysSinceUpdate,
-        });
+        projectFiles.push(path.join(projectsDir, project.name, name));
       }
     }
+  }
+  const townDir = path.join(root, TOWN_DIR);
+  if (fs.existsSync(townDir)) {
+    for (const entry of fs.readdirSync(townDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+        projectFiles.push(path.join(townDir, entry.name));
+      }
+    }
+  }
+  for (const file of projectFiles) {
+    if (!fs.existsSync(file)) continue;
+    const freshness = checkFreshness(file, 30);
+    if (!freshness.stale) continue;
+    staleMemory.push({
+      path: toPosix(path.relative(root, file)),
+      updated: freshness.updated,
+      daysSinceUpdate: freshness.daysSinceUpdate,
+    });
   }
 
   const graphFile = path.join(root, 'memory', 'graph', 'graph.json');
