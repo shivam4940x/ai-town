@@ -1,17 +1,17 @@
 # Graph Report - ai-town  (2026-12-03)
 
 ## Corpus Check
-- 168 files · ~233,545 words
+- 168 files · ~245,485 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 18 file(s) not represented in the graph (top: (none) 11, .woff2 2, .example 1)
 
 ## Summary
-- 1954 nodes · 3541 edges · 116 communities (111 shown, 5 thin omitted)
+- 1957 nodes · 3548 edges · 120 communities (115 shown, 5 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 41 edges (avg confidence: 0.82)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `4102bdc9`
+- Built from commit: `2c7c6157`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -39,7 +39,7 @@
 - harness-probes.yml
 - test_packaging.py
 - bootstrap.ts
-- json
+- test_claude.py
 - shutil
 - test_harnesses.py
 - test_opencode_adapter.py
@@ -93,7 +93,7 @@
 - with
 - plugin.json
 - test_frontmatter.py
-- context-provider.ts
+- scripts/learning.ts
 - @astrojs/starlight
 - post
 - scripts
@@ -131,6 +131,10 @@
 - site/tsconfig.json
 - test_markdown_tables.py
 - opencode-ci/package.json
+- applyLearningProposal
+- ai-town-kilo-guardrails.ts
+- extractToolPaths
+- resolveCommand
 
 ## God Nodes (most connected - your core abstractions)
 1. `getRootDir()` - 32 edges
@@ -139,42 +143,42 @@
 4. `normalizePathForCompare()` - 22 edges
 5. `applyLearningProposal()` - 21 edges
 6. `loadLocalConfig()` - 20 edges
-7. `frontmatter()` - 18 edges
-8. `run()` - 18 edges
+7. `run()` - 18 edges
+8. `frontmatter()` - 18 edges
 9. `compilerOptions` - 18 edges
 10. `verify()` - 17 edges
 
 ## Surprising Connections (you probably didn't know these)
+- `checkRolesConfig()` --calls--> `findMasterAgent()`  [EXTRACTED]
+  scripts/doctor.ts → scripts/common.ts
+- `checkEventLogHealth()` --calls--> `checkEventLog()`  [EXTRACTED]
+  scripts/doctor.ts → scripts/event-log.ts
+- `checkTownLoopState()` --calls--> `summarizeState()`  [EXTRACTED]
+  scripts/doctor.ts → scripts/town-loop.ts
 - `test_accepts_correlated_nonempty_read_results()` --calls--> `verify()`  [INFERRED]
   plugins/egm/tests/unit/test_opencode_trace_verifier.py → plugins/egm/tests/integration/opencode_trace_verifier.py
 - `test_accepts_last_text_part_from_multi_part_final_message()` --calls--> `verify()`  [INFERRED]
   plugins/egm/tests/unit/test_opencode_trace_verifier.py → plugins/egm/tests/integration/opencode_trace_verifier.py
-- `test_accepts_native_system_reminder_suffix()` --calls--> `verify()`  [INFERRED]
-  plugins/egm/tests/unit/test_opencode_trace_verifier.py → plugins/egm/tests/integration/opencode_trace_verifier.py
-- `test_host_rule_and_guide_keep_failure_and_artifact_contracts()` --calls--> `frontmatter()`  [EXTRACTED]
-  plugins/egm/tests/unit/test_cursor.py → plugins/egm/tests/unit/test_harnesses.py
-- `checkRolesConfig()` --calls--> `findMasterAgent()`  [EXTRACTED]
-  scripts/doctor.ts → scripts/common.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (116 total, 5 thin omitted)
+## Communities (120 total, 5 thin omitted)
 
 ### Community 0 - "common.ts"
-Cohesion: 0.11
-Nodes (15): AnyRecord, DEFAULT_INTEGRATIONS, EnvParseResult, LoadLocalConfigOptions, LocalConfigResult, MASTER_ROLE_ALIASES, REPO_ROOT, tempDirs (+7 more)
+Cohesion: 0.16
+Nodes (6): DEFAULT_INTEGRATIONS, REPO_ROOT, tempDirs, tempDirs, tempDirs, REPO_ROOT
 
 ### Community 1 - "doctor.ts"
 Cohesion: 0.05
-Nodes (41): resolveCommand(), args, availableAgents, Check, checkCoreClis(), checkEventLogHealth(), checkHarnesses(), checkOptionalClis() (+33 more)
+Nodes (36): args, availableAgents, Check, checkEventLogHealth(), checkRolesConfig(), checks, CheckState, checkTownLoopState() (+28 more)
 
 ### Community 2 - "lib/project-context.ts"
-Cohesion: 0.10
-Nodes (26): FreshnessResult, assertContained(), computeSha256(), DEFAULT_PROJECT_CONTEXT_MAX_CHARS, DEFAULT_PROJECT_STALE_AFTER_DAYS, finalizeBounded(), formatProjectContextMarkdown(), FormatProjectContextOptions (+18 more)
+Cohesion: 0.12
+Nodes (24): parseScope(), validateLearningProposal(), FreshnessResult, assertContained(), computeSha256(), DEFAULT_PROJECT_CONTEXT_MAX_CHARS, DEFAULT_PROJECT_STALE_AFTER_DAYS, finalizeBounded() (+16 more)
 
 ### Community 3 - "guardrails.test.ts"
-Cohesion: 0.13
+Cohesion: 0.12
 Nodes (19): applyCompactionContext, applyToolExecuteAfter, checkToolExecuteBefore, containsSecrets, core, CORE_RELATIVE, detectGitCheckoutKind, extractToolPaths (+11 more)
 
 ### Community 4 - "scan-conflicts.ts"
@@ -182,7 +186,7 @@ Cohesion: 0.12
 Nodes (26): ensureSkillsJunction(), getHomeDir(), normalizePathForCompare(), readJsonSafe(), checkDotEnv(), checkMemoryDb(), checkMemoryFreshness(), checkSkillsJunction() (+18 more)
 
 ### Community 5 - "createRuntimeAdapter"
-Cohesion: 0.30
+Cohesion: 0.28
 Nodes (9): createRuntimeAdapter(), probe(), requireSession(), resolveActiveRuntime(), spawnShell(), extractPipeErrorMessage(), formatManualCommand(), parseJsonSafe() (+1 more)
 
 ### Community 6 - "report.ts"
@@ -202,8 +206,8 @@ Cohesion: 0.09
 Nodes (23): devDependencies, @types/bun@^1.4.5, @types/node@^26.6.11, typescript@^7.0.2, typescript, name, private, scripts (+15 more)
 
 ### Community 10 - "lib/learning.ts"
-Cohesion: 0.06
-Nodes (66): main(), parseSince(), printProposal(), readOption(), readPositiveIntOption(), resolveRole(), resolveRoot(), run() (+58 more)
+Cohesion: 0.08
+Nodes (31): AgentMemoryStoreRequest, addTownLearningBullet(), APPLIED_DIR, AppliedLearning, ApplyLearningOptions, ApplyLearningResult, BACKUP_DIR, collapse() (+23 more)
 
 ### Community 11 - "event-log.ts"
 Cohesion: 0.20
@@ -215,11 +219,11 @@ Nodes (6): MEMORY_DB_PATH, agent-memory-mcp, {{HOME}}/.caveman/bin/caveman-mcp{{
 
 ### Community 15 - "pytest"
 Cohesion: 0.05
-Nodes (28): discovered_skills(), repo_root(), EvidenceError, _identifier(), _interval(), main(), _nonempty_file_output(), _object() (+20 more)
+Nodes (27): discovered_skills(), repo_root(), EvidenceError, _identifier(), _interval(), _nonempty_file_output(), _object(), _path() (+19 more)
 
 ### Community 16 - "memory-graph.ts"
 Cohesion: 0.06
-Nodes (66): atomicWriteJson(), atomicWriteText(), AgentMemoryClient, AgentMemoryClientOptions, asRecord(), JsonRpcResponse, normalizeEntry(), normalizeTags() (+58 more)
+Nodes (64): AgentMemoryClient, AgentMemoryClientOptions, asRecord(), JsonRpcResponse, normalizeEntry(), normalizeTags(), parseToolPayload(), addEdge() (+56 more)
 
 ### Community 17 - "deploy"
 Cohesion: 0.05
@@ -234,28 +238,28 @@ Cohesion: 0.05
 Nodes (7): test_call_gemini_json_filters_thought_parts_and_retries_429(), test_call_gemini_with_fallback_handles_pool_errors_timeouts_and_auth_fast_fail(), test_deterministic_claude_bundle_parity_catches_drift_and_ignores_design_docs(), test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(), test_plan_pr_review_promotes_working_fallback_model_for_pass_2(), test_pr_template_verification(), test_repo_inventory_and_false_positive_filter_prevent_pr_410_regressions()
 
 ### Community 20 - "guardrails-core.ts"
-Cohesion: 0.08
-Nodes (39): AiTownGuardrailsPlugin(), applyToolExecuteAfter, checkToolExecuteBefore, core, CORE_RELATIVE, detectGitCheckoutKind, isSecretTargetPath, redactSecrets (+31 more)
+Cohesion: 0.14
+Nodes (22): ALLOWED_ENV_EXAMPLES, ALLOWED_MEMORY_ROLES, applyCompactionContext(), checkShellCommand(), checkToolExecuteBefore(), detectGitCheckoutKind(), FILE_READ_TOOLS, FILE_WRITE_TOOLS (+14 more)
 
 ### Community 21 - "harness-probes.yml"
 Cohesion: 0.06
 Nodes (41): concurrency, cancel-in-progress, group, name, runs-on, steps, timeout-minutes, name (+33 more)
 
 ### Community 22 - "test_packaging.py"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (24): source(), test_archive_claimed_after_preflight_is_not_overwritten(), test_bundles_readme_images(), test_claude_agent_reference_forms(), test_failed_build_removes_only_its_output(), test_failure_after_linking_removes_new_archive(), test_incomplete_source_fails_before_output(), test_reads_manifests_as_utf8() (+16 more)
 
 ### Community 23 - "bootstrap.ts"
-Cohesion: 0.11
-Nodes (24): applyCliOverrides(), conflictReport, createPrompter(), nextLine(), ensureEnvFile(), ensureLocalConfig(), ensurePreferenceTemplates(), opts (+16 more)
+Cohesion: 0.09
+Nodes (40): createContextProvider(), readPreferenceDocs(), formatPersonalContextMarkdown(), readOptionalText(), resolvePrefsRoot(), stripTemplateComments(), truncateBounded(), applyCliOverrides() (+32 more)
 
-### Community 24 - "json"
-Cohesion: 0.14
-Nodes (9): main(), do_POST(), tool_call(), main(), assert_child_probe(), test_native_reviewer_isolation(), trace_directory(), cli() (+1 more)
+### Community 24 - "test_claude.py"
+Cohesion: 0.33
+Nodes (3): assert_child_probe(), test_native_reviewer_isolation(), trace_directory()
 
 ### Community 25 - "shutil"
-Cohesion: 0.13
-Nodes (7): install(), name(), _populate(), build(), prepare(), version_for_tag(), main()
+Cohesion: 0.10
+Nodes (12): install(), name(), _populate(), build(), prepare(), version_for_tag(), main(), do_POST() (+4 more)
 
 ### Community 26 - "test_harnesses.py"
 Cohesion: 0.12
@@ -266,8 +270,8 @@ Cohesion: 0.13
 Nodes (14): test_command_interpolation_paths_are_rejected(), test_dangling_destination_is_untouched(), test_env_matching_destination_is_rejected(), test_existing_destination_is_untouched(), test_failed_cleanup_reports_leftover_destination(), test_failed_copy_removes_only_new_destination(), test_failed_skill_link_removes_destination(), test_install_preserves_resources_and_native_contract() (+6 more)
 
 ### Community 28 - "sync-configs.ts"
-Cohesion: 0.17
-Nodes (25): findMasterAgent(), isMasterRole(), stripJsonComments(), buildClaudeHooks(), addKiloExtraPaths(), addOpenCodeExtraPaths(), applyKiloRole(), applyOpenCodeRole() (+17 more)
+Cohesion: 0.14
+Nodes (27): stripJsonComments(), buildClaudeHooks(), addKiloExtraPaths(), addOpenCodeExtraPaths(), applyKiloRole(), applyOpenCodeRole(), buildHerdrTemplateTargets(), buildMarkerBlock() (+19 more)
 
 ### Community 29 - "re"
 Cohesion: 0.12
@@ -282,12 +286,12 @@ Cohesion: 0.08
 Nodes (23): name, permissions, runs-on, steps, timeout-minutes, jobs, analysis, name (+15 more)
 
 ### Community 32 - "town-loop.ts"
-Cohesion: 0.24
-Nodes (20): appendEvent(), withLock(), allocateNextTaskId(), completeTask(), getStatePath(), heartbeatTask(), loadState(), probeLiveHerdrPanes() (+12 more)
+Cohesion: 0.13
+Nodes (32): appendEvent(), LOCK_WAIT_BUF, LockOptions, readJsonQuarantine(), sanitizeLockKey(), sleepSync(), withLock(), allocateNextTaskId() (+24 more)
 
 ### Community 33 - "pathlib"
-Cohesion: 0.17
-Nodes (8): assert_isolated_spawns(), child_traces(), installed_plugin(), read_trace(), run_codex(), successful_reads(), test_brainstorm_draft_review(), test_fresh_context_isolation()
+Cohesion: 0.15
+Nodes (9): assert_isolated_spawns(), child_traces(), cli(), installed_plugin(), read_trace(), run_codex(), successful_reads(), test_brainstorm_draft_review() (+1 more)
 
 ### Community 34 - "scope-advisory"
 Cohesion: 0.09
@@ -298,27 +302,27 @@ Cohesion: 0.09
 Nodes (22): concurrency, cancel-in-progress, group, jobs, report, name, on, schedule (+14 more)
 
 ### Community 36 - "town-tools.test.ts"
-Cohesion: 0.19
+Cohesion: 0.18
 Nodes (17): CheckpointEntry, getCheckpointLedgerPath(), listCheckpoints(), restoreCheckpoint(), runGit(), snapshotCheckpoint(), checkWorktreeMerge(), createWorktree() (+9 more)
 
 ### Community 37 - "getRootDir"
-Cohesion: 0.17
-Nodes (17): getRootDir(), LOCK_WAIT_BUF, LockOptions, readJsonQuarantine(), sanitizeLockKey(), sleepSync(), writeJson(), main() (+9 more)
+Cohesion: 0.21
+Nodes (10): getRootDir(), formatProjectContextMarkdown(), writeJson(), main(), readOption(), readPositiveIntOption(), freshFrontmatter(), REPO_ROOT (+2 more)
 
 ### Community 38 - "test_cursor_child_reads.py"
 Cohesion: 0.33
 Nodes (13): call(), probe(), result(), test_conflicting_error_after_success_fails(), test_correlated_success_is_required(), test_empty_success_cannot_satisfy_request(), test_error_or_wrong_path_cannot_satisfy_request(), test_live_wal_is_rejected() (+5 more)
 
 ### Community 39 - "yaml"
-Cohesion: 0.16
-Nodes (9): test_ci_requires_successful_results(), test_ci_waits_for_all_validation_jobs(), test_every_workflow_job_has_timeout(), test_release_drafts_only_when_a_tag_is_selected(), test_release_installs_shared_test_group_before_tag_checkout(), test_release_publishes_provenance_bundle(), workflow(), test_all_skills_have_co_located_test_scenarios() (+1 more)
+Cohesion: 0.21
+Nodes (9): test_ci_requires_successful_results(), test_ci_waits_for_all_validation_jobs(), test_every_workflow_job_has_timeout(), test_release_drafts_only_when_a_tag_is_selected(), test_release_installs_shared_test_group_before_tag_checkout(), test_release_publishes_provenance_bundle(), workflow(), test_scope_advisory() (+1 more)
 
 ### Community 40 - "test_copilot_adapter.py"
 Cohesion: 0.13
 Nodes (6): copilot_package(), test_copilot_native_offline_discovery(), test_copilot_prior_reports_require_explicit_stage_input(), test_copilot_profiles_use_canonical_read_only_reviewers(), test_copilot_relocated_resources(), test_vscode_copilot_workspace_settings()
 
 ### Community 41 - "guard.ts"
-Cohesion: 0.20
+Cohesion: 0.18
 Nodes (16): evaluatePostToolHook(), evaluatePreToolHook(), evaluateStopHook(), HOOK_TOOL_NAMES, HookDecision, mapHookToolName(), PostToolDecision, readHookInput() (+8 more)
 
 ### Community 42 - "updates"
@@ -326,8 +330,8 @@ Cohesion: 0.11
 Nodes (17): patterns, default-days, actions, site, dependency-name, versions, interval, patterns (+9 more)
 
 ### Community 43 - "manifest.ts"
-Cohesion: 0.16
-Nodes (15): checkManagedManifest(), buildManifest(), checkManifest(), getManagedFiles(), hashFile(), loadManifest(), MANAGED_DIRS, MANAGED_ROOT_FILES (+7 more)
+Cohesion: 0.14
+Nodes (17): atomicWriteJson(), checkManagedManifest(), runDeclineCommand(), buildManifest(), checkManifest(), getManagedFiles(), hashFile(), loadManifest() (+9 more)
 
 ### Community 44 - "review_pr.py"
 Cohesion: 0.15
@@ -462,12 +466,12 @@ Cohesion: 0.20
 Nodes (9): author, name, description, homepage, license, name, repository, $schema (+1 more)
 
 ### Community 77 - "test_frontmatter.py"
-Cohesion: 0.29
-Nodes (3): extract_frontmatter(), test_all_agents_have_valid_frontmatter(), test_all_skills_have_valid_frontmatter()
+Cohesion: 0.16
+Nodes (4): extract_frontmatter(), test_all_agents_have_valid_frontmatter(), test_all_skills_have_valid_frontmatter(), test_all_skills_have_co_located_test_scenarios()
 
-### Community 78 - "context-provider.ts"
-Cohesion: 0.31
-Nodes (9): createContextProvider(), readPreferenceDocs(), formatPersonalContextMarkdown(), readOptionalText(), resolvePrefsRoot(), stripTemplateComments(), truncateBounded(), DEFAULT_PERSONALIZATION (+1 more)
+### Community 78 - "scripts/learning.ts"
+Cohesion: 0.21
+Nodes (19): main(), parseSince(), printProposal(), readOption(), readPositiveIntOption(), resolveRole(), resolveRoot(), run() (+11 more)
 
 ### Community 79 - "@astrojs/starlight"
 Cohesion: 0.28
@@ -605,25 +609,41 @@ Nodes (4): exclude, extends, include, astro/tsconfigs/strict
 Cohesion: 0.67
 Nodes (3): dependencies, opencode-linux-x64@1.18.29, opencode-linux-x64
 
+### Community 116 - "applyLearningProposal"
+Cohesion: 0.18
+Nodes (13): appendLedger(), applyLearningProposal(), assertLearningRole(), backupFile(), bumpUpdated(), learningBullet(), LearningError, ledgerPath() (+5 more)
+
+### Community 117 - "ai-town-kilo-guardrails.ts"
+Cohesion: 0.23
+Nodes (11): AiTownGuardrailsPlugin(), applyToolExecuteAfter, checkToolExecuteBefore, core, CORE_RELATIVE, detectGitCheckoutKind, isSecretTargetPath, redactSecrets (+3 more)
+
+### Community 118 - "extractToolPaths"
+Cohesion: 0.40
+Nodes (6): applyToolExecuteAfter(), extractPatchPaths(), extractToolPaths(), looksLikePath(), walk(), recordTaskBriefsFromText()
+
+### Community 119 - "resolveCommand"
+Cohesion: 0.40
+Nodes (5): resolveCommand(), checkCoreClis(), checkHarnesses(), checkOptionalClis(), checkRtkIntegration()
+
 ## Knowledge Gaps
-- **12 isolated node(s):** `agent-memory-mcp`, `MEMORY_DB_PATH`, `{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}`, `../../../skills/egm-bootstrap/assets/icon.svg?url`, `../../../skills/egm-brainstorm/assets/icon.svg?url` (+7 more)
-  These have ≤1 connection - possible missing edges. (Counts symbols only; 920 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **12 isolated node(s):** `astro/tsconfigs/strict`, `MEMORY_DB_PATH`, `agent-memory-mcp`, `{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}`, `../../../skills/egm-bootstrap/assets/icon.svg?url` (+7 more)
+  These have ≤1 connection - possible missing edges. (Counts symbols only; 923 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **5 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@astrojs/starlight` connect `@astrojs/starlight` to `dependencies`, `Symbol.astro`, `Base.astro`, `[...slug].md.ts`, `site/package.json`?**
-  _High betweenness centrality (0.029) - this node is a cross-community bridge._
-- **What connects `agent-memory-mcp`, `MEMORY_DB_PATH`, `{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}` to the rest of the system?**
-  _12 weakly-connected nodes found - possible missing edges._
-- **Should `common.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.11290322580645161 - nodes in this community are weakly interconnected._
 - **Why does `jobs` connect `release.yml` to `build`, `draft`?**
-  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+  _High betweenness centrality (0.026) - this node is a cross-community bridge._
+- **What connects `astro/tsconfigs/strict`, `MEMORY_DB_PATH`, `agent-memory-mcp` to the rest of the system?**
+  _12 weakly-connected nodes found - possible missing edges._
 - **Should `doctor.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.05217391304347826 - nodes in this community are weakly interconnected._
-- **Why does `draft` connect `draft` to `steps`, `release.yml`, `permissions`?**
-  _High betweenness centrality (0.013) - this node is a cross-community bridge._
+  _Cohesion score 0.054878048780487805 - nodes in this community are weakly interconnected._
+- **Why does `jobs` connect `pr-triage-review.yml` to `post`, `review`?**
+  _High betweenness centrality (0.021) - this node is a cross-community bridge._
 - **Should `lib/project-context.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.1010752688172043 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.11692307692307692 - nodes in this community are weakly interconnected._
+- **Why does `@astrojs/starlight` connect `@astrojs/starlight` to `dependencies`, `Symbol.astro`, `Base.astro`, `[...slug].md.ts`, `site/package.json`?**
+  _High betweenness centrality (0.020) - this node is a cross-community bridge._
+- **Should `guardrails.test.ts` be split into smaller, more focused modules?**
+  _Cohesion score 0.12333333333333334 - nodes in this community are weakly interconnected._

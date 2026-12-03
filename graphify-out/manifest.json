@@ -69,10 +69,10 @@
     "semantic_hash": "357f30814ce7548c6b889980605ea202"
   },
   "scripts/common.ts": {
-    "mtime": 1796121154.96124,
-    "seen": 1796122629.7146626,
-    "ast_hash": "609aeb25afbdac4cd11f3b8fd1d4d6df",
-    "semantic_hash": "609aeb25afbdac4cd11f3b8fd1d4d6df"
+    "mtime": 1796293576.6599135,
+    "seen": 1796296074.1443553,
+    "ast_hash": "bc11cb794059e256caade58729258de5",
+    "semantic_hash": ""
   },
   "scripts/doctor.ts": {
     "mtime": 1796279355.2236395,
@@ -93,9 +93,9 @@
     "semantic_hash": ""
   },
   "scripts/lib/project-context.ts": {
-    "mtime": 1796290973.2250555,
-    "seen": 1796291440.5692787,
-    "ast_hash": "20dbfc5aee0687e8ca37231086a5d45a",
+    "mtime": 1796295697.2596817,
+    "seen": 1796296074.1498163,
+    "ast_hash": "22bf22b47833489569ccb85f2b4cd74c",
     "semantic_hash": ""
   },
   "scripts/lib/redact.ts": {
@@ -135,9 +135,9 @@
     "semantic_hash": ""
   },
   "scripts/sync-configs.ts": {
-    "mtime": 1796290973.2250555,
-    "seen": 1796291440.5709639,
-    "ast_hash": "b0b241888185c542856846f5ab04b430",
+    "mtime": 1796295697.2606778,
+    "seen": 1796296074.1572595,
+    "ast_hash": "769f860f7bd465f4df6f4bc814cf2dfe",
     "semantic_hash": ""
   },
   "tests/adapters.test.ts": {
@@ -153,9 +153,9 @@
     "semantic_hash": "1aa2f0c50e4c8c6d3a879b2e55382fe9"
   },
   "tests/guardrails.test.ts": {
-    "mtime": 1796290973.23699,
-    "seen": 1796291440.5715475,
-    "ast_hash": "f6ee3673e69b6a8a2236cf78614a9037",
+    "mtime": 1796295697.2653,
+    "seen": 1796296074.162177,
+    "ast_hash": "46ca2b478168aa200532252cf9c7f375",
     "semantic_hash": ""
   },
   "tests/memory.test.ts": {
@@ -165,9 +165,9 @@
     "semantic_hash": ""
   },
   "tests/project-context.test.ts": {
-    "mtime": 1796290973.23699,
-    "seen": 1796291440.5723832,
-    "ast_hash": "5a9b90b88e592476f21a5c190cd4d408",
+    "mtime": 1796295697.2673059,
+    "seen": 1796296074.164472,
+    "ast_hash": "a405bbe7d4e109808a0a427a0a61308a",
     "semantic_hash": ""
   },
   "tests/redact.test.ts": {
@@ -195,9 +195,9 @@
     "semantic_hash": "6165a39dbb7257e2b07d9702187a0702"
   },
   "AGENTS.md": {
-    "mtime": 1796290973.2144935,
-    "seen": 1796291440.5732322,
-    "ast_hash": "01b042bad94905c016d4fb61a22cec36",
+    "mtime": 1796293581.077805,
+    "seen": 1796296074.16936,
+    "ast_hash": "6aea6fc32ca71df7ea0eb07213e111b6",
     "semantic_hash": ""
   },
   "README.md": {
@@ -327,9 +327,9 @@
     "semantic_hash": ""
   },
   "rules-and-guidelines.md": {
-    "mtime": 1796290973.2192776,
-    "seen": 1796291440.5810468,
-    "ast_hash": "c21093f94390eb0ecd4ffa3c8dae205a",
+    "mtime": 1796293584.9145432,
+    "seen": 1796296074.3002148,
+    "ast_hash": "82a75796f91549a9da77a8e5072ccfe8",
     "semantic_hash": ""
   },
   "sessions/README.md": {
@@ -339,9 +339,9 @@
     "semantic_hash": ""
   },
   "skills/README.md": {
-    "mtime": 1796290973.2318115,
-    "seen": 1796291440.5813353,
-    "ast_hash": "48be9d4cb87fa22af99e43716accb0a0",
+    "mtime": 1796292688.7949905,
+    "seen": 1796296074.3008096,
+    "ast_hash": "0633616bb57ffa7381925d0a2388269d",
     "semantic_hash": ""
   },
   "skills/bitter-lesson-engineering/SKILL.md": {
@@ -507,9 +507,9 @@
     "semantic_hash": ""
   },
   "memory/town/LEARNINGS.md": {
-    "mtime": 1796290973.2187593,
-    "seen": 1796291440.5803401,
-    "ast_hash": "6216db9a3856cf4ed627887cdcbff2c8",
+    "mtime": 1796293616.8419456,
+    "seen": 1796296074.1887002,
+    "ast_hash": "bbbd4d9b0c7a798d9d37511c62a95f26",
     "semantic_hash": ""
   },
   "memory/town/README.md": {
@@ -1209,27 +1209,27 @@
     "semantic_hash": ""
   },
   "scripts/guard.ts": {
-    "mtime": 1796290973.2192776,
-    "seen": 1796291440.567802,
-    "ast_hash": "45ceddd8aa6ed420c58a75d9807e7227",
+    "mtime": 1796295697.253128,
+    "seen": 1796296074.1457367,
+    "ast_hash": "c63dd251dcb445409a9df89ec6cf3c8a",
     "semantic_hash": ""
   },
   "scripts/lib/checkpoint.ts": {
-    "mtime": 1796290973.2192776,
-    "seen": 1796291440.5683863,
-    "ast_hash": "b88abe356414e392cb78b69d07a8d624",
+    "mtime": 1796295697.2546751,
+    "seen": 1796296074.1472182,
+    "ast_hash": "790c52adc210be6df5d93216eb2f7ef8",
     "semantic_hash": ""
   },
   "scripts/lib/guardrails-core.ts": {
-    "mtime": 1796290973.2192776,
-    "seen": 1796291440.5683901,
-    "ast_hash": "659f21562402dc5238f99656cbd964c3",
+    "mtime": 1796295697.2556775,
+    "seen": 1796296074.1472375,
+    "ast_hash": "57bfefdd4e71ef594d16a72e573dc62f",
     "semantic_hash": ""
   },
   "scripts/lib/harness-hooks.ts": {
-    "mtime": 1796285738.132565,
-    "seen": 1796291440.5683932,
-    "ast_hash": "1cc41ca5264aef0b855bc0664b9b0559",
+    "mtime": 1796295697.257678,
+    "seen": 1796296074.1472557,
+    "ast_hash": "f0d99cba7855b74b2f1816735919a40b",
     "semantic_hash": ""
   },
   "scripts/lib/state-store.ts": {
@@ -1257,9 +1257,9 @@
     "semantic_hash": ""
   },
   "scripts/verify-task.ts": {
-    "mtime": 1796290973.2296631,
-    "seen": 1796291440.570974,
-    "ast_hash": "12bcaa8552f3732555ce9bb793668cce",
+    "mtime": 1796295697.2627814,
+    "seen": 1796296074.1584008,
+    "ast_hash": "424d67760df5d1efad4aa810f7c10853",
     "semantic_hash": ""
   },
   "scripts/worktree.ts": {
@@ -1275,9 +1275,9 @@
     "semantic_hash": ""
   },
   "tests/town-tools.test.ts": {
-    "mtime": 1796290973.23699,
-    "seen": 1796291440.5729322,
-    "ast_hash": "e42c276e1bb5e3dd07666ff46a35147a",
+    "mtime": 1796295697.269305,
+    "seen": 1796296074.1666882,
+    "ast_hash": "a1f148ce38ae7ea5fac55028257a1220",
     "semantic_hash": ""
   },
   "configs/herdr-core/templates/builder.md": {
@@ -2139,9 +2139,9 @@
     "semantic_hash": ""
   },
   "skills/town-auto/SKILL.md": {
-    "mtime": 1796290973.235455,
-    "seen": 1796291440.586254,
-    "ast_hash": "2dd553ea277395fb04922bba0f5bb600",
+    "mtime": 1796293592.0517218,
+    "seen": 1796296074.3179777,
+    "ast_hash": "782d9beec8c6b10dd4bf0aa543cc349b",
     "semantic_hash": ""
   },
   "plugins/egm/.claude-plugin/icon.png": {
@@ -2334,6 +2334,72 @@
     "mtime": 1796274364.1312463,
     "seen": 1796291440.5863478,
     "ast_hash": "284eb105398d97429e25b2979d366456",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/SKILL.md": {
+    "mtime": 1796292545.5514176,
+    "seen": 1796296074.310615,
+    "ast_hash": "76063a77c8e7bfb3fd83009fe891ac5b",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/element-attributes.md": {
+    "mtime": 1796292545.4630878,
+    "seen": 1796296074.3106253,
+    "ast_hash": "8b8ffc48e38a5b4a04baec18a2732cd7",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/playwright-tests.md": {
+    "mtime": 1796292545.492807,
+    "seen": 1796296074.3106325,
+    "ast_hash": "99970dceff6228941c8f994e7dd71d27",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/pr-attachments.md": {
+    "mtime": 1796292545.5006254,
+    "seen": 1796296074.31064,
+    "ast_hash": "1177e18d35661616471a5dbc56d915b8",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/request-mocking.md": {
+    "mtime": 1796292545.5226753,
+    "seen": 1796296074.3106463,
+    "ast_hash": "3b74af1fc908062c9c7f2cef04be6a24",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/running-code.md": {
+    "mtime": 1796292545.5321329,
+    "seen": 1796296074.3106537,
+    "ast_hash": "34af4a810e9d3b3b1f01801ba7bc0058",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/session-management.md": {
+    "mtime": 1796292545.5410645,
+    "seen": 1796296074.31066,
+    "ast_hash": "8c785bdefde077bc7a49e234f572ccbb",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/storage-state.md": {
+    "mtime": 1796292545.5851188,
+    "seen": 1796296074.3106666,
+    "ast_hash": "c08abef5555579182415cbf6fe38540b",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/test-generation.md": {
+    "mtime": 1796292545.594627,
+    "seen": 1796296074.3106725,
+    "ast_hash": "beb47388c77b47110c94e3c34739357f",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/tracing.md": {
+    "mtime": 1796292545.6012993,
+    "seen": 1796296074.31068,
+    "ast_hash": "fd0e9fbd229a8954b2ac86a53c79308e",
+    "semantic_hash": ""
+  },
+  "skills/playwright-cli/references/video-recording.md": {
+    "mtime": 1796292545.6221306,
+    "seen": 1796296074.3106868,
+    "ast_hash": "839208845060c048ac8e23f114e11aab",
     "semantic_hash": ""
   },
   "plugins/egm/site/package-lock.json": {
