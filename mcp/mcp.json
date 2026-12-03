@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "agent-memory": {
-      "command": "agent-memory-mcp",
+      "command": "{{HOME}}/.bun/bin/agent-memory-mcp{{EXE_EXT}}",
       "env": {
         "MEMORY_DB_PATH": "{{AI_TOWN_ROOT}}/memory/agent-memory-db"
       }
@@ -10,7 +10,8 @@
       "url": "https://mcp.context7.com/mcp"
     },
     "caveman": {
-      "command": "{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}"
+      "command": "cmd.exe",
+      "args": ["/c", "{{HOME}}\\.caveman\\bin\\caveman-mcp{{EXE_EXT}}"]
     }
   }
 }
