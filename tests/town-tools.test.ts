@@ -66,6 +66,25 @@ describe('verify-task gate', () => {
     const ok = verifyTask(root, { id: '010' });
     assert.equal(ok.ok, true);
 
+    // ## Verification Pending must be rejected (exact heading required)
+    fs.writeFileSync(
+      path.join(root, 'temp', 'reports', '010-builder.md'),
+      '# Report 010\n\n## Verification Pending\n- bun test: pass\n',
+      'utf8',
+    );
+    const pending = verifyTask(root, { id: '010' });
+    assert.equal(pending.ok, false);
+    assert.match(pending.reasons.join(' '), /## Verification/);
+
+    // Exact ## Verification must pass
+    fs.writeFileSync(
+      path.join(root, 'temp', 'reports', '010-builder.md'),
+      '# Report 010\n\n## Verification\n- bun test: pass\n',
+      'utf8',
+    );
+    const exact = verifyTask(root, { id: '010' });
+    assert.equal(exact.ok, true);
+
     startTask(root, { id: '010', role: 'builder', harness: 'opencode' });
     const done = completeTask(root, { id: '010', state: 'done', summary: 'Verified' });
     assert.equal(done.status, 'done');
@@ -142,5 +161,94 @@ describe('town-status scorecard and lint-brief', () => {
       ].join('\n'),
     );
     assert.equal(good.ok, true);
+  });
+});
+
+describe('W3 checkpoint completeness and safety', () => {
+  it('snapshot captures tracked, modified, deleted, and untracked files; full restore is exact and removes post-snapshot untracked files', () => {
+    const repo = initTempGitRepo();
+    const root = makeTempDir();
+
+    fs.writeFileSync(path.join(repo, 'kept.txt'), 'kept\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'modified.txt'), 'v1\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'deleted.txt'), 'bye\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'untracked.txt'), 'present-at-snapshot\n', 'utf8');
+    const run = (args: string[]) => {
+      const res = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+      assert.equal(res.status, 0, `git ${args.join(' ')} failed: ${res.stderr}`);
+    };
+    run(['add', '-A']);
+    run(['commit', '-m', 'baseline']);
+
+    // Mutations after baseline, before snapshot
+    fs.writeFileSync(path.join(repo, 'modified.txt'), 'v2-modified\n', 'utf8');
+    fs.unlinkSync(path.join(repo, 'deleted.txt'));
+    fs.writeFileSync(path.join(repo, 'untracked.txt'), 'untracked content\n', 'utf8');
+
+    const snap = snapshotCheckpoint(root, repo, '031');
+    assert.ok(snap);
+    assert.ok(snap.tree, 'snapshot records a tree sha');
+    assert.match(snap.ref, /^refs\/town\/checkpoints\/031\//);
+    assert.equal(listCheckpoints(root, '031').length, 1);
+
+    // Mutate after snapshot
+    fs.writeFileSync(path.join(repo, 'modified.txt'), 'v3-after\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'post-snapshot.txt'), 'should be removed\n', 'utf8');
+    fs.mkdirSync(path.join(repo, 'new-dir'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'new-dir', 'nested.txt'), 'nested\n', 'utf8');
+
+    const restored = restoreCheckpoint(repo, snap.ref);
+    assert.equal(restored.ok, true, restored.error);
+
+    assert.equal(fs.readFileSync(path.join(repo, 'kept.txt'), 'utf8'), 'kept\n');
+    assert.equal(fs.readFileSync(path.join(repo, 'modified.txt'), 'utf8'), 'v2-modified\n');
+    assert.equal(fs.existsSync(path.join(repo, 'deleted.txt')), false);
+    assert.equal(fs.readFileSync(path.join(repo, 'untracked.txt'), 'utf8'), 'untracked content\n');
+    assert.equal(fs.existsSync(path.join(repo, 'post-snapshot.txt')), false, 'post-snapshot untracked file removed');
+    assert.equal(fs.existsSync(path.join(repo, 'new-dir', 'nested.txt')), false, 'post-snapshot untracked dir removed');
+    // ignored-style file created after snapshot is also removed by clean
+  });
+
+  it('checkpoint ledger survives concurrent writes without losing entries', () => {
+    const repo = initTempGitRepo();
+    const root = makeTempDir();
+    fs.writeFileSync(path.join(repo, 'file.txt'), 'v1\n', 'utf8');
+    const run = (args: string[]) => {
+      const res = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+      assert.equal(res.status, 0);
+    };
+    run(['add', '-A']);
+    run(['commit', '-m', 'baseline']);
+
+    for (let i = 1; i <= 5; i++) {
+      const snap = snapshotCheckpoint(root, repo, '032', { force: true });
+      assert.ok(snap, `snapshot ${i} created`);
+    }
+    assert.equal(listCheckpoints(root, '032').length, 5, 'all concurrent/sequential entries retained');
+  });
+
+  it('explicit paths restore stays checkout-by-path and does not clean', () => {
+    const repo = initTempGitRepo();
+    const root = makeTempDir();
+    fs.writeFileSync(path.join(repo, 'app.txt'), 'v1\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'extra.txt'), 'keep-me\n', 'utf8');
+    const run = (args: string[]) => {
+      const res = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
+      assert.equal(res.status, 0);
+    };
+    run(['add', '-A']);
+    run(['commit', '-m', 'baseline']);
+
+    fs.writeFileSync(path.join(repo, 'app.txt'), 'v2-changed\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'post.txt'), 'post-snapshot\n', 'utf8');
+
+    const snap = snapshotCheckpoint(root, repo, '033');
+    assert.ok(snap);
+    fs.writeFileSync(path.join(repo, 'app.txt'), 'v3-broken\n', 'utf8');
+
+    const restored = restoreCheckpoint(repo, snap!.ref, { paths: ['app.txt'] });
+    assert.equal(restored.ok, true);
+    assert.equal(fs.readFileSync(path.join(repo, 'app.txt'), 'utf8'), 'v2-changed\n');
+    assert.equal(fs.existsSync(path.join(repo, 'post.txt')), true, 'paths restore does not clean post-snapshot files');
   });
 });

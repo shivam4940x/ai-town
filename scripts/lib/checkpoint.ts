@@ -1,18 +1,20 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
-import { readJsonQuarantine, writeJson } from './state-store.js';
+import { readJsonQuarantine, withLock, writeJson } from './state-store.js';
 
 export interface CheckpointEntry {
   id: string;
   ref: string;
   sha: string;
+  tree: string;
   repoDir: string;
   createdAt: string;
 }
 
-function runGit(repoDir: string, args: string[]) {
-  const res = spawnSync('git', args, { cwd: repoDir, encoding: 'utf8' });
+function runGit(repoDir: string, args: string[], env?: NodeJS.ProcessEnv) {
+  const res = spawnSync('git', args, { cwd: repoDir, encoding: 'utf8', env });
   return {
     ok: res.status === 0,
     stdout: (res.stdout || '').trim(),
@@ -31,8 +33,11 @@ export function listCheckpoints(root: string, id: string): CheckpointEntry[] {
 }
 
 /**
- * Snapshot `repoDir` via `git stash create` (or `HEAD` when clean) into
- * `refs/town/checkpoints/<id>/<ts>` without mutating working files or creating a shadow repo.
+ * Snapshot `repoDir` via an isolated index (the real index is never touched) so
+ * tracked, modified, deleted, and untracked (non-ignored) files are all
+ * captured. The commit/tree are stored under `refs/town/checkpoints/<id>/<ts>`.
+ * Ledger updates are serialized with `withLock`; git commands run outside the
+ * lock.
  */
 export function snapshotCheckpoint(
   root: string,
@@ -48,44 +53,112 @@ export function snapshotCheckpoint(
   const resolvedRepo = path.resolve(repoDir);
   const inside = runGit(resolvedRepo, ['rev-parse', '--show-toplevel']);
   if (!inside.ok) return null;
+  const repoRoot = inside.stdout || resolvedRepo;
 
-  const stashRes = runGit(resolvedRepo, ['stash', 'create']);
-  const sha =
-    stashRes.ok && stashRes.stdout
-      ? stashRes.stdout
-      : runGit(resolvedRepo, ['rev-parse', 'HEAD']).stdout;
-  if (!sha) return null;
+  const tmpIndex = path.join(os.tmpdir(), `ai-town-checkpoint-${process.pid}-${Date.now()}.index`);
+  let tree = '';
+  let sha = '';
+  try {
+    const env = { ...process.env, GIT_INDEX_FILE: tmpIndex };
+    const readTree = runGit(resolvedRepo, ['read-tree', 'HEAD'], env);
+    if (!readTree.ok) return null;
+
+    const add = runGit(resolvedRepo, ['add', '-A'], env);
+    if (!add.ok) return null;
+
+    const writeTree = runGit(resolvedRepo, ['write-tree'], env);
+    tree = writeTree.stdout;
+    if (!tree) return null;
+
+    const ts = Date.now();
+    const commit = runGit(resolvedRepo, [
+      'commit-tree',
+      tree,
+      '-p',
+      'HEAD',
+      '-m',
+      `town checkpoint ${id} ${ts}`,
+    ], env);
+    sha = commit.stdout;
+    if (!sha) return null;
+  } finally {
+    fs.rmSync(tmpIndex, { recursive: true, force: true });
+  }
 
   const ts = Date.now();
   const safeId = id.replace(/[^a-zA-Z0-9._-]+/g, '-');
   const ref = `refs/town/checkpoints/${safeId}/${ts}`;
+  const treeRef = `refs/town/checkpoints/tree/${safeId}/${ts}`;
   const upd = runGit(resolvedRepo, ['update-ref', ref, sha]);
   if (!upd.ok) {
     throw new Error(`git update-ref failed for ${ref}: ${upd.stderr}`);
+  }
+  const updTree = runGit(resolvedRepo, ['update-ref', treeRef, tree]);
+  if (!updTree.ok) {
+    throw new Error(`git update-ref failed for ${treeRef}: ${updTree.stderr}`);
   }
 
   const entry: CheckpointEntry = {
     id,
     ref,
     sha,
-    repoDir: inside.stdout || resolvedRepo,
+    tree,
+    repoDir: repoRoot,
     createdAt: new Date(ts).toISOString(),
   };
-  writeJson(getCheckpointLedgerPath(root, id), [...existing, entry]);
+
+  // Lock only the ledger read-modify-write, not the (potentially slow) git commands.
+  const ledgerPath = getCheckpointLedgerPath(root, id);
+  withLock(root, `checkpoint-ledger:${safeId}`, () => {
+    const current = listCheckpoints(root, id);
+    writeJson(ledgerPath, [...current, entry]);
+  });
+
   return entry;
 }
 
-/** Restore specific files (or all tracked files) from a checkpoint ref/SHA. */
+/**
+ * Restore from a checkpoint ref/SHA.
+ *
+ * Full restore (no `paths`) uses `git read-tree --reset -u <sha>` to reset the
+ * worktree and index to the snapshot, then `git clean -fd` removes untracked
+ * files created after the snapshot (ignored files are preserved). This is
+ * destructive by design and is only called during explicit rollback.
+ *
+ * Explicit `paths` restore stays checkout-by-path and does not clean.
+ */
 export function restoreCheckpoint(
   repoDir: string,
   refOrSha: string,
   opts: { paths?: string[] } = {},
 ): { ok: boolean; error?: string } {
   const resolvedRepo = path.resolve(repoDir);
-  const args =
-    opts.paths && opts.paths.length > 0
-      ? ['checkout', refOrSha, '--', ...opts.paths]
-      : ['restore', '--source', refOrSha, '--staged', '--worktree', '.'];
-  const res = runGit(resolvedRepo, args);
-  return res.ok ? { ok: true } : { ok: false, error: res.stderr || res.stdout };
+
+  if (opts.paths && opts.paths.length > 0) {
+    const res = runGit(resolvedRepo, ['checkout', refOrSha, '--', ...opts.paths]);
+    return res.ok ? { ok: true } : { ok: false, error: res.stderr || res.stdout };
+  }
+
+  // Full, destructive restore: reset worktree+index to the snapshot tree.
+  const reset = runGit(resolvedRepo, ['read-tree', '--reset', '-u', refOrSha]);
+  if (!reset.ok) {
+    return { ok: false, error: reset.stderr || reset.stdout };
+  }
+
+  // Remove untracked files created after the snapshot; preserve ignored files.
+  const lsTree = runGit(resolvedRepo, ['ls-tree', '-r', '--name-only', refOrSha]);
+  const snapshotFiles = new Set((lsTree.stdout || '').split('\n').filter(Boolean));
+
+  const lsOthers = runGit(resolvedRepo, ['ls-files', '--others', '--exclude-standard']);
+  const untracked = (lsOthers.stdout || '').split('\n').filter(Boolean);
+  const toRemove = untracked.filter((f) => !snapshotFiles.has(f));
+
+  if (toRemove.length > 0) {
+    const clean = runGit(resolvedRepo, ['clean', '-fd', '--', ...toRemove]);
+    if (!clean.ok) {
+      return { ok: false, error: clean.stderr || clean.stdout };
+    }
+  }
+
+  return { ok: true };
 }

@@ -468,7 +468,7 @@ export function applyToolExecuteAfter(event: any = {}, state: any = { modifiedFi
   return event;
 }
 
-function readTownCompactionLines(rootDir: string): string[] {
+export function readTownCompactionLines(rootDir: string): string[] {
   if (!rootDir) return [];
   const statePath = path.join(rootDir, 'temp', 'town-state.json');
   if (!fs.existsSync(statePath)) return [];

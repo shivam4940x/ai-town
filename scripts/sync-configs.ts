@@ -411,16 +411,33 @@ export function syncConfigs(opts: any = {}) {
       ? null
       : new Bun.Transpiler({ loader: 'ts', target: 'node' }).transformSync(kiloGuardrailsSource);
 
-  const claudeSettingsPath = path.join(home, '.claude', 'settings.json');
+  const claudeDir = path.join(home, '.claude');
+  const claudeSettingsPath = path.join(claudeDir, 'settings.json');
   let claudeSettingsMerged: string | null = null;
-  if (fs.existsSync(claudeSettingsPath)) {
-    try {
-      const existingClaudeSettings = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8'));
-      const merged = mergeClaudeSettings(existingClaudeSettings, buildClaudeHooks(root));
-      claudeSettingsMerged = `${JSON.stringify(merged, null, 2)}\n`;
-    } catch {
-      // Leave malformed user settings untouched rather than clobbering.
+  if (fs.existsSync(claudeDir)) {
+    // Seed fresh installs from the canonical template, then preserve/merge any
+    // existing user settings on top (non-ai-town keys and hooks are kept).
+    let seed: any = {};
+    const seedPath = path.join(root, 'configs', 'claude-code', 'settings.json');
+    if (fs.existsSync(seedPath)) {
+      try {
+        seed = readJsonTemplate(seedPath, vars);
+      } catch {
+        // Leave malformed template untouched; fall back to existing settings.
+        seed = {};
+      }
     }
+    let existing: any = {};
+    if (fs.existsSync(claudeSettingsPath)) {
+      try {
+        existing = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8'));
+      } catch {
+        // Leave malformed user settings untouched; fall back to the seed.
+        existing = {};
+      }
+    }
+    const merged = mergeClaudeSettings({ ...seed, ...existing }, buildClaudeHooks(root));
+    claudeSettingsMerged = `${JSON.stringify(merged, null, 2)}\n`;
   }
 
   const syncTargets: SyncTarget[] = [
@@ -493,7 +510,7 @@ export function syncConfigs(opts: any = {}) {
     {
       target: path.join(home, '.claude', 'CLAUDE.md'),
       content: claudeMdRendered,
-      guardFile: path.join(home, '.claude', 'settings.json'),
+      guardDir: path.join(home, '.claude'),
       label: 'Claude Code',
       markerBounded: true,
       backupOnce: true,
@@ -503,7 +520,7 @@ export function syncConfigs(opts: any = {}) {
           {
             target: claudeSettingsPath,
             content: claudeSettingsMerged,
-            guardFile: claudeSettingsPath,
+            guardDir: path.join(home, '.claude'),
             label: 'Claude Code',
             backupOnce: true,
           },

@@ -292,7 +292,12 @@ function truncateSectionAware(text: string, maxChars: number): string {
   const suffix = '\n\n...[truncated]';
   if (maxChars <= suffix.length + 40) return truncateBounded(text, maxChars);
 
-  // Keep preamble + Memory Lookup + Freshness intact when possible; trim content sections from the tail.
+  // If the preamble itself is oversized, fall back to character slicing.
+  if (parts[0]!.length > maxChars - suffix.length) return truncateBounded(text, maxChars);
+
+  // Keep preamble + Memory Lookup + Freshness intact when possible; drop content
+  // sections from the tail. A section that does not fit is dropped whole (never
+  // sliced) and the truncation marker is appended.
   const kept: string[] = [];
   let used = 0;
   for (let i = 0; i < parts.length; i++) {
@@ -303,10 +308,6 @@ function truncateSectionAware(text: string, maxChars: number): string {
       kept.push(`${sep}${part}`);
       used = nextLen;
       continue;
-    }
-    const remaining = maxChars - used - suffix.length - sep.length;
-    if (remaining > 60) {
-      kept.push(`${sep}${part.slice(0, remaining).trimEnd()}`);
     }
     return `${kept.join('')}${suffix}`;
   }

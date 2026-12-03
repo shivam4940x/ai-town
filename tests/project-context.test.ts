@@ -175,6 +175,18 @@ describe('project context projection', () => {
     );
   });
 
+  it('drops an oversized section whole instead of slicing it', () => {
+    const root = makeTempDir();
+    const oversized = 'x'.repeat(20_000);
+    writeProjectFile(root, 'alpha', 'README.md', `${freshFrontmatter()}# Alpha\n`);
+    writeProjectFile(root, 'alpha', 'notes.md', `${freshFrontmatter()}# Notes\n${oversized}\n`);
+
+    const markdown = formatProjectContextMarkdown(readProjectContext(root, 'alpha'), { maxChars: 500 });
+    assert.ok(markdown.length <= 500, `expected <= 500 chars, got ${markdown.length}`);
+    assert.doesNotMatch(markdown, /x{20,}/);
+    assert.match(markdown, /\[truncated\]/);
+  });
+
   it('bounds rendered output at maxChars even below the truncation suffix length', () => {
     const root = makeTempDir();
     writeProjectFile(root, 'alpha', 'notes.md', `${freshFrontmatter()}\n${'x'.repeat(50_000)}\n`);

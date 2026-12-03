@@ -11,6 +11,7 @@ import {
   containsSecrets,
   extractToolPaths,
   FILE_WRITE_TOOLS,
+  readTownCompactionLines,
   redactSecrets,
 } from './lib/guardrails-core.js';
 
@@ -45,6 +46,8 @@ const HOOK_TOOL_NAMES: Record<string, string> = {
   patch: 'patch',
   notebookedit: 'edit',
   notebook_edit: 'edit',
+  write_file: 'write',
+  read_file: 'read',
 };
 
 /** Map Claude/Codex hook tool names (`Bash`, `Write`, `MultiEdit`, ...) to guardrail names. */
@@ -59,7 +62,7 @@ export function mapHookToolName(toolName: unknown): string {
 function readHookInput(input: any = {}) {
   return {
     toolName: input.tool_name ?? input.toolName ?? input.tool ?? '',
-    toolInput: input.tool_input ?? input.toolInput ?? input.input ?? {},
+    toolInput: input.tool_input ?? input.toolInput ?? input.input ?? input.args ?? {},
     cwd: String(input.cwd ?? input.working_directory ?? input.workingDirectory ?? ''),
     sessionId: String(input.session_id ?? input.sessionId ?? ''),
   };
@@ -225,6 +228,23 @@ async function readStdin(): Promise<string> {
   }
 }
 
+function isHermesFormat(argv: string[]): boolean {
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--format') return argv[i + 1] === 'hermes';
+    if (a?.startsWith('--format=')) return a.slice('--format='.length) === 'hermes';
+  }
+  return false;
+}
+
+function printHermesDecision(decision: HookDecision): void {
+  if (decision.exitCode !== 0) {
+    console.log(JSON.stringify({ decision: 'block', reason: decision.reason ?? 'blocked by ai-town guardrails' }));
+  } else {
+    console.log('{}');
+  }
+}
+
 function parseHookJson(raw: string) {
   if (!raw.trim()) return {};
   try {
@@ -247,6 +267,10 @@ if (isCliEntry()) {
 
   if (subcommand === 'pre-tool') {
     const decision = evaluatePreToolHook(input);
+    if (isHermesFormat(process.argv)) {
+      printHermesDecision(decision);
+      process.exit(0);
+    }
     if (decision.exitCode !== 0) {
       console.error(`[ai-town guard] ${decision.reason}`);
       process.exit(2);
@@ -256,14 +280,30 @@ if (isCliEntry()) {
 
   if (subcommand === 'post-tool') {
     const decision = evaluatePostToolHook(input);
+    if (isHermesFormat(process.argv)) {
+      console.log('{}');
+      process.exit(0);
+    }
     if (decision.secretFound) {
       console.error('[ai-town guard] Warning: secret pattern detected in tool output; avoid pasting it into shared logs.');
     }
     process.exit(0);
   }
 
+  if (subcommand === 'pre-compact') {
+    const { cwd } = readHookInput(input);
+    const root = resolveRoot({}, cwd);
+    const lines = readTownCompactionLines(root);
+    process.stdout.write(lines.join('\n') + (lines.length ? '\n' : ''));
+    process.exit(0);
+  }
+
   if (subcommand === 'stop') {
     const decision = evaluateStopHook(input);
+    if (isHermesFormat(process.argv)) {
+      printHermesDecision(decision);
+      process.exit(0);
+    }
     if (decision.exitCode !== 0) {
       console.error(`[ai-town guard] ${decision.reason}`);
       process.exit(2);

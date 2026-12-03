@@ -858,3 +858,313 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
   });
 });
 
+
+// ── W1: Hermes hook adapter ───────────────────────────────────────────────
+
+describe('W1 Hermes hook adapter', () => {
+  const REPO_ROOT = getRootDir();
+  const blockedInput = JSON.stringify({
+    tool_name: 'Write',
+    tool_input: { file_path: '/home/user/.env' },
+    cwd: REPO_ROOT,
+  });
+  const allowedInput = JSON.stringify({
+    tool_name: 'Bash',
+    tool_input: { command: 'git status' },
+    cwd: REPO_ROOT,
+  });
+
+  function spawnGuard(args: string[], input: string) {
+    return Bun.spawnSync({
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), ...args],
+      cwd: REPO_ROOT,
+      stdin: Buffer.from(input, 'utf8'),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+  }
+
+  it('pre-tool hermes blocked write to .env prints block JSON and exits 0', () => {
+    const res = spawnGuard(['pre-tool', '--format', 'hermes'], blockedInput);
+    assert.equal(res.exitCode, 0);
+    const out = JSON.parse(res.stdout.toString());
+    assert.equal(out.decision, 'block');
+    assert.match(String(out.reason), /\.env secret file/);
+    assert.equal(res.stderr.toString(), '');
+  });
+
+  it('pre-tool hermes allowed call prints {} and exits 0', () => {
+    const res = spawnGuard(['pre-tool', '--format', 'hermes'], allowedInput);
+    assert.equal(res.exitCode, 0);
+    assert.equal(res.stdout.toString().trim(), '{}');
+    assert.equal(res.stderr.toString(), '');
+  });
+
+  it('pre-tool hermes accepts input.args as tool_input fallback', () => {
+    const res = spawnGuard(
+      ['pre-tool', '--format', 'hermes'],
+      JSON.stringify({ tool_name: 'write_file', args: { file_path: '/home/user/.env.local' }, cwd: REPO_ROOT }),
+    );
+    assert.equal(res.exitCode, 0);
+    const out = JSON.parse(res.stdout.toString());
+    assert.equal(out.decision, 'block');
+  });
+
+  it('post-tool hermes allowed call prints {} and exits 0', () => {
+    const res = spawnGuard(
+      ['post-tool', '--format', 'hermes'],
+      JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git status' }, cwd: REPO_ROOT }),
+    );
+    assert.equal(res.exitCode, 0);
+    assert.equal(res.stdout.toString().trim(), '{}');
+  });
+
+  it('claude pre-tool behavior unchanged (stderr + exit 2 on block)', () => {
+    const res = spawnGuard(['pre-tool'], blockedInput);
+    assert.equal(res.exitCode, 2);
+    assert.match(res.stderr.toString(), /\.env secret file/);
+  });
+});
+
+// ── W2: Claude PreCompact + fresh install ─────────────────────────────────
+
+describe('W2 Claude PreCompact and fresh install', () => {
+  const homeDir = 'C:\Users\tester';
+  const rootDir = 'C:\Users\tester\ai-town';
+  const userPrefsDir = 'C:\Users\tester\.ai-town';
+
+  it('buildClaudeHooks includes PreCompact', () => {
+    const hooks = buildClaudeHooks(rootDir);
+    assert.ok(Array.isArray(hooks.PreCompact));
+    assert.match(hooks.PreCompact![0]!.hooks![0]!.command, /pre-compact/);
+  });
+
+  it('syncConfigs fresh ~/.claude (dir exists, settings.json missing) creates settings + CLAUDE.md', () => {
+    const root = makeTempDir();
+    const home = makeTempDir();
+    const userDir = makeTempDir();
+    fs.mkdirSync(path.join(root, 'configs', 'claude-code'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'opencode'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'kilo'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'pi'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'hermes'), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'claude-code', 'settings.json'),
+      path.join(root, 'configs', 'claude-code', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'claude-code', 'CLAUDE.md'),
+      path.join(root, 'configs', 'claude-code', 'CLAUDE.md'),
+    );
+    fs.mkdirSync(path.join(root, 'mcp'), { recursive: true });
+    fs.copyFileSync(path.join(REPO_ROOT, 'mcp', 'mcp.json'), path.join(root, 'mcp', 'mcp.json'));
+    fs.mkdirSync(path.join(root, 'configs', 'herdr'), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'herdr', 'settings.json'),
+      path.join(root, 'configs', 'herdr', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'herdr', 'keys.json'),
+      path.join(root, 'configs', 'herdr', 'keys.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'opencode', 'opencode.json'),
+      path.join(root, 'configs', 'opencode', 'opencode.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'kilo', 'kilo.jsonc'),
+      path.join(root, 'configs', 'kilo', 'kilo.jsonc'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'pi', 'settings.json'),
+      path.join(root, 'configs', 'pi', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'hermes', 'config.yaml'),
+      path.join(root, 'configs', 'hermes', 'config.yaml'),
+    );
+    fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: root, roles: { opencode: 'builder' } }),
+      'utf8',
+    );
+
+    const res = syncConfigs({
+      root,
+      homeDir: home,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(res.ok, true);
+
+    const settings = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
+    assert.ok(settings.hooks?.PreCompact, 'PreCompact hook present');
+    assert.ok(settings.hooks?.PreToolUse, 'PreToolUse preserved');
+    assert.ok(fs.existsSync(path.join(home, '.claude', 'CLAUDE.md')), 'CLAUDE.md written');
+  });
+
+  it('syncConfigs preserves existing unrelated settings and hooks', () => {
+    const root = makeTempDir();
+    const home = makeTempDir();
+    const userDir = makeTempDir();
+    fs.mkdirSync(path.join(root, 'configs', 'claude-code'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'opencode'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'kilo'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'pi'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'hermes'), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'claude-code', 'settings.json'),
+      path.join(root, 'configs', 'claude-code', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'claude-code', 'CLAUDE.md'),
+      path.join(root, 'configs', 'claude-code', 'CLAUDE.md'),
+    );
+    fs.mkdirSync(path.join(root, 'mcp'), { recursive: true });
+    fs.copyFileSync(path.join(REPO_ROOT, 'mcp', 'mcp.json'), path.join(root, 'mcp', 'mcp.json'));
+    fs.mkdirSync(path.join(root, 'configs', 'herdr'), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'herdr', 'settings.json'),
+      path.join(root, 'configs', 'herdr', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'herdr', 'keys.json'),
+      path.join(root, 'configs', 'herdr', 'keys.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'opencode', 'opencode.json'),
+      path.join(root, 'configs', 'opencode', 'opencode.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'kilo', 'kilo.jsonc'),
+      path.join(root, 'configs', 'kilo', 'kilo.jsonc'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'pi', 'settings.json'),
+      path.join(root, 'configs', 'pi', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'hermes', 'config.yaml'),
+      path.join(root, 'configs', 'hermes', 'config.yaml'),
+    );
+    const claudeDir = path.join(home, '.claude');
+    fs.mkdirSync(claudeDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(claudeDir, 'settings.json'),
+      JSON.stringify({
+        env: { ANTHROPIC_MODEL: 'claude-3' },
+        theme: 'light',
+        hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'my-hook' }] }] },
+      }),
+      'utf8',
+    );
+
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: root, roles: { opencode: 'builder' } }),
+      'utf8',
+    );
+
+    syncConfigs({
+      root,
+      homeDir: home,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    const settings = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
+    assert.equal(settings.env.ANTHROPIC_MODEL, 'claude-3');
+    assert.equal(settings.theme, 'light');
+    assert.equal(settings.hooks.SessionStart?.[0]?.hooks?.[0]?.command, 'my-hook');
+    assert.ok(settings.hooks?.PreCompact, 'PreCompact added');
+    assert.ok(settings.hooks?.PreToolUse, 'PreToolUse added');
+  });
+
+  it('syncConfigs is idempotent on second run', () => {
+    const root = makeTempDir();
+    const home = makeTempDir();
+    const userDir = makeTempDir();
+    fs.mkdirSync(path.join(root, 'configs', 'claude-code'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'opencode'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'kilo'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'pi'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'hermes'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'herdr'), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'claude-code', 'settings.json'),
+      path.join(root, 'configs', 'claude-code', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'claude-code', 'CLAUDE.md'),
+      path.join(root, 'configs', 'claude-code', 'CLAUDE.md'),
+    );
+    fs.mkdirSync(path.join(root, 'mcp'), { recursive: true });
+    fs.copyFileSync(path.join(REPO_ROOT, 'mcp', 'mcp.json'), path.join(root, 'mcp', 'mcp.json'));
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'herdr', 'settings.json'),
+      path.join(root, 'configs', 'herdr', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'herdr', 'keys.json'),
+      path.join(root, 'configs', 'herdr', 'keys.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'opencode', 'opencode.json'),
+      path.join(root, 'configs', 'opencode', 'opencode.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'kilo', 'kilo.jsonc'),
+      path.join(root, 'configs', 'kilo', 'kilo.jsonc'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'pi', 'settings.json'),
+      path.join(root, 'configs', 'pi', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'hermes', 'config.yaml'),
+      path.join(root, 'configs', 'hermes', 'config.yaml'),
+    );
+    fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: root, roles: { opencode: 'builder' } }),
+      'utf8',
+    );
+
+    const first = syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
+    const firstContent = fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8');
+    const second = syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
+    const secondContent = fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8');
+    assert.equal(first.ok, true);
+    assert.equal(second.ok, true);
+    assert.equal(firstContent, secondContent);
+  });
+
+  it('pre-compact subcommand prints active town task lines and exits 0', () => {
+    const townRoot = makeTempDir();
+    fs.mkdirSync(path.join(townRoot, 'temp'), { recursive: true });
+    fs.writeFileSync(
+      path.join(townRoot, 'temp', 'town-state.json'),
+      JSON.stringify({
+        version: 1,
+        tasks: { '004': { id: '004', status: 'running', role: 'builder', harness: 'pi' } },
+      }),
+      'utf8',
+    );
+    const res = Bun.spawnSync({
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), 'pre-compact'],
+      cwd: townRoot,
+      stdin: Buffer.from(JSON.stringify({ cwd: townRoot }), 'utf8'),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, AI_TOWN_ROOT: townRoot },
+    });
+    assert.equal(res.exitCode, 0);
+    assert.match(res.stdout.toString(), /Active town tasks: 004\(builder\/pi\)/);
+  });
+});

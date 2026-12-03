@@ -48,6 +48,11 @@ export function buildClaudeHooks(rootDir: string): ClaudeHooksPayload {
       },
     ],
     Stop: [{ hooks: [{ type: 'command', command: `${guard} stop` }] }],
+    PreCompact: [
+      {
+        hooks: [{ type: 'command', command: `${guard} pre-compact` }],
+      },
+    ],
   };
 }
 

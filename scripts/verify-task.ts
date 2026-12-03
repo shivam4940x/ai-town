@@ -112,7 +112,7 @@ export function verifyTask(
     if (!reportText) {
       reasons.push(`Report is empty: ${reportPath}`);
     } else {
-      if (!/^##\s+Verification\b/im.test(reportText)) {
+      if (!/^##\s+Verification\s*$/im.test(reportText)) {
         reasons.push(`Report missing "## Verification" section: ${reportPath}`);
       }
       if (/^##\s+Assistance Request\b/im.test(reportText)) {

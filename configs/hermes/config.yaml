@@ -12,3 +12,13 @@ permissions:
     - {{AI_TOWN_ROOT}}/memory/**
     - {{AI_TOWN_ROOT}}/temp/**
     - {{AI_TOWN_ROOT}}/skills/**
+hooks:
+  pre_tool_call:
+    - matcher: ".*"
+      command: "bun {{AI_TOWN_ROOT}}/scripts/guard.ts pre-tool --format hermes"
+      fail_closed: true
+      timeout: 60s
+  post_tool_call:
+    - matcher: ".*"
+      command: "bun {{AI_TOWN_ROOT}}/scripts/guard.ts post-tool --format hermes"
+      timeout: 60s
