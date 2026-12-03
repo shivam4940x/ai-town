@@ -929,14 +929,48 @@ describe('W1 Hermes hook adapter', () => {
 // ── W2: Claude PreCompact + fresh install ─────────────────────────────────
 
 describe('W2 Claude PreCompact and fresh install', () => {
-  const homeDir = 'C:\Users\tester';
-  const rootDir = 'C:\Users\tester\ai-town';
-  const userPrefsDir = 'C:\Users\tester\.ai-town';
+  const rootDir = path.win32.join('C:', 'Users', 'tester', 'ai-town');
+
+  const makeSyncEnv = () => {
+    const root = makeTempDir();
+    const home = makeTempDir();
+    const userDir = makeTempDir();
+    for (const dir of [
+      'configs/claude-code',
+      'configs/opencode',
+      'configs/kilo',
+      'configs/pi',
+      'configs/hermes',
+      'configs/herdr',
+      'mcp',
+    ]) {
+      fs.mkdirSync(path.join(root, dir), { recursive: true });
+    }
+    for (const file of [
+      'configs/claude-code/settings.json',
+      'configs/claude-code/CLAUDE.md',
+      'configs/opencode/opencode.json',
+      'configs/kilo/kilo.jsonc',
+      'configs/pi/settings.json',
+      'configs/hermes/config.yaml',
+      'configs/herdr/settings.json',
+      'configs/herdr/keys.json',
+      'mcp/mcp.json',
+    ]) {
+      fs.copyFileSync(path.join(REPO_ROOT, file), path.join(root, file));
+    }
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: root, roles: { opencode: 'builder' } }),
+      'utf8',
+    );
+    return { root, home, userDir };
+  };
 
   it('buildClaudeHooks includes PreCompact', () => {
     const hooks = buildClaudeHooks(rootDir);
     assert.ok(Array.isArray(hooks.PreCompact));
-    assert.match(hooks.PreCompact![0]!.hooks![0]!.command, /pre-compact/);
+    assert.match(hooks.PreCompact![0]!.hooks![0]!.command, /scripts[\\/]guard\.ts.*pre-compact/);
   });
 
   it('syncConfigs fresh ~/.claude (dir exists, settings.json missing) creates settings + CLAUDE.md', () => {
@@ -1083,6 +1117,57 @@ describe('W2 Claude PreCompact and fresh install', () => {
     assert.equal(settings.hooks.SessionStart?.[0]?.hooks?.[0]?.command, 'my-hook');
     assert.ok(settings.hooks?.PreCompact, 'PreCompact added');
     assert.ok(settings.hooks?.PreToolUse, 'PreToolUse added');
+  });
+
+  it('syncConfigs does not spread seed defaults into existing settings', () => {
+    const { root, home, userDir } = makeSyncEnv();
+    const claudeDir = path.join(home, '.claude');
+    fs.mkdirSync(claudeDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(claudeDir, 'settings.json'),
+      JSON.stringify({
+        customKey: 'keep',
+        hooks: { SessionStart: [{ hooks: [{ type: 'command', command: 'my-hook' }] }] },
+      }),
+      'utf8',
+    );
+
+    const res = syncConfigs({
+      root,
+      homeDir: home,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(res.ok, true);
+
+    const settings = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'));
+    assert.equal(settings.customKey, 'keep');
+    assert.equal('theme' in settings, false, 'seed theme must not be added');
+    assert.equal('env' in settings, false, 'seed env must not be added');
+    assert.equal('enabledPlugins' in settings, false, 'seed enabledPlugins must not be added');
+    assert.ok(settings.hooks?.PreCompact, 'PreCompact added to existing settings');
+  });
+
+  it('syncConfigs leaves non-object Claude settings untouched', () => {
+    const { root, home, userDir } = makeSyncEnv();
+    const claudeDir = path.join(home, '.claude');
+    const settingsPath = path.join(claudeDir, 'settings.json');
+    const raw = '[]\n';
+    fs.mkdirSync(claudeDir, { recursive: true });
+    fs.writeFileSync(settingsPath, raw, 'utf8');
+
+    const res = syncConfigs({
+      root,
+      homeDir: home,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(res.ok, true);
+    assert.equal(fs.readFileSync(settingsPath, 'utf8'), raw);
   });
 
   it('syncConfigs is idempotent on second run', () => {

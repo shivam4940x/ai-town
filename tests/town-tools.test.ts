@@ -111,7 +111,7 @@ describe('worktree lifecycle wrapper', () => {
 });
 
 describe('git-ref checkpoints', () => {
-  it('snapshots dirty worktree via git stash create and restores files byte-for-byte', () => {
+  it('snapshots dirty worktree in a git ref and restores files byte-for-byte', () => {
     const repo = initTempGitRepo();
     const root = makeTempDir();
     const filePath = path.join(repo, 'app.txt');
@@ -169,10 +169,10 @@ describe('W3 checkpoint completeness and safety', () => {
     const repo = initTempGitRepo();
     const root = makeTempDir();
 
+    fs.writeFileSync(path.join(repo, '.gitignore'), 'ignored.txt\n', 'utf8');
     fs.writeFileSync(path.join(repo, 'kept.txt'), 'kept\n', 'utf8');
-    fs.writeFileSync(path.join(repo, 'modified.txt'), 'v1\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'modified-after-baseline.txt'), 'v1\n', 'utf8');
     fs.writeFileSync(path.join(repo, 'deleted.txt'), 'bye\n', 'utf8');
-    fs.writeFileSync(path.join(repo, 'untracked.txt'), 'present-at-snapshot\n', 'utf8');
     const run = (args: string[]) => {
       const res = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
       assert.equal(res.status, 0, `git ${args.join(' ')} failed: ${res.stderr}`);
@@ -180,10 +180,10 @@ describe('W3 checkpoint completeness and safety', () => {
     run(['add', '-A']);
     run(['commit', '-m', 'baseline']);
 
-    // Mutations after baseline, before snapshot
-    fs.writeFileSync(path.join(repo, 'modified.txt'), 'v2-modified\n', 'utf8');
+    // Mutations after baseline, before snapshot. This file is genuinely untracked.
+    fs.writeFileSync(path.join(repo, 'modified-after-baseline.txt'), 'v2-modified\n', 'utf8');
     fs.unlinkSync(path.join(repo, 'deleted.txt'));
-    fs.writeFileSync(path.join(repo, 'untracked.txt'), 'untracked content\n', 'utf8');
+    fs.writeFileSync(path.join(repo, 'new-untracked.txt'), 'untracked at snapshot\n', 'utf8');
 
     const snap = snapshotCheckpoint(root, repo, '031');
     assert.ok(snap);
@@ -191,22 +191,28 @@ describe('W3 checkpoint completeness and safety', () => {
     assert.match(snap.ref, /^refs\/town\/checkpoints\/031\//);
     assert.equal(listCheckpoints(root, '031').length, 1);
 
-    // Mutate after snapshot
-    fs.writeFileSync(path.join(repo, 'modified.txt'), 'v3-after\n', 'utf8');
+    // Mutate after snapshot, including an ignored file and an empty directory.
+    fs.writeFileSync(path.join(repo, 'modified-after-baseline.txt'), 'v3-after\n', 'utf8');
     fs.writeFileSync(path.join(repo, 'post-snapshot.txt'), 'should be removed\n', 'utf8');
     fs.mkdirSync(path.join(repo, 'new-dir'), { recursive: true });
     fs.writeFileSync(path.join(repo, 'new-dir', 'nested.txt'), 'nested\n', 'utf8');
+    fs.mkdirSync(path.join(repo, 'empty-dir'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'ignored.txt'), 'survives clean\n', 'utf8');
 
     const restored = restoreCheckpoint(repo, snap.ref);
     assert.equal(restored.ok, true, restored.error);
 
     assert.equal(fs.readFileSync(path.join(repo, 'kept.txt'), 'utf8'), 'kept\n');
-    assert.equal(fs.readFileSync(path.join(repo, 'modified.txt'), 'utf8'), 'v2-modified\n');
+    assert.equal(fs.readFileSync(path.join(repo, 'modified-after-baseline.txt'), 'utf8'), 'v2-modified\n');
     assert.equal(fs.existsSync(path.join(repo, 'deleted.txt')), false);
-    assert.equal(fs.readFileSync(path.join(repo, 'untracked.txt'), 'utf8'), 'untracked content\n');
+    assert.equal(fs.readFileSync(path.join(repo, 'new-untracked.txt'), 'utf8'), 'untracked at snapshot\n');
     assert.equal(fs.existsSync(path.join(repo, 'post-snapshot.txt')), false, 'post-snapshot untracked file removed');
     assert.equal(fs.existsSync(path.join(repo, 'new-dir', 'nested.txt')), false, 'post-snapshot untracked dir removed');
-    // ignored-style file created after snapshot is also removed by clean
+    assert.equal(fs.existsSync(path.join(repo, 'empty-dir')), false, 'post-snapshot empty dir removed');
+    assert.equal(fs.readFileSync(path.join(repo, 'ignored.txt'), 'utf8'), 'survives clean\n');
+    const status = spawnSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }).stdout;
+    assert.match(status, /^\?\? new-untracked\.txt$/m, 'restored untracked file is untracked');
+    assert.doesNotMatch(status, /^A\s+new-untracked\.txt$/m, 'restored untracked file is not staged');
   });
 
   it('checkpoint ledger survives concurrent writes without losing entries', { timeout: 20_000 }, () => {

@@ -122,8 +122,10 @@ export function snapshotCheckpoint(
  *
  * Full restore (no `paths`) uses `git read-tree --reset -u <sha>` to reset the
  * worktree and index to the snapshot, then `git clean -fd` removes untracked
- * files created after the snapshot (ignored files are preserved). This is
- * destructive by design and is only called during explicit rollback.
+ * files and empty directories created after the snapshot (ignored files are
+ * preserved). A final `git reset --mixed HEAD` resets the index so files that
+ * were untracked at snapshot time return as untracked rather than staged adds.
+ * This is destructive by design and is only called during explicit rollback.
  *
  * Explicit `paths` restore stays checkout-by-path and does not clean.
  */
@@ -145,19 +147,18 @@ export function restoreCheckpoint(
     return { ok: false, error: reset.stderr || reset.stdout };
   }
 
-  // Remove untracked files created after the snapshot; preserve ignored files.
-  const lsTree = runGit(resolvedRepo, ['ls-tree', '-r', '--name-only', refOrSha]);
-  const snapshotFiles = new Set((lsTree.stdout || '').split('\n').filter(Boolean));
+  // Remove untracked files and empty directories created after the snapshot;
+  // ignored files are preserved because `-x` is intentionally absent.
+  const clean = runGit(resolvedRepo, ['clean', '-fd']);
+  if (!clean.ok) {
+    return { ok: false, error: clean.stderr || clean.stdout };
+  }
 
-  const lsOthers = runGit(resolvedRepo, ['ls-files', '--others', '--exclude-standard']);
-  const untracked = (lsOthers.stdout || '').split('\n').filter(Boolean);
-  const toRemove = untracked.filter((f) => !snapshotFiles.has(f));
-
-  if (toRemove.length > 0) {
-    const clean = runGit(resolvedRepo, ['clean', '-fd', '--', ...toRemove]);
-    if (!clean.ok) {
-      return { ok: false, error: clean.stderr || clean.stdout };
-    }
+  // Reset the index without touching the worktree so files that were untracked
+  // at snapshot time are restored as untracked, not staged additions.
+  const resetIndex = runGit(resolvedRepo, ['reset', '--mixed', 'HEAD']);
+  if (!resetIndex.ok) {
+    return { ok: false, error: resetIndex.stderr || resetIndex.stdout };
   }
 
   return { ok: true };

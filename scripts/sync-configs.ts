@@ -36,6 +36,12 @@ const readJsonTemplate = (filePath: any, vars: any) => {
   return JSON.parse(stripJsonComments(rendered));
 };
 
+const isPlainObject = (value: unknown): value is Record<string, any> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.getPrototypeOf(value) === Object.prototype;
+
 /** Wrap a managed section in idempotent ai-town markers. */
 export function buildMarkerBlock(body: any) {
   return `${MARKER_START}\n${String(body ?? '').trimEnd()}\n${MARKER_END}`;
@@ -415,31 +421,38 @@ export function syncConfigs(opts: any = {}) {
   const claudeSettingsPath = path.join(claudeDir, 'settings.json');
   let claudeSettingsMerged: string | null = null;
   if (fs.existsSync(claudeDir)) {
-    // Seed fresh installs from the canonical template, then preserve/merge any
-    // existing user settings on top (non-ai-town keys and hooks are kept).
+    // Seed only a missing settings file. An existing file is merged as-is so
+    // sync never injects template defaults into a user's Claude config.
     let seed: any = {};
     const seedPath = path.join(root, 'configs', 'claude-code', 'settings.json');
     if (fs.existsSync(seedPath)) {
       try {
         seed = readJsonTemplate(seedPath, vars);
       } catch {
-        // Leave malformed template untouched; fall back to existing settings.
+        // Leave malformed template untouched; fall back to an empty object.
         seed = {};
       }
     }
-    let existing: any = {};
+    const claudeSettingsExisted = fs.existsSync(claudeSettingsPath);
+    let existing: Record<string, any> = {};
     let claudeMalformed = false;
-    if (fs.existsSync(claudeSettingsPath)) {
+    if (claudeSettingsExisted) {
       try {
-        existing = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8'));
+        const parsed = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8'));
+        if (isPlainObject(parsed)) {
+          existing = parsed;
+        } else {
+          // Leave non-object user settings untouched; do not merge or write.
+          claudeMalformed = true;
+        }
       } catch {
         // Leave malformed user settings untouched; do not merge or write.
         claudeMalformed = true;
-        existing = {};
       }
     }
     if (!claudeMalformed) {
-      const merged = mergeClaudeSettings({ ...seed, ...existing }, buildClaudeHooks(root));
+      const base = claudeSettingsExisted ? existing : seed;
+      const merged = mergeClaudeSettings(base, buildClaudeHooks(root));
       claudeSettingsMerged = `${JSON.stringify(merged, null, 2)}\n`;
     }
   }
