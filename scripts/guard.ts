@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getRootDir, normalizePathForCompare } from './common.js';
 import { appendEvent } from './event-log.js';
+import { snapshotCheckpoint } from './lib/checkpoint.js';
 import {
   checkToolExecuteBefore,
   containsSecrets,
@@ -73,17 +74,26 @@ export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecisi
   const { toolName, toolInput, cwd } = readHookInput(input);
   const tool = mapHookToolName(toolName);
   const root = resolveRoot(opts, cwd);
+  const env = opts.env ?? process.env;
   try {
     checkToolExecuteBefore({
       tool,
       args: toolInput ?? {},
-      env: opts.env ?? process.env,
+      env,
       homeDir: opts.homeDir ?? os.homedir(),
       rootDir: root,
       userPrefsDir:
-        opts.userPrefsDir ?? process.env.AI_TOWN_USER_DIR ?? path.join(opts.homeDir ?? os.homedir(), '.ai-town'),
-      role: opts.role ?? process.env.AI_TOWN_ROLE ?? '',
+        opts.userPrefsDir ?? env.AI_TOWN_USER_DIR ?? path.join(opts.homeDir ?? os.homedir(), '.ai-town'),
+      role: opts.role ?? env.AI_TOWN_ROLE ?? '',
     });
+    const taskId = String(opts.taskId ?? env.AI_TOWN_TASK_ID ?? '').trim();
+    if (taskId && FILE_WRITE_TOOLS.has(tool)) {
+      try {
+        snapshotCheckpoint(root, cwd || root, taskId);
+      } catch {
+        // Best-effort checkpointing; never break an allowed edit.
+      }
+    }
     return { exitCode: 0 };
   } catch (err: any) {
     return { exitCode: 2, reason: String(err?.message ?? err ?? 'blocked by ai-town guardrails') };

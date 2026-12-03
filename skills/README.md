@@ -14,12 +14,14 @@ Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git*
 - `council` - multi-perspective debate for tradeoffs/specs/decisions.
 - `first-principles` - deconstruct constraints/assumptions and rebuild from fundamentals.
 - `herdr-master` - Herdr (`hc`) master orchestration for parallel agent dispatch.
+- `multi-agent-fanout` - gated parallel multi-harness/subagent fanout pattern for broad research or critiques.
 - `profile` - view/draft ai-town personalization and DA/principal identity preferences safely.
 - `red-team` - adversarial stress test of plans/designs/diffs.
 - `root-cause-analysis` - structured RCA for bugs/incidents/regressions.
 - `science` - hypothesis-driven debugging and decisive experiments.
 - `self-learning` - capture/reuse durable lessons through ai-town's 4-tier memory with write-gate discipline.
 - `systems-thinking` - loops/delays/incentives/leverage-point analysis.
+- `token-economy` - default low-token discipline (`rtk`, `caveman`, `graphify`, external harness routing, fanout gate).
 - `town-auto` - end-to-end autonomous Master execution loop with `ASSIST` problem-loop escalation and circuit breaker.
 - `town-dispatch` - ai-town task brief/report dispatch via Herdr with guardrails.
 

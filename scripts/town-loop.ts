@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { getRootDir, normalizePathForCompare } from './common.js';
 import { appendEvent } from './event-log.js';
 import { readJsonQuarantine, withLock, writeJson } from './lib/state-store.js';
+import { verifyTask } from './verify-task.js';
 
 export type TaskStatus = 'planned' | 'running' | 'assist_requested' | 'done' | 'failed';
 
@@ -246,8 +247,21 @@ export function resolveAssist(
 
 export function completeTask(
   root: string,
-  opts: { id: string; state: 'done' | 'failed'; summary?: string },
+  opts: { id: string; state: 'done' | 'failed'; summary?: string; direct?: boolean; directReason?: string },
 ): TownTaskRecord {
+  if (opts.state === 'done') {
+    const check = verifyTask(root, {
+      id: opts.id,
+      ...(opts.direct ? { direct: true } : {}),
+      ...(opts.directReason ? { directReason: opts.directReason } : {}),
+    });
+    if (!check.ok) {
+      throw new Error(
+        `Verification gate failed for task ${opts.id}: ${check.reasons.join('; ')} (use --direct for trivial tasks)`,
+      );
+    }
+  }
+
   const task = withLock(root, 'town-state', () => {
     const state = loadState(root);
     const existing = state.tasks[opts.id];
@@ -368,10 +382,11 @@ export function summarizeState(root: string) {
 
 function parseCli(argv: string[]) {
   const cmd = argv[0] && !argv[0].startsWith('--') ? argv[0] : 'status';
-  const flags: Record<string, any> = { json: false };
+  const flags: Record<string, any> = { json: false, direct: false };
   for (let i = cmd === argv[0] ? 1 : 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '--json') flags.json = true;
+    else if (a === '--direct') flags.direct = true;
     else if (a.startsWith('--') && i + 1 < argv.length) {
       flags[a.slice(2)] = argv[++i];
     }
@@ -460,6 +475,8 @@ if (isCli) {
         id: String(flags.id),
         state: flags.state,
         ...(flags.summary ? { summary: String(flags.summary) } : {}),
+        ...(flags.direct ? { direct: true } : {}),
+        ...(flags.reason ? { directReason: String(flags.reason) } : {}),
       });
       console.log(flags.json ? JSON.stringify(task, null, 2) : `[town-loop] ${task.id} -> ${task.status}`);
     } else {

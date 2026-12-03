@@ -69,11 +69,14 @@ describe('town-loop autonomous state and circuit breaker', () => {
     assert.equal(a3.task.interventions, 3);
   });
 
-  it('completes tasks and summarizes state cleanly', () => {
+  it('enforces verification gate on completeTask done and supports --direct', () => {
     const root = makeTempRoot();
     startTask(root, { id: '001', role: 'scout', harness: 'pi' });
     startTask(root, { id: '002', role: 'builder', harness: 'opencode' });
-    completeTask(root, { id: '001', state: 'done', summary: 'Recon complete' });
+
+    assert.throws(() => completeTask(root, { id: '001', state: 'done' }), /Verification gate failed/);
+
+    completeTask(root, { id: '001', state: 'done', summary: 'Recon complete', direct: true, directReason: 'unit test' });
 
     const summary = summarizeState(root);
     assert.equal(summary.total, 2);

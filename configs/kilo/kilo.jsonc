@@ -31,24 +31,29 @@
       ]
     }
   },
+  "snapshot": true,
+  "compaction": {
+    "auto": true,
+    "prune": true
+  },
   "permission": {
     "edit": {
-      "*": "deny",
-      "{{AI_TOWN_ROOT}}/temp/reports/**": "allow"
+      "{{AI_TOWN_ROOT}}/temp/reports/**": "allow",
+      "*": "deny"
     },
     "external_directory": {
-      "*": "deny",
       "{{AI_TOWN_ROOT}}/**": "allow",
-      "{{PROJECTS_ROOT}}/**": "allow"
+      "{{PROJECTS_ROOT}}/**": "allow",
+      "*": "deny"
     },
     "bash": {
-      "*": "deny",
       "git log *": "allow",
       "git show *": "allow",
       "git status *": "allow",
       "git diff *": "allow",
       "hc send *": "allow",
       "graphify *": "allow",
+      "bun scripts/town-loop.ts *": "allow",
       "Test-Path {{AI_TOWN_ROOT}}*": "allow",
       "Test-Path {{PROJECTS_ROOT}}*": "allow",
       "Get-Content {{AI_TOWN_ROOT}}*": "allow",
@@ -62,7 +67,8 @@
       "ls {{AI_TOWN_ROOT}}*": "allow",
       "ls {{PROJECTS_ROOT}}*": "allow",
       "rg * {{AI_TOWN_ROOT}}*": "allow",
-      "rg * {{PROJECTS_ROOT}}*": "allow"
+      "rg * {{PROJECTS_ROOT}}*": "allow",
+      "*": "deny"
     }
   }
 }

@@ -8,6 +8,11 @@
     "{{AI_TOWN_ROOT}}/skills",
     "{{AI_TOWN_ROOT}}/plugins/egm/skills"
   ],
+  "snapshot": true,
+  "compaction": {
+    "auto": true,
+    "prune": true
+  },
   "plugins": [
     "@tarquinen/opencode-dcp@3.2.0"
   ],

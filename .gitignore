@@ -13,6 +13,7 @@ memory/learning/
 backups/
 temp/
 temp/device-status.json
+.town-worktrees/
 
 # Device-local config, credentials, secrets, and local env overrides
 .personal/

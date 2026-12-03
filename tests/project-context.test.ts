@@ -380,4 +380,36 @@ describe('project-context CLI', () => {
     const parsed = JSON.parse(json.stdout) as { warnings: Array<{ code: string }> };
     assert.equal(parsed.warnings.some((warning) => warning.code === 'stale'), true);
   });
+
+  it('dedupes unchanged files across --dedupe-task calls and truncates section-aware', () => {
+    const root = makeTempDir();
+    writeProjectFile(root, 'alpha', 'README.md', `${freshFrontmatter()}# Alpha\n${'word '.repeat(250)}\n`);
+    writeProjectFile(root, 'alpha', 'notes.md', `${freshFrontmatter()}# Notes\nStable note.\n`);
+
+    const first = spawnSync(
+      process.execPath,
+      [cli, '--project', 'alpha', '--root', root, '--dedupe-task', '099'],
+      { encoding: 'utf8', cwd: REPO_ROOT },
+    );
+    assert.equal(first.status, 0);
+    assert.match(first.stdout, /Stable note\./);
+
+    const second = spawnSync(
+      process.execPath,
+      [cli, '--project', 'alpha', '--root', root, '--dedupe-task', '099'],
+      { encoding: 'utf8', cwd: REPO_ROOT },
+    );
+    assert.equal(second.status, 0);
+    assert.match(second.stdout, /Unchanged since previous injection/);
+    assert.doesNotMatch(second.stdout, /Stable note\./);
+
+    const bounded = spawnSync(
+      process.execPath,
+      [cli, '--project', 'alpha', '--root', root, '--max-chars', '800'],
+      { encoding: 'utf8', cwd: REPO_ROOT },
+    );
+    assert.equal(bounded.status, 0);
+    assert.ok(bounded.stdout.length <= 800);
+    assert.match(bounded.stdout, /## Memory Lookup/);
+  });
 });

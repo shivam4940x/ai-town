@@ -468,12 +468,38 @@ export function applyToolExecuteAfter(event: any = {}, state: any = { modifiedFi
   return event;
 }
 
-/** Inject active task briefs and modified files into the v2 compaction system context. */
+function readTownCompactionLines(rootDir: string): string[] {
+  if (!rootDir) return [];
+  const statePath = path.join(rootDir, 'temp', 'town-state.json');
+  if (!fs.existsSync(statePath)) return [];
+  try {
+    const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    const tasks = parsed?.tasks && typeof parsed.tasks === 'object' ? Object.values(parsed.tasks) : [];
+    const active = tasks.filter((t: any) => t?.status === 'running' || t?.status === 'assist_requested');
+    if (active.length === 0) return [];
+    const running = active.filter((t: any) => t.status === 'running').map((t: any) => `${t.id}(${t.role}/${t.harness})`);
+    const assist = active
+      .filter((t: any) => t.status === 'assist_requested')
+      .map((t: any) => `${t.id}:${t.lastAssistReason || 'assist'}`);
+    const out: string[] = [];
+    if (running.length) out.push(`Active town tasks: ${running.slice(-8).join(', ')}`);
+    if (assist.length) out.push(`ASSIST blockers: ${assist.slice(-5).join('; ')}`);
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/** Inject active task briefs, modified files, and town-state tasks into v2 compaction context. */
 export function applyCompactionContext(
   event: any = {},
   state: any = { modifiedFiles: new Set(), taskBriefs: new Set() },
 ) {
-  if (!state.modifiedFiles.size && !state.taskBriefs.size) {
+  const rootDir = String(state?.rootDir || process.env.AI_TOWN_ROOT || '').trim();
+  const townLines = readTownCompactionLines(rootDir);
+  const hasFiles = Boolean(state?.modifiedFiles?.size);
+  const hasBriefs = Boolean(state?.taskBriefs?.size);
+  if (!hasFiles && !hasBriefs && townLines.length === 0) {
     return event;
   }
   if (!Array.isArray(event.system)) {
@@ -481,12 +507,13 @@ export function applyCompactionContext(
   }
 
   const lines = ['[ai-town session recovery]'];
-  if (state.taskBriefs.size > 0) {
+  if (hasBriefs) {
     lines.push(`Active task briefs: ${[...state.taskBriefs].slice(-5).join(', ')}`);
   }
-  if (state.modifiedFiles.size > 0) {
+  if (hasFiles) {
     lines.push(`Modified files: ${[...state.modifiedFiles].slice(-20).join(', ')}`);
   }
+  lines.push(...townLines);
   event.system.push({ type: 'text', text: lines.join('\n') });
   return event;
 }

@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getRootDir } from './common.js';
+import { readJsonQuarantine, writeJson } from './lib/state-store.js';
 import {
   formatProjectContextMarkdown,
   ProjectContextError,
@@ -18,6 +19,7 @@ Options:
   --max-chars <n>          Bound rendered Markdown output (positive integer, default 6000)
   --stale-after-days <n>   Freshness limit when frontmatter omits it (positive integer, default 30)
   --strict-freshness       Withhold stale/invalid/missing-freshness file content (exit 2 if omitted)
+  --dedupe-task <id>       Dedupe unchanged file contents against temp/context-manifest.json
   --json                   Print the projection as JSON instead of Markdown
   -h, --help               Show this help`;
 
@@ -65,6 +67,7 @@ function main(argv: string[]): number {
   const maxChars = readPositiveIntOption(argv, '--max-chars');
   const staleAfterDays = readPositiveIntOption(argv, '--stale-after-days');
   const strictFreshness = argv.includes('--strict-freshness');
+  const dedupeTask = readOption(argv, '--dedupe-task');
   if (maxChars === null) {
     console.error('--max-chars must be a positive integer');
     return 1;
@@ -80,9 +83,25 @@ function main(argv: string[]): number {
       ...(strictFreshness ? { strictFreshness: true } : {}),
     });
 
+    const manifestPath = path.join(root, 'temp', 'context-manifest.json');
+    let seenHashes: Record<string, string> | undefined;
+    const nextHashes: Record<string, string> = {};
+    if (dedupeTask) {
+      const { data } = readJsonQuarantine<{ tasks?: Record<string, Record<string, string>> }>(manifestPath, {});
+      seenHashes = data?.tasks?.[`${dedupeTask}:${project}`];
+    }
+
     const markdown = formatProjectContextMarkdown(context, {
       ...(maxChars !== undefined ? { maxChars } : {}),
+      ...(seenHashes ? { seenHashes } : {}),
+      ...(dedupeTask ? { nextHashes } : {}),
     });
+
+    if (dedupeTask && Object.keys(nextHashes).length > 0) {
+      const { data } = readJsonQuarantine<{ tasks?: Record<string, Record<string, string>> }>(manifestPath, {});
+      const tasks = { ...(data?.tasks ?? {}), [`${dedupeTask}:${project}`]: nextHashes };
+      writeJson(manifestPath, { tasks });
+    }
     if (argv.includes('--json')) {
       console.log(JSON.stringify({ ...context, markdown }, null, 2));
     } else {

@@ -80,6 +80,7 @@ export async function setupGuardrails(ctx: any = {}, opts: any = {}) {
   const state = {
     modifiedFiles: new Set<string>(),
     taskBriefs: new Set<string>(),
+    rootDir: settings.rootDir,
   };
 
   await ctx.tool.hook('execute.before', async (event: any = {}) => {

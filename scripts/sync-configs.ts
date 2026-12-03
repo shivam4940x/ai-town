@@ -15,6 +15,7 @@ import {
   stripJsonComments,
 } from './common.js';
 import { createContextProvider } from './adapters/context-provider.js';
+import { buildClaudeHooks, mergeClaudeSettings } from './lib/harness-hooks.js';
 
 export const MARKER_START = '<!-- ai-town:start -->';
 export const MARKER_END = '<!-- ai-town:end -->';
@@ -105,14 +106,22 @@ const addOpenCodeExtraPaths = (cfg: any, paths: any) => {
   }
 };
 
+/** Keep wildcard "*" rule last in Kilo permission maps (Kilo evaluates first-match). */
+const setKiloPermissionRule = (map: Record<string, any>, pattern: string, action: string) => {
+  const wildcard = map['*'];
+  if (wildcard !== undefined) delete map['*'];
+  map[pattern] = action;
+  if (wildcard !== undefined && pattern !== '*') map['*'] = wildcard;
+};
+
 const addKiloExtraPaths = (cfg: any, paths: any) => {
   if (!paths.length || !cfg.permission) return;
   cfg.permission.external_directory ??= {};
   cfg.permission.bash ??= {};
   for (const p of paths) {
-    cfg.permission.external_directory[path.join(p, '**')] = 'allow';
+    setKiloPermissionRule(cfg.permission.external_directory, path.join(p, '**'), 'allow');
     for (const cmd of ['Test-Path', 'Get-Content', 'Get-ChildItem', 'ls', 'cat', 'test -e', 'rg *']) {
-      cfg.permission.bash[`${cmd} ${p}*`] = 'allow';
+      setKiloPermissionRule(cfg.permission.bash, `${cmd} ${p}*`, 'allow');
     }
   }
 };
@@ -149,19 +158,19 @@ const applyKiloRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
   const normalized = role.trim().toLowerCase();
   if (isMasterRole(normalized)) {
     cfg.permission.edit ??= {};
-    cfg.permission.edit[path.join(rootDir, '**')] = 'allow';
-    cfg.permission.edit[path.join(projectsDir, '**')] = 'allow';
+    setKiloPermissionRule(cfg.permission.edit, path.join(rootDir, '**'), 'allow');
+    setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**'), 'allow');
     cfg.permission.bash = { '*': 'allow' };
   } else if (normalized === 'builder') {
     cfg.permission.edit ??= {};
-    cfg.permission.edit[path.join(projectsDir, '**')] = 'allow';
+    setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**'), 'allow');
     cfg.permission.bash ??= {};
-    for (const cmd of ['pnpm *', 'node *', 'git *']) {
-      cfg.permission.bash[cmd] = 'allow';
+    for (const cmd of ['pnpm *', 'node *', 'git *', 'bun *']) {
+      setKiloPermissionRule(cfg.permission.bash, cmd, 'allow');
     }
   } else if (normalized === 'scout' || normalized === 'reviewer') {
     cfg.permission.edit ??= {};
-    cfg.permission.edit[path.join(projectsDir, '**', 'graphify-out', '**')] = 'allow';
+    setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**', 'graphify-out', '**'), 'allow');
   }
 };
 
@@ -389,6 +398,31 @@ export function syncConfigs(opts: any = {}) {
       ? null
       : new Bun.Transpiler({ loader: 'ts', target: 'node' }).transformSync(guardrailsSource);
 
+  const kiloGuardrailsSrc = path.join(root, 'plugins', 'ai-town-kilo-guardrails.ts');
+  const kiloGuardrailsSource = fs.existsSync(kiloGuardrailsSrc)
+    ? fs
+        .readFileSync(kiloGuardrailsSrc, 'utf8')
+        .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
+        .replace(/\{\{AI_TOWN_USER_DIR\}\}/g, escapeJsonValue(configuredUserPrefsDir))
+        .replace(/\{\{KILO_ROLE\}\}/g, escapeJsonValue(String(roles.kilo || '').trim()))
+    : null;
+  const kiloGuardrailsRendered =
+    kiloGuardrailsSource === null
+      ? null
+      : new Bun.Transpiler({ loader: 'ts', target: 'node' }).transformSync(kiloGuardrailsSource);
+
+  const claudeSettingsPath = path.join(home, '.claude', 'settings.json');
+  let claudeSettingsMerged: string | null = null;
+  if (fs.existsSync(claudeSettingsPath)) {
+    try {
+      const existingClaudeSettings = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8'));
+      const merged = mergeClaudeSettings(existingClaudeSettings, buildClaudeHooks(root));
+      claudeSettingsMerged = `${JSON.stringify(merged, null, 2)}\n`;
+    } catch {
+      // Leave malformed user settings untouched rather than clobbering.
+    }
+  }
+
   const syncTargets: SyncTarget[] = [
     {
       target: path.join(home, '.config', 'opencode', 'opencode.json'),
@@ -409,6 +443,15 @@ export function syncConfigs(opts: any = {}) {
       content: `${JSON.stringify(kiloCfg, null, 2)}\n`,
       backupOnce: true,
     },
+    ...(kiloGuardrailsRendered !== null
+      ? [
+          {
+            target: path.join(home, '.config', 'kilo', 'plugin', 'ai-town-guardrails.js'),
+            content: kiloGuardrailsRendered,
+            backupOnce: true,
+          },
+        ]
+      : []),
     {
       target: path.join(home, '.pi', 'agent', 'settings.json'),
       content: `${JSON.stringify(piCfg, null, 2)}\n`,
@@ -455,6 +498,17 @@ export function syncConfigs(opts: any = {}) {
       markerBounded: true,
       backupOnce: true,
     },
+    ...(claudeSettingsMerged !== null
+      ? [
+          {
+            target: claudeSettingsPath,
+            content: claudeSettingsMerged,
+            guardFile: claudeSettingsPath,
+            label: 'Claude Code',
+            backupOnce: true,
+          },
+        ]
+      : []),
     ...(rtkCfgRendered !== null
       ? [
           {

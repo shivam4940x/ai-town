@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkFreshness, type FreshnessResult } from './memory.js';
@@ -62,6 +63,10 @@ export interface ProjectContextOptions {
 
 export interface FormatProjectContextOptions {
   maxChars?: number;
+  /** Optional map of `fileName -> sha256` already seen; matching files emit a compact stub. */
+  seenHashes?: Record<string, string>;
+  /** Populated with current `fileName -> sha256` hashes for non-omitted files. */
+  nextHashes?: Record<string, string>;
 }
 
 /** Reject names that are not a single safe path segment inside `memory/projects/`. */
@@ -262,6 +267,10 @@ export function readProjectContext(
   };
 }
 
+function computeSha256(text: string): string {
+  return crypto.createHash('sha256').update(text, 'utf8').digest('hex');
+}
+
 function truncateBounded(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   const suffix = '\n\n...[truncated]';
@@ -271,8 +280,41 @@ function truncateBounded(text: string, maxChars: number): string {
   return `${text.slice(0, budget).trimEnd()}${suffix}`;
 }
 
+/**
+ * Trim overflowing Markdown by dropping or trimming trailing `## ` sections
+ * before falling back to character slicing, keeping headers and warnings intact.
+ */
+function truncateSectionAware(text: string, maxChars: number): string {
+  if (text.length <= maxChars) return text;
+  const parts = text.split(/\n(?=## )/);
+  if (parts.length <= 1) return truncateBounded(text, maxChars);
+
+  const suffix = '\n\n...[truncated]';
+  if (maxChars <= suffix.length + 40) return truncateBounded(text, maxChars);
+
+  // Keep preamble + Memory Lookup + Freshness intact when possible; trim content sections from the tail.
+  const kept: string[] = [];
+  let used = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!;
+    const sep = i === 0 ? '' : '\n';
+    const nextLen = used + sep.length + part.length;
+    if (nextLen + suffix.length <= maxChars) {
+      kept.push(`${sep}${part}`);
+      used = nextLen;
+      continue;
+    }
+    const remaining = maxChars - used - suffix.length - sep.length;
+    if (remaining > 60) {
+      kept.push(`${sep}${part.slice(0, remaining).trimEnd()}`);
+    }
+    return `${kept.join('')}${suffix}`;
+  }
+  return truncateBounded(text, maxChars);
+}
+
 function finalizeBounded(text: string, maxChars: number): string {
-  const body = truncateBounded(text, maxChars);
+  const body = truncateSectionAware(text, maxChars);
   return body.length < maxChars ? `${body}\n` : body;
 }
 
@@ -329,7 +371,18 @@ export function formatProjectContextMarkdown(
       lines.push('_Omitted in strict mode: freshness is stale, invalid, or missing. Do not rely on this file; see the WARNING above._');
       continue;
     }
-    lines.push(file.content?.trim() ? file.content.trim() : '_Empty file._');
+    const trimmed = file.content?.trim() ? file.content.trim() : '';
+    if (trimmed) {
+      const sha = computeSha256(trimmed);
+      if (opts.nextHashes) opts.nextHashes[file.name] = sha;
+      if (opts.seenHashes?.[file.name] === sha) {
+        lines.push(`_Unchanged since previous injection (sha256:${sha.slice(0, 8)})._`);
+        continue;
+      }
+      lines.push(trimmed);
+    } else {
+      lines.push('_Empty file._');
+    }
     if (file.truncated) lines.push('', '_[File truncated at the read limit.]_');
   }
 
