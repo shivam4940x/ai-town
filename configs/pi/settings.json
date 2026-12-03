@@ -8,7 +8,8 @@
   ],
   "skills": {
     "paths": [
-      "{{AI_TOWN_ROOT}}/skills"
+      "{{AI_TOWN_ROOT}}/skills",
+      "{{AI_TOWN_ROOT}}/plugins/egm/skills"
     ]
   },
   "mcp": {

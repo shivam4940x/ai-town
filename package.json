@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun test tests",
+    "test": "bun test ./tests/",
     "typecheck": "bunx tsc --noEmit",
     "sync": "bun scripts/sync-configs.ts",
     "check": "bun scripts/sync-configs.ts --check",

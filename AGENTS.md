@@ -38,6 +38,7 @@ Harnesses only assume the roles explicitly configured for them in `.personal/loc
 
 ## Core Skills
 
+- **`town-auto`** — Autonomous Master execution loop: analyzes tasks, recalls memory, builds wave plans, dispatches Herdr role templates (`scout`, `reviewer`, `builder`, `ops`, `graph-refresh`) and subagents, handles worker `ASSIST` problem-loop escalations with a 2-intervention circuit breaker, verifies, and persists learnings. Full contract: `skills/town-auto/SKILL.md`.
 - **`graphify`** — Query-first codebase memory and the town's navigation map. On any question about a codebase's architecture, file relationships, or contents, check the target root for `graphify-out/graph.json`; if present, use `graphify query` / `graphify path` / `graphify explain` to navigate between files before broad scans or file reads. Builds and refreshes are subagent-only: dispatch a Graph Refresh brief when none exists, when a rebuild is requested, or after source changes. Graphify is agent-only; never mention it in project docs, READMEs, code comments, or user-facing files. Full contract: `skills/graphify/SKILL.md`.
 
 ## Hard Guardrails

@@ -82,15 +82,18 @@ All agents must read and honor the user's configured preferences when present:
 
 ## 6. Dispatch, Handoff & Verification Protocol
 
-1. **Structured Briefs & Reports (`town-dispatch`):**
-   - Master writes a numbered task brief to `temp/tasks/<id>-<role>.md` with explicit goal, target paths, constraints, and acceptance criteria.
-   - Worker writes its findings/changes to `temp/reports/<id>-<role>.md` and signals completion (`hc wait` or `hc send <master-pane-id> "Done <id>-<role>"`).
-2. **Proof Before "Done":**
+1. **Structured Briefs & Reports (`town-dispatch` / `town-auto`):**
+   - Master writes a numbered task brief to `temp/tasks/<id>-<role>.md` with explicit goal, target paths, constraints, Master pane ID, and acceptance criteria, and tracks active tasks via `bun scripts/town-loop.ts`.
+   - Worker writes its findings/changes to `temp/reports/<id>-<role>.md` and signals completion (`hc send <master-pane-id> "DONE <id>-<role>"`) or problem-loop escalation (`ASSIST`).
+2. **Problem-Loop Escalation & Circuit Breaker (`ASSIST`):**
+   - Workers follow a **2-Strike Loop-Breaker**: after 2 consecutive failed attempts on the same blocker, or on missing permissions/spec contradictions, stop retrying, write `## Assistance Request` in `temp/reports/<id>-<role>.md`, and send `hc send <master-pane-id> "ASSIST <id>-<role>: <blocker>"`.
+   - Master diagnoses root cause and unblocks (hint, task split, or harness escalation) up to a max of **2 interventions** (`bun scripts/town-loop.ts assist`); if still blocked after 2 Master interventions, halt that branch and escalate cleanly to the human user.
+3. **Proof Before "Done":**
    - Never claim a fix, sync, or refactor works without running the relevant verification command (`test`, `lint`, `typecheck`, `bun scripts/sync-configs.ts --check`, `bun scripts/doctor.ts`) **after the final edit**.
    - Report exact commands run and actual observed results; flag any skipped or unavailable checks explicitly.
-3. **Review Standard:**
+4. **Review Standard:**
    - Multi-file changes and refactors should pass a two-axis code review (**Standards** + **Spec**) before Master merges or approves.
-4. **Git Safety:**
+5. **Git Safety:**
    - Never commit or push unless explicitly requested by the user.
    - Never run destructive Git commands (`reset --hard`, `push --force`, branch deletion) without explicit user confirmation.
 

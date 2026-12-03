@@ -54,11 +54,14 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 
 ```markdown
 # Task <id>: <Short Title>
+- **Master / Coordinator:** `# Task <id>` briefs also wire into `skills/town-auto/SKILL.md` and `bun scripts/town-loop.ts` for autonomous wave tracking and `ASSIST` circuit-breaking.
 - **Harness / Role:** <configured-harness (configured-role)>
+- **Master Pane:** `<HC_TERMINAL_ID>`
 - **Target Repo / Paths:** <absolute path(s)>
 - **Project Memory:** `<name>` or `none`
 - **Report Path:** `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`
 - **Graph Refresh:** `none` or `<repo-root>` (dispatch after the writer finishes; scouts write only `graphify-out/`)
+- **Loop Breaker:** Max 2 consecutive failed attempts on the same blocker before writing `## Assistance Request` and sending `ASSIST <id>-<role>: <blocker>` to Master.
 
 ## Goal
 <Clear, single-purpose objective.>
@@ -88,6 +91,11 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 
 ## Blockers / Risks
 - None (or list)
+
+## Assistance Request (only if stuck after 2 attempts)
+- **Blocker / Error:** <exact symptom or error>
+- **Tried:** <2 attempts summary>
+- **Needed from Master:** <missing context, split, permission, or escalation>
 
 ## Verification
 - `<command>` — <result>

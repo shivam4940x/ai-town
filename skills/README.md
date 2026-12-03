@@ -20,6 +20,7 @@ Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git*
 - `science` - hypothesis-driven debugging and decisive experiments.
 - `self-learning` - capture/reuse durable lessons through ai-town's 4-tier memory with write-gate discipline.
 - `systems-thinking` - loops/delays/incentives/leverage-point analysis.
+- `town-auto` - end-to-end autonomous Master execution loop with `ASSIST` problem-loop escalation and circuit breaker.
 - `town-dispatch` - ai-town task brief/report dispatch via Herdr with guardrails.
 
 Add new shared ai-town skills under `skills/<name>/SKILL.md` and commit them when they are intended for town-wide reuse.

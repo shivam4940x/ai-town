@@ -9,11 +9,11 @@ You are the **Master Orchestrator** inside Herdr (`herdr-core`). Your job is arc
 
 ## 0. Preflight & Live Reference
 
-Before your first delegation in a session:
+Before your first delegation in a session (and see `skills/town-auto/SKILL.md` for full auto-mode wave orchestration + `ASSIST` problem-loop triage):
 1. Check `.personal/local.config.json` roles/personalization; if `roles` is empty, stop and configure first.
 2. Check live terminals and your own terminal ID: `hc ls`. Check `temp/device-status.json` when relevant.
-3. Check available role templates: `hc templates`. If unsure about flags/subcommands, read `hc --skill`.
-4. Before risky fanout/dispatch, run `bun scripts/scan-conflicts.ts --json`.
+3. Check available role templates: `hc templates` (`scout`, `reviewer`, `builder`, `ops`, `graph-refresh`). If unsure about flags/subcommands, read `hc --skill`.
+4. Before risky fanout/dispatch, run `bun scripts/scan-conflicts.ts --json` and allocate task IDs via `bun scripts/town-loop.ts next-id`.
 
 Never guess terminal IDs, never fabricate harness availability, and never poll with `sleep` - always use `hc wait`.
 

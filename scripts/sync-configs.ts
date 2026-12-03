@@ -175,6 +175,100 @@ export function getRtkConfigTarget(home: string) {
   return path.join(home, '.config', 'rtk', 'config.toml');
 }
 
+function resolveTemplateCommand(
+  roles: Record<string, any>,
+  enabledAgents: string[],
+  targetRoles: string[],
+  preferredOrder: string[],
+  cmdMap: Record<string, string>,
+  fallbackCmd: string,
+) {
+  const active = new Set(enabledAgents.length ? enabledAgents : Object.keys(roles));
+  const want = new Set(targetRoles);
+  for (const harness of preferredOrder) {
+    const role = String(roles[harness] || '').trim().toLowerCase();
+    if (active.has(harness) && want.has(role) && cmdMap[harness]) {
+      return cmdMap[harness];
+    }
+  }
+  for (const harness of preferredOrder) {
+    const role = String(roles[harness] || '').trim().toLowerCase();
+    if (active.has(harness) && !isMasterRole(role) && cmdMap[harness]) {
+      return cmdMap[harness];
+    }
+  }
+  return fallbackCmd;
+}
+
+export function getHerdrTemplatesDir(home: string) {
+  if (process.platform === 'win32') {
+    return path.join(home, 'AppData', 'Roaming', 'herdr-core', 'templates');
+  }
+  return path.join(home, '.config', 'herdr-core', 'templates');
+}
+
+interface SyncTarget {
+  target: string;
+  content: string;
+  guardDir?: string;
+  guardFile?: string;
+  label?: string;
+  markerBounded?: boolean;
+  backupOnce?: boolean;
+}
+
+function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, vars: any): SyncTarget[] {
+  if (localCfg.integrations?.herdr?.enabled === false) return [];
+  const srcDir = path.join(root, 'configs', 'herdr-core', 'templates');
+  if (!fs.existsSync(srcDir)) return [];
+
+  const roles = localCfg.roles || {};
+  const enabled = Array.isArray(localCfg.agents?.enabled) ? localCfg.agents.enabled : [];
+  const readOnlyCmds: Record<string, string> = {
+    pi: 'pi --tools read,bash,grep,find,ls',
+    kilo: 'kilo --auto',
+    opencode: 'opencode --auto',
+    claude: 'claude',
+  };
+  const writeCmds: Record<string, string> = {
+    opencode: 'opencode --auto',
+    claude: 'claude',
+    kilo: 'kilo --auto',
+    pi: 'pi',
+  };
+  const opsCmds: Record<string, string> = {
+    hermes: 'hermes chat --accept-hooks --yolo',
+    opencode: 'opencode --auto',
+    claude: 'claude',
+    pi: 'pi',
+  };
+
+  const templateVars: Record<string, string> = {
+    SCOUT_CMD: resolveTemplateCommand(roles, enabled, ['scout', 'reviewer'], ['pi', 'kilo', 'opencode', 'claude'], readOnlyCmds, 'pi --tools read,bash,grep,find,ls'),
+    REVIEWER_CMD: resolveTemplateCommand(roles, enabled, ['scout', 'reviewer'], ['pi', 'kilo', 'opencode', 'claude'], readOnlyCmds, 'pi --tools read,bash,grep,find,ls'),
+    BUILDER_CMD: resolveTemplateCommand(roles, enabled, ['builder', 'co-lead'], ['opencode', 'claude', 'kilo', 'pi'], writeCmds, 'opencode --auto'),
+    OPS_CMD: resolveTemplateCommand(roles, enabled, ['ops'], ['hermes', 'opencode', 'claude', 'pi'], opsCmds, 'hermes chat --accept-hooks --yolo'),
+    GRAPH_REFRESH_CMD: resolveTemplateCommand(roles, enabled, ['scout', 'reviewer'], ['pi', 'kilo', 'opencode', 'claude'], { pi: 'pi', kilo: 'kilo --auto', opencode: 'opencode --auto', claude: 'claude' }, 'pi'),
+  };
+
+  const outDir = getHerdrTemplatesDir(home);
+  return fs
+    .readdirSync(srcDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+    .map((entry) => {
+      let rendered = renderTemplate(fs.readFileSync(path.join(srcDir, entry.name), 'utf8'), vars);
+      for (const [k, v] of Object.entries(templateVars)) {
+        rendered = rendered.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'g'), v);
+      }
+      return {
+        target: path.join(outDir, entry.name),
+        content: rendered,
+        label: 'Herdr Template',
+        backupOnce: true,
+      };
+    });
+}
+
 /** Render and sync harness configs, personal context, and marker-bounded CLAUDE.md. */
 export function syncConfigs(opts: any = {}) {
   const repoRoot = opts.root ? path.resolve(opts.root) : getRootDir();
@@ -295,7 +389,7 @@ export function syncConfigs(opts: any = {}) {
       ? null
       : new Bun.Transpiler({ loader: 'ts', target: 'node' }).transformSync(guardrailsSource);
 
-  const syncTargets = [
+  const syncTargets: SyncTarget[] = [
     {
       target: path.join(home, '.config', 'opencode', 'opencode.json'),
       content: `${JSON.stringify(openCodeCfg, null, 2)}\n`,
@@ -371,6 +465,7 @@ export function syncConfigs(opts: any = {}) {
           },
         ]
       : []),
+    ...buildHerdrTemplateTargets(root, home, localCfg, vars),
   ];
 
   for (const { target, content, guardDir, guardFile, label, markerBounded, backupOnce } of syncTargets) {

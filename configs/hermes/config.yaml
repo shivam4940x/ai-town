@@ -4,6 +4,7 @@ instructions:
 skills:
   paths:
     - {{AI_TOWN_ROOT}}/skills
+    - {{AI_TOWN_ROOT}}/plugins/egm/skills
 mcp:
   config: {{AI_TOWN_ROOT}}/mcp/mcp.json
 permissions:
