@@ -33,7 +33,7 @@
 
 Once assigned in `.personal/local.config.json`, each role operates strictly within its granted boundary (regardless of which harness holds that role):
 
-| Role | Repo & Project Files | `temp/` (`tasks/`, `reports/`, `responses/`) | `memory/` & `agent-memory-mcp` | `skills/`, `configs/`, `mcp/` | Shell Execution |
+| Role | Repo & Project Files | `temp/` (`plans/`, `tasks/`, `reports/`, `responses/`) | `memory/` & `agent-memory-mcp` | `skills/`, `configs/`, `mcp/` | Shell Execution |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Master (`master` / Coordinator)** | Read all; approve & integrate final diffs | Full read/write | **Read / Write** | Full read/write (`.personal/local.config.json` & hub upkeep) | Full (orchestration, `hc`, `git`, verification) |
 | **Builder (`builder`)** | **Read / Write** inside assigned repo or `git worktree` only | Read assigned brief; **Write** own report (`temp/reports/`) | **Read-Only** (never write) | **Read-Only** | Scoped to build, lint, test, `git` status/diff, and `hc send`; graph writes are delegated |
@@ -83,7 +83,8 @@ All agents must read and honor the user's configured preferences when present:
 
 ## 6. Dispatch, Handoff & Verification Protocol
 
-1. **Structured Briefs & Reports (`town-dispatch` / `town-auto`):**
+1. **Structured Plans, Briefs & Reports (`town-dispatch` / `town-auto`):**
+   - All ephemeral plans (`temp/plans/`), task briefs (`temp/tasks/<id>-<role>.md`), reports (`temp/reports/<id>-<role>.md`), and responses (`temp/responses/`) live strictly inside `temp/`—never create top-level `plans/`, `reports/`, or `responses/` folders in the repo root.
    - Master writes a numbered task brief to `temp/tasks/<id>-<role>.md` with explicit goal, target paths, constraints, Master pane ID, and acceptance criteria, and tracks active tasks via `bun scripts/town-loop.ts`.
    - Worker writes its findings/changes to `temp/reports/<id>-<role>.md` and signals completion (`hc send <master-pane-id> "DONE <id>-<role>"`) or problem-loop escalation (`ASSIST`).
 2. **Problem-Loop Escalation & Circuit Breaker (`ASSIST`):**

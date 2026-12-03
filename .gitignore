@@ -39,3 +39,5 @@ node_modules/
 *.tmp
 .DS_Store
 Thumbs.db
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

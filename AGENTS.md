@@ -48,7 +48,7 @@ Harnesses only assume the roles explicitly configured for them in `.personal/loc
 1. **Configuration Gate:** If `roles` in `.personal/local.config.json` is empty (`{}`), prompt the user to choose a `master` and configure roles, harness support, and personalizations before delegating tasks.
 2. **Single-Writer Rule:** Only one writer may edit a given Git working tree at a time. Parallel writers must use separate `git worktree` checkouts.
 3. **Memory Write-Gate:** Only harnesses explicitly granted memory-write roles (`master` or `ops`) may write to `agent-memory-mcp`, `memory/projects/<name>/notes.md`, or `memory/town/LEARNINGS.md`. Builders and Scouts are read-only on `memory/`.
-4. **Handoff Protocol:** All delegated work uses numbered Markdown briefs in `temp/tasks/<id>-<role>.md` and writes results to `temp/reports/<id>-<role>.md`.
+4. **Handoff & Ephemeral Artifacts Protocol:** All ephemeral plans (`temp/plans/`), task briefs (`temp/tasks/<id>-<role>.md`), reports (`temp/reports/<id>-<role>.md`), and user responses (`temp/responses/`) MUST live inside `temp/`. Never create top-level `plans/`, `reports/`, or `responses/` directories at the repository root.
 5. **User Response Logging & Side-Panel Delivery (All Harnesses, Repo-Wide Rule):** Across all AI harnesses (`agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude`), whenever a human user interacts, save every final user-facing response inside `temp/responses/` using `dd-mm-yyyy/hh-mm-ss-<title>.md` (or `dd-mm-yyyy/hh-mm-ss.md` if untitled; hyphens replace `:` because Windows forbids `:` in filenames). **Never record A2A (agent-to-agent) responses** (`hc send`, subagent replies, `temp/tasks/`, `temp/reports/`) in `temp/responses/`. When inside Herdr (`hc`), also send/display user-facing outputs in the adjacent panel (`hc ls` / `hc send`) so they are easy to copy. Do not append the response in the panel, instead overwirte the response.
 6. **Device Availability Check:** Before dispatching, check `temp/device-status.json` (or `hc ls`) and skip unavailable harnesses gracefully on secondary machines.
 7. **Scan Hygiene (Generated/Cached Folders):** Recursive scans, greps, globs, and file enumerations must exclude `.git/`, `node_modules/`, `build/`, `.dart_tool/`, `dist/`, `out/`, `target/`, `bin/`, `obj/`, `.venv/`, `venv/`, `__pycache__/`, `coverage/`, `.idea/`, `.vscode/`, `Pods/`, `DerivedData/`, and similar generated/cached/dependency directories by default. Any inspection of those paths (including a targeted file read) requires **explicit user permission first**: name the exact path(s) and reason, wait for approval, then report what was accessed. Delegated briefs must carry this constraint.
@@ -78,7 +78,7 @@ Harnesses only assume the roles explicitly configured for them in `.personal/loc
 - `plugins/` — Shared plugins and extensions
 - `memory/` — Shared memory: project facts in `memory/projects/<project>/` (gitignored except `_example/`), shared lessons in `memory/town/`, and the shared agent-memory DB (`memory/agent-memory-db/`)
 - `scripts/` — Setup, sync, and diagnostic scripts (`bootstrap.ts`, `doctor.ts`, `sync-configs.ts`, `scan-conflicts.ts`, `manifest.ts`, `event-log.ts`, `report.ts`, `common.ts`)
-- `temp/` — Ephemeral task briefs (`tasks/`), agent reports (`reports/`), saved responses (`responses/`), and `device-status.json` (gitignored)
+- `temp/` — Ephemeral plans (`plans/`), task briefs (`tasks/`), agent reports (`reports/`), saved responses (`responses/`), and `device-status.json` (gitignored)
 
 ## Memory Rules
 

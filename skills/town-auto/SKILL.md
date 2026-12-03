@@ -27,7 +27,7 @@ When the user gives a task to the configured **`master`**, run end-to-end in aut
    - **Wave 1b (Optional Design Gate):** For risky/architectural tasks, run a single `egm-lite` / `egm-zoom-out` check (or full fanout if approved).
    - **Wave 2 (Build):** Scoped `builder` brief(s) with exact target paths, constraints, and acceptance criteria.
    - **Wave 3 (Verify & Refresh):** Deterministic tests/typecheck/lint, `reviewer` two-axis check, and sequential `graph-refresh` scout.
-3. Save the plan to `temp/tasks/<id>-plan.md` and log `plan_created` via `bun scripts/event-log.ts --append --type plan_created --actor master --state ok --detail "..."`.
+3. Save the plan inside `temp/plans/<id>-plan.md` (never create a top-level `plans/` directory) and log `plan_created` via `bun scripts/event-log.ts --append --type plan_created --actor master --state ok --detail "..."`.
 
 ## Phase 2 — Dispatch & Supervise
 

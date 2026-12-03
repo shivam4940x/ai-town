@@ -37,6 +37,7 @@ export const REQUIRED_DIRS = [
   '.personal',
   '.personal/preferences',
   '.personal/context',
+  'temp/plans',
   'temp/tasks',
   'temp/reports',
   'temp/responses',
