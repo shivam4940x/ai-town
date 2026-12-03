@@ -10,7 +10,7 @@
     "notes": ""
   },
   "agents": {
-    "supported": ["agy", "opencode", "kilo", "pi", "hermes", "claude"],
+    "supported": ["agy", "opencode", "kilo", "pi", "hermes", "claude", "kiro"],
     "enabled": []
   },
   "integrations": {

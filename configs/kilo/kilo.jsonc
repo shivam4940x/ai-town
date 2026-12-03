@@ -51,7 +51,7 @@
       "git show *": "allow",
       "git status *": "allow",
       "git diff *": "allow",
-      "hc send *": "allow",
+      "hc *": "allow",
       "graphify *": "allow",
       "bun scripts/town-loop.ts *": "allow",
       "Test-Path {{AI_TOWN_ROOT}}*": "allow",

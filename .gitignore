@@ -41,3 +41,6 @@ node_modules/
 Thumbs.db
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+
+# Understand-Anything engine (linked plugin checkout)
+/packages/

@@ -5,7 +5,7 @@ This directory (`<AI_TOWN_ROOT>`) is the **single unified home** for all configs
 ## Minimum Requirements & Supported Harnesses
 
 - **Core Infrastructure (Required):** `bun`, `hc` (Herdr), `node`, `git`, and `npx`.
-- **Supported Harnesses (Pick Any):** `agy` (Antigravity), `opencode` (OpenCode), `kilo` (Kilo), `pi` (Pi), `hermes` (Hermes), and `claude` (Claude Code).
+- **Supported Harnesses (Pick Any):** `agy` (Antigravity), `opencode` (OpenCode), `kilo` (Kilo), `pi` (Pi), `hermes` (Hermes), `claude` (Claude Code), and `kiro` (Kiro).
 - **No Mandatory Agent:** None of the individual harnesses is required on its own — you only need **at least one installed harness** to serve as **Master** (Coordinator/Lead), plus whichever harnesses you want for other roles.
 - **Device Availability:** Always check `temp/device-status.json` (or `hc ls`) before dispatching and skip unavailable harnesses gracefully on secondary machines.
 

@@ -65,7 +65,8 @@ if (declineIdx !== -1 || undeclineIdx !== -1) {
 function checkCoreClis(names: string[]): Record<string, Check> {
   const results: Record<string, Check> = {};
   for (const name of names) {
-    const resolvedPath = resolveCommand(name);
+    const resolvedPath =
+      name === 'kiro' ? (resolveCommand('kiro') ?? resolveCommand('kiro-cli')) : resolveCommand(name);
     results[name] = {
       name,
       state: resolvedPath ? 'pass' : 'fail',
@@ -83,7 +84,8 @@ function checkOptionalClis(names: string[], declined: string[]): Record<string, 
       results[name] = { name, state: 'not-run', path: null, detail: `${name} check declined by user` };
       continue;
     }
-    const resolvedPath = resolveCommand(name);
+    const resolvedPath =
+      name === 'kiro' ? (resolveCommand('kiro') ?? resolveCommand('kiro-cli')) : resolveCommand(name);
     results[name] = {
       name,
       state: resolvedPath ? 'pass' : 'warn',
@@ -138,7 +140,8 @@ function checkHarnesses(names: string[], roles: any, declined: string[]): Record
       results[name] = { name, state: 'not-run', path: null, role: null, roles: [], detail: `${name} check declined by user` };
       continue;
     }
-    const resolvedPath = resolveCommand(name);
+    const resolvedPath =
+      name === 'kiro' ? (resolveCommand('kiro') ?? resolveCommand('kiro-cli')) : resolveCommand(name);
     const assignedRoles = normalizeRoles(roles[name]);
     const roleTag = assignedRoles.length ? `role=${assignedRoles.join('+')}` : 'unassigned';
     results[name] = {
@@ -236,6 +239,7 @@ function checkMemoryDb(): Check {
     path.join(os.homedir(), '.pi', 'agent', 'mcp.json'),
     path.join(os.homedir(), '.hermes', 'mcp.json'),
     path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json'),
+    path.join(os.homedir(), '.kiro', 'settings', 'mcp.json'),
   ];
   const drifts: string[] = [];
   for (const cfg of harnessConfigs) {

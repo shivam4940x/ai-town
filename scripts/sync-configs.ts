@@ -260,6 +260,7 @@ function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, va
     opencode: 'opencode --auto',
     claude: 'claude',
     kilo: 'kilo --auto',
+    kiro: 'kiro-cli chat',
     pi: 'pi',
   };
   const opsCmds: Record<string, string> = {
@@ -272,7 +273,7 @@ function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, va
   const templateVars: Record<string, string> = {
     SCOUT_CMD: resolveTemplateCommand(roles, enabled, ['scout', 'reviewer'], ['pi', 'kilo', 'opencode', 'claude'], readOnlyCmds, 'pi --tools read,bash,grep,find,ls'),
     REVIEWER_CMD: resolveTemplateCommand(roles, enabled, ['scout', 'reviewer'], ['pi', 'kilo', 'opencode', 'claude'], readOnlyCmds, 'pi --tools read,bash,grep,find,ls'),
-    BUILDER_CMD: resolveTemplateCommand(roles, enabled, ['builder', 'co-lead'], ['opencode', 'claude', 'kilo', 'pi'], writeCmds, 'opencode --auto'),
+    BUILDER_CMD: resolveTemplateCommand(roles, enabled, ['builder', 'co-lead'], ['opencode', 'claude', 'kilo', 'kiro', 'pi'], writeCmds, 'opencode --auto'),
     OPS_CMD: resolveTemplateCommand(roles, enabled, ['ops'], ['hermes', 'opencode', 'claude', 'pi'], opsCmds, 'hermes chat --accept-hooks --yolo'),
     GRAPH_REFRESH_CMD: resolveTemplateCommand(roles, enabled, ['scout', 'reviewer'], ['pi', 'kilo', 'opencode', 'claude'], { pi: 'pi', kilo: 'kilo --auto', opencode: 'opencode --auto', claude: 'claude' }, 'pi'),
   };
@@ -370,6 +371,7 @@ export function syncConfigs(opts: any = {}) {
   const herdrKeysPath = path.join(root, 'configs', 'herdr', 'keys.json');
   const hermesCfgPath = path.join(root, 'configs', 'hermes', 'config.yaml');
   const claudeMdPath = path.join(root, 'configs', 'claude-code', 'CLAUDE.md');
+  const kiroMdPath = path.join(root, 'configs', 'kiro', 'KIRO.md');
   const rtkCfgPath = path.join(root, 'configs', 'rtk', 'config.toml');
   const rtkEnabled = localCfg.integrations?.rtk?.enabled !== false;
   const rtkCfgRendered =
@@ -404,6 +406,9 @@ export function syncConfigs(opts: any = {}) {
 
   const hermesCfgRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars);
   const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
+  const kiroMdRendered = fs.existsSync(kiroMdPath)
+    ? renderTemplate(fs.readFileSync(kiroMdPath, 'utf8'), vars)
+    : null;
   const guardrailsSrc = path.join(root, 'plugins', 'ai-town-guardrails.ts');
   const configuredUserPrefsDir =
     localCfg.integrations?.preferences?.userDir || localCfg.userPrefsDir;
@@ -545,6 +550,24 @@ export function syncConfigs(opts: any = {}) {
       guardDir: path.join(home, '.claude'),
       label: 'Claude Code',
       markerBounded: true,
+      backupOnce: true,
+    },
+    ...(kiroMdRendered !== null
+      ? [
+          {
+            target: path.join(home, '.kiro', 'steering', 'ai-town.md'),
+            content: kiroMdRendered,
+            guardDir: path.join(home, '.kiro'),
+            label: 'Kiro',
+            backupOnce: true,
+          },
+        ]
+      : []),
+    {
+      target: path.join(home, '.kiro', 'settings', 'mcp.json'),
+      content: `${JSON.stringify(canonicalMcp, null, 2)}\n`,
+      guardDir: path.join(home, '.kiro'),
+      label: 'Kiro',
       backupOnce: true,
     },
     ...(claudeSettingsMerged !== null

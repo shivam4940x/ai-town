@@ -1,0 +1,11 @@
+# Kiro — AI Town Instructions
+
+Read and follow `{{AI_TOWN_ROOT}}/AGENTS.md` before taking action.
+
+- **Role:** Configured in `{{AI_TOWN_ROOT}}/.personal/local.config.json` (`roles.kiro`, as a string or array such as `["master", "ops"]`). If `roles` is empty (`{}`), help the user configure `master`, `roles`, `agents`, and `personalization` first.
+- **Parallel Writes:** If assigned `builder` or `co-lead` alongside another active writer on the same repo, work in an isolated `git worktree`.
+- **Shared Skills:** `{{AI_TOWN_ROOT}}/skills/`
+- **Shared MCPs:** `{{AI_TOWN_ROOT}}/mcp/mcp.json`
+- **Personal Context:** `{{AI_TOWN_ROOT}}/.personal/context/personal-context.md`
+- **Memory:** Markdown project facts in `{{AI_TOWN_ROOT}}/memory/projects/<project-name>/` (`README.md`, `notes.md`); shared lessons and improvements in `{{AI_TOWN_ROOT}}/memory/town/LEARNINGS.md`. One shared structured DB at `{{AI_TOWN_ROOT}}/memory/agent-memory-db/` (LanceDB via `agent-memory-mcp`); always tag `project:<name>` and never create private DBs.
+- **Handoff Protocol:** Use `{{AI_TOWN_ROOT}}/temp/tasks/<id>-<role>.md` and `{{AI_TOWN_ROOT}}/temp/reports/<id>-<role>.md`.

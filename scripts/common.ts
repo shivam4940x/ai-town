@@ -45,7 +45,7 @@ export const REQUIRED_DIRS = [
   'memory/agent-memory-db',
 ];
 
-export const SUPPORTED_HARNESSES = ['agy', 'opencode', 'kilo', 'pi', 'hermes', 'claude'];
+export const SUPPORTED_HARNESSES = ['agy', 'opencode', 'kilo', 'pi', 'hermes', 'claude', 'kiro'];
 export const MASTER_ROLE_ALIASES = new Set(['master', 'coordinator', 'lead']);
 export const WORKER_ROLES = ['builder', 'scout', 'ops', 'co-lead'];
 

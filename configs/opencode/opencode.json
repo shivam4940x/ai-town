@@ -77,7 +77,7 @@
     },
     {
       "action": "shell",
-      "resource": "hc send *",
+      "resource": "hc *",
       "effect": "allow"
     },
     {
