@@ -1,0 +1,266 @@
+#!/usr/bin/env bun
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { getRootDir, normalizePathForCompare } from './common.js';
+import { appendEvent } from './event-log.js';
+import {
+  checkToolExecuteBefore,
+  containsSecrets,
+  extractToolPaths,
+  FILE_WRITE_TOOLS,
+  redactSecrets,
+} from './lib/guardrails-core.js';
+
+export interface HookDecision {
+  exitCode: 0 | 2;
+  reason?: string;
+}
+
+export interface PostToolDecision extends HookDecision {
+  secretFound: boolean;
+  touchedFiles: string[];
+  redactedText: string;
+}
+
+export interface StopDecision extends HookDecision {
+  taskId?: string;
+  artifactPath?: string;
+}
+
+const HOOK_TOOL_NAMES: Record<string, string> = {
+  bash: 'bash',
+  shell: 'bash',
+  run_command: 'bash',
+  terminal: 'bash',
+  write: 'write',
+  edit: 'edit',
+  multiedit: 'multiedit',
+  multi_edit: 'multiedit',
+  read: 'read',
+  view: 'read',
+  apply_patch: 'apply_patch',
+  patch: 'patch',
+  notebookedit: 'edit',
+  notebook_edit: 'edit',
+};
+
+/** Map Claude/Codex hook tool names (`Bash`, `Write`, `MultiEdit`, ...) to guardrail names. */
+export function mapHookToolName(toolName: unknown): string {
+  const normalized = String(toolName || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+  return HOOK_TOOL_NAMES[normalized] ?? normalized;
+}
+
+function readHookInput(input: any = {}) {
+  return {
+    toolName: input.tool_name ?? input.toolName ?? input.tool ?? '',
+    toolInput: input.tool_input ?? input.toolInput ?? input.input ?? {},
+    cwd: String(input.cwd ?? input.working_directory ?? input.workingDirectory ?? ''),
+    sessionId: String(input.session_id ?? input.sessionId ?? ''),
+  };
+}
+
+function resolveRoot(opts: any, cwd: string) {
+  return String(opts.rootDir ?? process.env.AI_TOWN_ROOT ?? getRootDir() ?? cwd);
+}
+
+/** Evaluate a Claude Code `PreToolUse` hook payload (no process exit). */
+export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecision {
+  const { toolName, toolInput, cwd } = readHookInput(input);
+  const tool = mapHookToolName(toolName);
+  const root = resolveRoot(opts, cwd);
+  try {
+    checkToolExecuteBefore({
+      tool,
+      args: toolInput ?? {},
+      env: opts.env ?? process.env,
+      homeDir: opts.homeDir ?? os.homedir(),
+      rootDir: root,
+      userPrefsDir:
+        opts.userPrefsDir ?? process.env.AI_TOWN_USER_DIR ?? path.join(opts.homeDir ?? os.homedir(), '.ai-town'),
+      role: opts.role ?? process.env.AI_TOWN_ROLE ?? '',
+    });
+    return { exitCode: 0 };
+  } catch (err: any) {
+    return { exitCode: 2, reason: String(err?.message ?? err ?? 'blocked by ai-town guardrails') };
+  }
+}
+
+function stringifyHookResult(value: any): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function recordTouchedFiles(root: string, tool: string, files: string[], sessionId: string) {
+  if (!files.length) return;
+  const logPath = path.join(root, 'temp', 'guard', 'touched-files.jsonl');
+  try {
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    const entry = { ts: new Date().toISOString(), tool, sessionId, files };
+    fs.appendFileSync(logPath, `${JSON.stringify(entry)}\n`, 'utf8');
+  } catch {
+    // Best-effort tracking; never block the tool result on logging.
+  }
+}
+
+/** Evaluate a Claude Code `PostToolUse` hook payload (no process exit). */
+export function evaluatePostToolHook(input: any = {}, opts: any = {}): PostToolDecision {
+  const { toolName, toolInput, cwd, sessionId } = readHookInput(input);
+  const tool = mapHookToolName(toolName);
+  const root = resolveRoot(opts, cwd);
+  const rawResult = stringifyHookResult(input.tool_response ?? input.toolResponse ?? input.result ?? '');
+  const secretFound = containsSecrets(rawResult);
+  const touchedFiles = FILE_WRITE_TOOLS.has(tool) ? extractToolPaths(toolInput ?? {}) : [];
+
+  recordTouchedFiles(root, tool, touchedFiles, sessionId);
+
+  if (secretFound) {
+    try {
+      appendEvent(root, {
+        type: 'guard_post_tool',
+        actor: 'guard.ts',
+        state: 'warn',
+        detail: `secret pattern detected in ${tool || 'tool'} output (tool response redacted by harness policy)`,
+        source: 'guard.ts',
+        ...(sessionId ? { meta: { tool, sessionId } } : { meta: { tool } }),
+      });
+    } catch {
+      // Event logging is best-effort.
+    }
+  }
+
+  return {
+    exitCode: 0,
+    secretFound,
+    touchedFiles,
+    redactedText: secretFound ? String(redactSecrets(rawResult)) : rawResult,
+  };
+}
+
+function readVerificationArtifact(artifactPath: string) {
+  try {
+    return JSON.parse(fs.readFileSync(artifactPath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function verificationFailure(artifact: any): string {
+  if (!artifact || typeof artifact !== 'object') {
+    return 'verification artifact is missing or unreadable';
+  }
+  if (artifact.ok === true || artifact.passed === true) return '';
+  if (typeof artifact.reason === 'string' && artifact.reason.trim()) return artifact.reason.trim();
+  const commands = Array.isArray(artifact.commands) ? artifact.commands : [];
+  if (commands.length > 0) {
+    const failing = commands.filter((c: any) => Number(c?.exitCode) !== 0);
+    if (failing.length === 0) return '';
+    const labels = failing.map((c: any) => String(c?.command ?? c?.cmd ?? 'command')).join(', ');
+    return `verification commands failed: ${labels}`;
+  }
+  return 'verification artifact does not record a passing check';
+}
+
+/**
+ * Evaluate a Claude Code `Stop` hook payload. Only gates when a task id is
+ * active (`AI_TOWN_TASK_ID` or an explicit `taskId`), so ad-hoc sessions can
+ * always stop.
+ */
+export function evaluateStopHook(input: any = {}, opts: any = {}): StopDecision {
+  const { cwd } = readHookInput(input);
+  const root = resolveRoot(opts, cwd);
+  const taskId = String(opts.taskId ?? process.env.AI_TOWN_TASK_ID ?? '').trim();
+  if (!taskId) return { exitCode: 0 };
+
+  const candidates = [
+    path.join(root, 'temp', 'verify', `${taskId}.json`),
+    cwd ? path.join(cwd, 'temp', 'verify', `${taskId}.json`) : '',
+  ].filter(Boolean);
+
+  const artifactPath = candidates.find((candidate) => fs.existsSync(candidate));
+  if (!artifactPath) {
+    return {
+      exitCode: 2,
+      reason: `No verification artifact found at temp/verify/${taskId}.json. Run the task verification gate before stopping.`,
+      taskId,
+    };
+  }
+
+  const artifact = readVerificationArtifact(artifactPath);
+  const failure = verificationFailure(artifact);
+  if (failure) {
+    return { exitCode: 2, reason: failure, taskId, artifactPath };
+  }
+  return { exitCode: 0, taskId, artifactPath };
+}
+
+async function readStdin(): Promise<string> {
+  try {
+    return await Bun.stdin.text();
+  } catch {
+    try {
+      return fs.readFileSync(0, 'utf8');
+    } catch {
+      return '';
+    }
+  }
+}
+
+function parseHookJson(raw: string) {
+  if (!raw.trim()) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function isCliEntry() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  return normalizePathForCompare(path.resolve(entry)) === normalizePathForCompare(fileURLToPath(import.meta.url));
+}
+
+if (isCliEntry()) {
+  const subcommand = process.argv[2] ?? '';
+  const input = parseHookJson(await readStdin());
+
+  if (subcommand === 'pre-tool') {
+    const decision = evaluatePreToolHook(input);
+    if (decision.exitCode !== 0) {
+      console.error(`[ai-town guard] ${decision.reason}`);
+      process.exit(2);
+    }
+    process.exit(0);
+  }
+
+  if (subcommand === 'post-tool') {
+    const decision = evaluatePostToolHook(input);
+    if (decision.secretFound) {
+      console.error('[ai-town guard] Warning: secret pattern detected in tool output; avoid pasting it into shared logs.');
+    }
+    process.exit(0);
+  }
+
+  if (subcommand === 'stop') {
+    const decision = evaluateStopHook(input);
+    if (decision.exitCode !== 0) {
+      console.error(`[ai-town guard] ${decision.reason}`);
+      process.exit(2);
+    }
+    process.exit(0);
+  }
+
+  console.error('[ai-town guard] Usage: guard.ts <pre-tool|post-tool|stop> (hook JSON on stdin)');
+  process.exit(2);
+}
