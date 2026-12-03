@@ -1,0 +1,87 @@
+import path from 'node:path';
+
+/** Claude Code hook entry pointing at the `guard.ts` CLI. */
+export interface ClaudeHookCommand {
+  type: 'command';
+  command: string;
+  timeout?: number;
+}
+
+export interface ClaudeHookMatcher {
+  matcher?: string;
+  hooks: ClaudeHookCommand[];
+}
+
+export type ClaudeHooksPayload = Record<string, ClaudeHookMatcher[]>;
+
+export interface ClaudeSettings {
+  hooks?: Record<string, ClaudeHookMatcher[]>;
+  [key: string]: any;
+}
+
+const GUARD_COMMAND_RE = /scripts[\\/]guard\.ts(?=$|\s|["'])/;
+
+/** True when a hook command is one of the ai-town guard hooks (so re-merges replace, not duplicate). */
+export function isAiTownGuardHook(command: unknown) {
+  return typeof command === 'string' && GUARD_COMMAND_RE.test(command);
+}
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/** Build the Claude Code hook payload that routes tool activity through `scripts/guard.ts`. */
+export function buildClaudeHooks(rootDir: string): ClaudeHooksPayload {
+  const guardScript = path.join(rootDir, 'scripts', 'guard.ts');
+  const guard = `bun "${guardScript}"`;
+  return {
+    PreToolUse: [
+      {
+        matcher: '^(Bash|Write|Edit|MultiEdit|Read)$',
+        hooks: [{ type: 'command', command: `${guard} pre-tool` }],
+      },
+    ],
+    PostToolUse: [
+      {
+        matcher: '^(Bash|Write|Edit|MultiEdit)$',
+        hooks: [{ type: 'command', command: `${guard} post-tool` }],
+      },
+    ],
+    Stop: [{ hooks: [{ type: 'command', command: `${guard} stop` }] }],
+  };
+}
+
+/**
+ * Merge guard hooks into an existing `~/.claude/settings.json` object.
+ *
+ * Preserves every unrelated key (`env`, `theme`, `enabledPlugins`) and every
+ * non-ai-town hook entry (`rtk`, `caveman-blocks`, `herdr-agent-state`), while
+ * replacing previously synced ai-town entries so repeated syncs are
+ * idempotent.
+ */
+export function mergeClaudeSettings(existing: any, hooksPayload: ClaudeHooksPayload): ClaudeSettings {
+  const base: ClaudeSettings =
+    existing && typeof existing === 'object' && !Array.isArray(existing) ? { ...existing } : {};
+  const existingHooks: Record<string, any> =
+    base.hooks && typeof base.hooks === 'object' && !Array.isArray(base.hooks) ? base.hooks : {};
+
+  const eventNames = new Set([...Object.keys(existingHooks), ...Object.keys(hooksPayload)]);
+  const mergedHooks: Record<string, ClaudeHookMatcher[]> = {};
+
+  for (const eventName of eventNames) {
+    const preserved = (Array.isArray(existingHooks[eventName]) ? existingHooks[eventName] : [])
+      .map((entry: any) => {
+        const hooks = (Array.isArray(entry?.hooks) ? entry.hooks : []).filter(
+          (hook: any) => !isAiTownGuardHook(hook?.command),
+        );
+        return { ...entry, hooks };
+      })
+      .filter((entry: any) => entry.hooks.length > 0);
+
+    const additions = Array.isArray(hooksPayload[eventName]) ? clone(hooksPayload[eventName]) : [];
+    const combined = [...preserved, ...additions];
+    if (combined.length > 0) mergedHooks[eventName] = combined;
+  }
+
+  return { ...base, hooks: mergedHooks };
+}

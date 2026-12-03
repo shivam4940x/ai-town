@@ -1,0 +1,39 @@
+{
+  "env": {},
+  "theme": "dark",
+  "enabledPlugins": {},
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|Write|Edit|MultiEdit|Read)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/guard.ts\" pre-tool"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^(Bash|Write|Edit|MultiEdit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/guard.ts\" post-tool"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/guard.ts\" stop"
+          }
+        ]
+      }
+    ]
+  }
+}

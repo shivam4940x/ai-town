@@ -15,6 +15,13 @@ import guardrailsPlugin, {
 } from '../plugins/ai-town-guardrails.js';
 import { getRootDir } from '../scripts/common.js';
 import { syncConfigs } from '../scripts/sync-configs.js';
+import { buildClaudeHooks, isAiTownGuardHook, mergeClaudeSettings } from '../scripts/lib/harness-hooks.js';
+import {
+  evaluatePostToolHook,
+  evaluatePreToolHook,
+  evaluateStopHook,
+  mapHookToolName,
+} from '../scripts/guard.js';
 
 const REPO_ROOT = getRootDir();
 const tempDirs: string[] = [];
@@ -317,7 +324,9 @@ describe('OpenCode guardrail plugin rules', () => {
       'configs/herdr/keys.json',
       'configs/hermes/config.yaml',
       'configs/claude-code/CLAUDE.md',
+      'configs/claude-code/settings.json',
       'plugins/ai-town-guardrails.ts',
+      'scripts/lib/guardrails-core.ts',
     ]) {
       const dst = path.join(root, rel);
       fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -613,3 +622,217 @@ describe('M5 guardrail hardening', () => {
     );
   });
 });
+
+// ── P0-1 Tests: bypass guards, default worktree isolation, guard.ts CLI, Claude hooks ─────────
+
+describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
+  const homeDir = 'C:\\Users\\tester';
+  const rootDir = 'C:\\Users\\tester\\ai-town';
+  const userPrefsDir = 'C:\\Users\\tester\\.ai-town';
+
+  function makePrimaryCheckout() {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-p01-'));
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    fs.writeFileSync(targetFile, '');
+    return { tmpDir, targetFile };
+  }
+
+  it('blocks git clean -f, git branch -D, git checkout --, and git restore', () => {
+    for (const cmd of [
+      'git clean -fd',
+      'git clean -fdx',
+      'git clean -df',
+      'git clean --force',
+      'git branch -D feature/x',
+      'git checkout -- .',
+      'git checkout HEAD -- src/index.ts',
+      'git restore src/index.ts',
+      'git restore .',
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command: cmd }, homeDir, rootDir, userPrefsDir }),
+        /destructive command/,
+        `expected block for: ${cmd}`,
+      );
+    }
+  });
+
+  it('still allows the non-destructive variants of the same git commands', () => {
+    for (const cmd of [
+      'git status',
+      'git diff',
+      'git checkout -b feature/x',
+      'git checkout main',
+      'git branch -d merged-branch',
+      'git branch --list',
+      'git clean -n',
+      'git restore --staged src/index.ts',
+    ]) {
+      assert.doesNotThrow(
+        () =>
+          checkToolExecuteBefore({ tool: 'bash', args: { command: cmd }, homeDir, rootDir, userPrefsDir }),
+        `expected allow for: ${cmd}`,
+      );
+    }
+  });
+
+  it('defaults worktree isolation on for builder/co-lead and respects explicit opt-out', () => {
+    const { tmpDir, targetFile } = makePrimaryCheckout();
+    const base = {
+      tool: 'write',
+      args: { filePath: targetFile },
+      homeDir: os.homedir(),
+      rootDir: tmpDir,
+      userPrefsDir: path.join(os.homedir(), '.ai-town'),
+    };
+
+    assert.throws(
+      () => checkToolExecuteBefore({ ...base, role: 'builder', env: {} }),
+      /Single-Writer Rule/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ ...base, role: 'co-lead', env: {} }),
+      /Single-Writer Rule/,
+    );
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: 'builder', env: { AI_TOWN_WORKTREE_REQUIRED: '0' } }));
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: 'master', env: {} }));
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: '', env: {} }));
+  });
+
+  it('evaluatePreToolHook maps Claude tool names and returns exit 2 only for blocked calls', () => {
+    const envBlocked = evaluatePreToolHook(
+      { tool_name: 'Read', tool_input: { file_path: '.env' }, cwd: rootDir },
+      { rootDir, homeDir, userPrefsDir, env: {} },
+    );
+    assert.equal(envBlocked.exitCode, 2);
+    assert.match(String(envBlocked.reason), /\.env secret file/);
+
+    const memoryBlocked = evaluatePreToolHook(
+      { tool_name: 'Write', tool_input: { file_path: path.join(rootDir, 'memory', 'town', 'LEARNINGS.md') } },
+      { rootDir, homeDir, userPrefsDir, role: 'builder', env: {} },
+    );
+    assert.equal(memoryBlocked.exitCode, 2);
+    assert.match(String(memoryBlocked.reason), /Memory Write-Gate/);
+
+    const allowed = evaluatePreToolHook(
+      { tool_name: 'Bash', tool_input: { command: 'git status' }, cwd: rootDir },
+      { rootDir, homeDir, userPrefsDir, env: {} },
+    );
+    assert.equal(allowed.exitCode, 0);
+
+    assert.equal(mapHookToolName('MultiEdit'), 'multiedit');
+    assert.equal(mapHookToolName('Bash'), 'bash');
+  });
+
+  it('guard.ts pre-tool CLI exits 2 on blocked calls and 0 on allowed calls', () => {
+    const blocked = Bun.spawnSync({
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), 'pre-tool'],
+      cwd: REPO_ROOT,
+      stdin: Buffer.from(
+        JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '.env' }, cwd: REPO_ROOT }),
+        'utf8',
+      ),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(blocked.exitCode, 2);
+    assert.match(blocked.stderr.toString(), /\.env secret file/);
+
+    const allowed = Bun.spawnSync({
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), 'pre-tool'],
+      cwd: REPO_ROOT,
+      stdin: Buffer.from(
+        JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git status' }, cwd: REPO_ROOT }),
+        'utf8',
+      ),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(allowed.exitCode, 0);
+  });
+
+  it('evaluatePostToolHook redacts secret output and tracks written files', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-post-'));
+    tempDirs.push(tmpDir);
+    const fakeGh = ['ghp', '1234567890abcdefghij1234567890ab'].join('_');
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+
+    const decision = evaluatePostToolHook(
+      {
+        tool_name: 'Write',
+        tool_input: { file_path: targetFile },
+        tool_response: { content: `token=${fakeGh}` },
+        session_id: 's1',
+      },
+      { rootDir: tmpDir, homeDir, userPrefsDir },
+    );
+    assert.equal(decision.exitCode, 0);
+    assert.equal(decision.secretFound, true);
+    assert.ok(!decision.redactedText.includes(fakeGh));
+    assert.deepEqual(decision.touchedFiles, [targetFile]);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'temp', 'guard', 'touched-files.jsonl')), true);
+  });
+
+  it('evaluateStopHook only gates an active task and requires a passing artifact', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-stop-'));
+    tempDirs.push(tmpDir);
+
+    assert.equal(evaluateStopHook({}, { rootDir: tmpDir, env: {} }).exitCode, 0);
+
+    const missing = evaluateStopHook({}, { rootDir: tmpDir, taskId: '001', env: {} });
+    assert.equal(missing.exitCode, 2);
+    assert.match(String(missing.reason), /No verification artifact/);
+
+    const verifyDir = path.join(tmpDir, 'temp', 'verify');
+    fs.mkdirSync(verifyDir, { recursive: true });
+    fs.writeFileSync(path.join(verifyDir, '001.json'), JSON.stringify({ ok: true }));
+    assert.equal(evaluateStopHook({}, { rootDir: tmpDir, taskId: '001', env: {} }).exitCode, 0);
+
+    fs.writeFileSync(
+      path.join(verifyDir, '002.json'),
+      JSON.stringify({ commands: [{ command: 'bun test', exitCode: 1 }] }),
+    );
+    const failing = evaluateStopHook({}, { rootDir: tmpDir, taskId: '002', env: {} });
+    assert.equal(failing.exitCode, 2);
+    assert.match(String(failing.reason), /verification commands failed/);
+  });
+
+  it('mergeClaudeSettings preserves unrelated keys and hooks, and is idempotent', () => {
+    const existing = {
+      env: { ANTHROPIC_MODEL: 'x' },
+      theme: 'dark',
+      enabledPlugins: { 'caveman@local': true },
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'powershell rtk-hook.ps1' }] },
+          { matcher: 'Write', hooks: [{ type: 'command', command: 'bun old/scripts/guard.ts pre-tool' }] },
+        ],
+        SessionStart: [{ hooks: [{ type: 'command', command: 'powershell herdr-agent-state.ps1' }] }],
+      },
+    };
+    const payload = buildClaudeHooks('D:\\ai-town');
+
+    const once = mergeClaudeSettings(existing, payload);
+    assert.deepEqual(once.env, existing.env);
+    assert.equal(once.theme, 'dark');
+    assert.deepEqual(once.enabledPlugins, existing.enabledPlugins);
+    assert.equal(once.hooks?.SessionStart?.length, 1);
+    assert.match(once.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command ?? '', /rtk-hook\.ps1/);
+    assert.equal(
+      once.hooks?.PreToolUse?.some((entry) => entry.hooks.some((h) => h.command.includes('old/scripts/guard.ts'))),
+      false,
+    );
+    assert.equal(
+      once.hooks?.PreToolUse?.filter((entry) => entry.hooks.some((h) => isAiTownGuardHook(h.command))).length,
+      1,
+    );
+    assert.equal(once.hooks?.Stop?.length, 1);
+
+    const twice = mergeClaudeSettings(once, payload);
+    assert.deepEqual(twice, once);
+  });
+});
+
