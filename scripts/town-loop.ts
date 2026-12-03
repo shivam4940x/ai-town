@@ -1,9 +1,11 @@
 #!/usr/bin/env bun
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { atomicWriteJson, getRootDir, normalizePathForCompare } from './common.js';
+import { getRootDir, normalizePathForCompare } from './common.js';
 import { appendEvent } from './event-log.js';
+import { readJsonQuarantine, withLock, writeJson } from './lib/state-store.js';
 
 export type TaskStatus = 'planned' | 'running' | 'assist_requested' | 'done' | 'failed';
 
@@ -16,6 +18,11 @@ export interface TownTaskRecord {
   status: TaskStatus;
   interventions: number;
   maxInterventions: number;
+  heartbeatAt?: string;
+  worktree?: string;
+  baseSha?: string;
+  sessionId?: string;
+  maxTtlSeconds?: number;
   lastAssistReason?: string;
   lastResolution?: string;
   summary?: string;
@@ -30,6 +37,7 @@ export interface TownLoopState {
 
 const STATE_REL_PATH = path.join('temp', 'town-state.json');
 const DEFAULT_MAX_INTERVENTIONS = 2;
+const DEFAULT_TASK_TTL_MS = 30 * 60 * 1000;
 
 export function getStatePath(root: string): string {
   return path.join(root, STATE_REL_PATH);
@@ -37,20 +45,24 @@ export function getStatePath(root: string): string {
 
 export function loadState(root: string): TownLoopState {
   const statePath = getStatePath(root);
-  if (!fs.existsSync(statePath)) return { version: 1, tasks: {} };
-  try {
-    const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    if (parsed && typeof parsed === 'object' && parsed.tasks && typeof parsed.tasks === 'object') {
-      return { version: 1, tasks: parsed.tasks };
-    }
-  } catch {
-    // Corrupted ephemeral state falls back to empty ledger cleanly.
+  const { data, quarantinedPath } = readJsonQuarantine<any>(statePath, { version: 1, tasks: {} });
+  if (quarantinedPath) {
+    appendEvent(root, {
+      type: 'state_quarantined',
+      actor: 'town-loop',
+      state: 'warn',
+      detail: `Quarantined corrupt town-state to ${path.basename(quarantinedPath)}`,
+      source: 'town-loop',
+    });
+  }
+  if (data && typeof data === 'object' && data.tasks && typeof data.tasks === 'object') {
+    return { version: 1, tasks: data.tasks };
   }
   return { version: 1, tasks: {} };
 }
 
 export function saveState(root: string, state: TownLoopState): void {
-  atomicWriteJson(getStatePath(root), state);
+  writeJson(getStatePath(root), state);
 }
 
 /** Allocate the next zero-padded sequential task ID across temp/tasks and state. */
@@ -83,27 +95,44 @@ export function startTask(
     pane?: string;
     goal?: string;
     maxInterventions?: number;
+    worktree?: string;
+    baseSha?: string;
+    sessionId?: string;
+    maxTtlSeconds?: number;
   },
 ): TownTaskRecord {
-  const state = loadState(root);
-  const now = new Date().toISOString();
-  const prev = state.tasks[opts.id];
-  const record: TownTaskRecord = {
-    id: opts.id,
-    role: opts.role,
-    harness: opts.harness,
-    ...(opts.pane ? { pane: opts.pane } : prev?.pane ? { pane: prev.pane } : {}),
-    goal: opts.goal ?? prev?.goal ?? '',
-    status: 'running',
-    interventions: prev?.interventions ?? 0,
-    maxInterventions: opts.maxInterventions ?? prev?.maxInterventions ?? DEFAULT_MAX_INTERVENTIONS,
-    ...(prev?.lastAssistReason ? { lastAssistReason: prev.lastAssistReason } : {}),
-    ...(prev?.lastResolution ? { lastResolution: prev.lastResolution } : {}),
-    createdAt: prev?.createdAt ?? now,
-    updatedAt: now,
-  };
-  state.tasks[opts.id] = record;
-  saveState(root, state);
+  const record = withLock(root, 'town-state', () => {
+    const state = loadState(root);
+    const now = new Date().toISOString();
+    const prev = state.tasks[opts.id];
+    const next: TownTaskRecord = {
+      id: opts.id,
+      role: opts.role,
+      harness: opts.harness,
+      ...(opts.pane ? { pane: opts.pane } : prev?.pane ? { pane: prev.pane } : {}),
+      goal: opts.goal ?? prev?.goal ?? '',
+      status: 'running',
+      interventions: prev?.interventions ?? 0,
+      maxInterventions: opts.maxInterventions ?? prev?.maxInterventions ?? DEFAULT_MAX_INTERVENTIONS,
+      heartbeatAt: now,
+      ...(opts.worktree ? { worktree: opts.worktree } : prev?.worktree ? { worktree: prev.worktree } : {}),
+      ...(opts.baseSha ? { baseSha: opts.baseSha } : prev?.baseSha ? { baseSha: prev.baseSha } : {}),
+      ...(opts.sessionId ? { sessionId: opts.sessionId } : prev?.sessionId ? { sessionId: prev.sessionId } : {}),
+      ...(opts.maxTtlSeconds !== undefined
+        ? { maxTtlSeconds: opts.maxTtlSeconds }
+        : prev?.maxTtlSeconds !== undefined
+          ? { maxTtlSeconds: prev.maxTtlSeconds }
+          : {}),
+      ...(prev?.lastAssistReason ? { lastAssistReason: prev.lastAssistReason } : {}),
+      ...(prev?.lastResolution ? { lastResolution: prev.lastResolution } : {}),
+      createdAt: prev?.createdAt ?? now,
+      updatedAt: now,
+    };
+    state.tasks[opts.id] = next;
+    saveState(root, state);
+    return next;
+  });
+
   appendEvent(root, {
     type: 'task_started',
     actor: opts.harness || opts.role,
@@ -114,61 +143,97 @@ export function startTask(
   return record;
 }
 
+export function heartbeatTask(
+  root: string,
+  opts: { id: string; pane?: string; sessionId?: string },
+): TownTaskRecord {
+  return withLock(root, 'town-state', () => {
+    const state = loadState(root);
+    const existing = state.tasks[opts.id];
+    if (!existing) throw new Error(`Unknown task "${opts.id}"`);
+    const now = new Date().toISOString();
+    const updated: TownTaskRecord = {
+      ...existing,
+      ...(opts.pane ? { pane: opts.pane } : {}),
+      ...(opts.sessionId ? { sessionId: opts.sessionId } : {}),
+      heartbeatAt: now,
+      updatedAt: now,
+    };
+    state.tasks[opts.id] = updated;
+    saveState(root, state);
+    return updated;
+  });
+}
+
 export function recordAssistRequest(
   root: string,
   opts: { id: string; reason: string; pane?: string },
 ): { task: TownTaskRecord; circuitBreakerTripped: boolean } {
-  const state = loadState(root);
-  const now = new Date().toISOString();
-  const existing = state.tasks[opts.id];
-  const interventions = (existing?.interventions ?? 0) + 1;
-  const maxInterventions = existing?.maxInterventions ?? DEFAULT_MAX_INTERVENTIONS;
-  const circuitBreakerTripped = interventions > maxInterventions;
+  const result = withLock(root, 'town-state', () => {
+    const state = loadState(root);
+    const now = new Date().toISOString();
+    const existing = state.tasks[opts.id];
+    const interventions = (existing?.interventions ?? 0) + 1;
+    const maxInterventions = existing?.maxInterventions ?? DEFAULT_MAX_INTERVENTIONS;
+    const circuitBreakerTripped = interventions > maxInterventions;
 
-  const task: TownTaskRecord = {
-    id: opts.id,
-    role: existing?.role ?? 'worker',
-    harness: existing?.harness ?? 'unknown',
-    ...(opts.pane ? { pane: opts.pane } : existing?.pane ? { pane: existing.pane } : {}),
-    goal: existing?.goal ?? '',
-    status: circuitBreakerTripped ? 'failed' : 'assist_requested',
-    interventions,
-    maxInterventions,
-    lastAssistReason: opts.reason,
-    ...(existing?.lastResolution ? { lastResolution: existing.lastResolution } : {}),
-    createdAt: existing?.createdAt ?? now,
-    updatedAt: now,
-  };
-  state.tasks[opts.id] = task;
-  saveState(root, state);
+    const task: TownTaskRecord = {
+      id: opts.id,
+      role: existing?.role ?? 'worker',
+      harness: existing?.harness ?? 'unknown',
+      ...(opts.pane ? { pane: opts.pane } : existing?.pane ? { pane: existing.pane } : {}),
+      goal: existing?.goal ?? '',
+      status: circuitBreakerTripped ? 'failed' : 'assist_requested',
+      interventions,
+      maxInterventions,
+      heartbeatAt: now,
+      ...(existing?.worktree ? { worktree: existing.worktree } : {}),
+      ...(existing?.baseSha ? { baseSha: existing.baseSha } : {}),
+      ...(existing?.sessionId ? { sessionId: existing.sessionId } : {}),
+      ...(existing?.maxTtlSeconds !== undefined ? { maxTtlSeconds: existing.maxTtlSeconds } : {}),
+      lastAssistReason: opts.reason,
+      ...(existing?.lastResolution ? { lastResolution: existing.lastResolution } : {}),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+    };
+    state.tasks[opts.id] = task;
+    saveState(root, state);
+    return { task, circuitBreakerTripped };
+  });
+
   appendEvent(root, {
-    type: circuitBreakerTripped ? 'assist_circuit_breaker' : 'assist_requested',
-    actor: task.harness,
-    state: circuitBreakerTripped ? 'fail' : 'warn',
-    detail: `Task ${opts.id} (${task.role}) assist #${interventions}/${maxInterventions}: ${opts.reason}`,
+    type: result.circuitBreakerTripped ? 'assist_circuit_breaker' : 'assist_requested',
+    actor: result.task.harness,
+    state: result.circuitBreakerTripped ? 'fail' : 'warn',
+    detail: `Task ${opts.id} (${result.task.role}) assist #${result.task.interventions}/${result.task.maxInterventions}: ${opts.reason}`,
     source: 'town-loop',
   });
-  return { task, circuitBreakerTripped };
+  return result;
 }
 
 export function resolveAssist(
   root: string,
   opts: { id: string; note: string; pane?: string; harness?: string },
 ): TownTaskRecord {
-  const state = loadState(root);
-  const existing = state.tasks[opts.id];
-  if (!existing) throw new Error(`Unknown task "${opts.id}"`);
-  const now = new Date().toISOString();
-  const task: TownTaskRecord = {
-    ...existing,
-    ...(opts.pane ? { pane: opts.pane } : {}),
-    ...(opts.harness ? { harness: opts.harness } : {}),
-    status: 'running',
-    lastResolution: opts.note,
-    updatedAt: now,
-  };
-  state.tasks[opts.id] = task;
-  saveState(root, state);
+  const task = withLock(root, 'town-state', () => {
+    const state = loadState(root);
+    const existing = state.tasks[opts.id];
+    if (!existing) throw new Error(`Unknown task "${opts.id}"`);
+    const now = new Date().toISOString();
+    const next: TownTaskRecord = {
+      ...existing,
+      ...(opts.pane ? { pane: opts.pane } : {}),
+      ...(opts.harness ? { harness: opts.harness } : {}),
+      status: 'running',
+      heartbeatAt: now,
+      lastResolution: opts.note,
+      updatedAt: now,
+    };
+    state.tasks[opts.id] = next;
+    saveState(root, state);
+    return next;
+  });
+
   appendEvent(root, {
     type: 'assist_resolved',
     actor: 'master',
@@ -183,18 +248,22 @@ export function completeTask(
   root: string,
   opts: { id: string; state: 'done' | 'failed'; summary?: string },
 ): TownTaskRecord {
-  const state = loadState(root);
-  const existing = state.tasks[opts.id];
-  if (!existing) throw new Error(`Unknown task "${opts.id}"`);
-  const now = new Date().toISOString();
-  const task: TownTaskRecord = {
-    ...existing,
-    status: opts.state,
-    ...(opts.summary ? { summary: opts.summary } : {}),
-    updatedAt: now,
-  };
-  state.tasks[opts.id] = task;
-  saveState(root, state);
+  const task = withLock(root, 'town-state', () => {
+    const state = loadState(root);
+    const existing = state.tasks[opts.id];
+    if (!existing) throw new Error(`Unknown task "${opts.id}"`);
+    const now = new Date().toISOString();
+    const next: TownTaskRecord = {
+      ...existing,
+      status: opts.state,
+      ...(opts.summary ? { summary: opts.summary } : {}),
+      updatedAt: now,
+    };
+    state.tasks[opts.id] = next;
+    saveState(root, state);
+    return next;
+  });
+
   appendEvent(root, {
     type: opts.state === 'done' ? 'task_completed' : 'task_failed',
     actor: task.harness,
@@ -203,6 +272,86 @@ export function completeTask(
     source: 'town-loop',
   });
   return task;
+}
+
+export function probeLiveHerdrPanes(root: string): Set<string> | null {
+  try {
+    const res = spawnSync('hc', ['ls', '--json'], { cwd: root, encoding: 'utf8', timeout: 4000 });
+    if (res.status !== 0 || !res.stdout) return null;
+    const parsed = JSON.parse(res.stdout);
+    const terminals = Array.isArray(parsed?.terminals) ? parsed.terminals : [];
+    const live = new Set<string>();
+    for (const t of terminals) {
+      if (t?.state && t.state !== 'live') continue;
+      if (typeof t?.address === 'string' && t.address) live.add(t.address);
+      if (typeof t?.name === 'string' && t.name) live.add(t.name);
+    }
+    return live;
+  } catch {
+    return null;
+  }
+}
+
+export interface ReconcileOptions {
+  livePanes?: Set<string> | null;
+  nowMs?: number;
+  defaultTtlMs?: number;
+}
+
+export function reconcileTasks(root: string, opts: ReconcileOptions = {}) {
+  const livePanes = opts.livePanes === undefined ? probeLiveHerdrPanes(root) : opts.livePanes;
+  const nowMs = opts.nowMs ?? Date.now();
+  const defaultTtlMs = opts.defaultTtlMs ?? DEFAULT_TASK_TTL_MS;
+
+  const orphaned = withLock(root, 'town-state', () => {
+    const state = loadState(root);
+    const changed: TownTaskRecord[] = [];
+    const nowIso = new Date(nowMs).toISOString();
+
+    for (const task of Object.values(state.tasks)) {
+      if (task.status !== 'running') continue;
+
+      let reason = '';
+      if (livePanes !== null && task.pane && !livePanes.has(task.pane)) {
+        reason = 'orphaned';
+      } else {
+        const refTs = Date.parse(task.heartbeatAt || task.updatedAt || task.createdAt);
+        const ttlMs = task.maxTtlSeconds ? task.maxTtlSeconds * 1000 : defaultTtlMs;
+        if (Number.isFinite(refTs) && nowMs - refTs > ttlMs) {
+          reason = 'orphaned (ttl_expired)';
+        }
+      }
+
+      if (reason) {
+        const next: TownTaskRecord = {
+          ...task,
+          status: 'failed',
+          lastAssistReason: reason,
+          summary: task.summary ?? reason,
+          updatedAt: nowIso,
+        };
+        state.tasks[task.id] = next;
+        changed.push(next);
+      }
+    }
+
+    if (changed.length > 0) {
+      saveState(root, state);
+    }
+    return changed;
+  });
+
+  for (const task of orphaned) {
+    appendEvent(root, {
+      type: 'task_orphaned',
+      actor: task.harness,
+      state: 'fail',
+      detail: `Task ${task.id} (${task.role}) marked failed: ${task.lastAssistReason}`,
+      source: 'town-loop',
+    });
+  }
+
+  return { checkedAt: new Date(nowMs).toISOString(), livePaneProbeOk: livePanes !== null, orphaned };
 }
 
 export function summarizeState(root: string) {
@@ -253,9 +402,30 @@ if (isCli) {
         harness: String(flags.harness),
         ...(flags.pane ? { pane: String(flags.pane) } : {}),
         ...(flags.goal ? { goal: String(flags.goal) } : {}),
+        ...(flags.worktree ? { worktree: String(flags.worktree) } : {}),
+        ...(flags['base-sha'] ? { baseSha: String(flags['base-sha']) } : {}),
+        ...(flags['session-id'] ? { sessionId: String(flags['session-id']) } : {}),
+        ...(flags['max-ttl'] ? { maxTtlSeconds: Number(flags['max-ttl']) } : {}),
         ...(flags['max-interventions'] ? { maxInterventions: Number(flags['max-interventions']) } : {}),
       });
       console.log(flags.json ? JSON.stringify(task, null, 2) : `[town-loop] started ${task.id} (${task.role}/${task.harness})`);
+    } else if (cmd === 'heartbeat') {
+      if (!flags.id) throw new Error('heartbeat requires --id');
+      const task = heartbeatTask(root, {
+        id: String(flags.id),
+        ...(flags.pane ? { pane: String(flags.pane) } : {}),
+        ...(flags['session-id'] ? { sessionId: String(flags['session-id']) } : {}),
+      });
+      console.log(flags.json ? JSON.stringify(task, null, 2) : `[town-loop] heartbeat ${task.id} at ${task.heartbeatAt}`);
+    } else if (cmd === 'reconcile') {
+      const res = reconcileTasks(root, {
+        ...(flags['ttl-ms'] ? { defaultTtlMs: Number(flags['ttl-ms']) } : {}),
+      });
+      console.log(
+        flags.json
+          ? JSON.stringify(res, null, 2)
+          : `[town-loop] reconcile orphaned=${res.orphaned.length} probe=${res.livePaneProbeOk ? 'hc' : 'ttl-only'}`,
+      );
     } else if (cmd === 'assist') {
       if (!flags.id || !flags.reason) {
         throw new Error('assist requires --id and --reason');

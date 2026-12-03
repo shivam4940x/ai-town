@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { atomicWriteText, getRootDir, normalizePathForCompare } from './common.js';
+import { withLock } from './lib/state-store.js';
 
 export interface TownEvent {
   ts: string;
@@ -35,10 +36,9 @@ export function getEventLogPath(root: string): string {
   return path.join(root, DEFAULT_LOG);
 }
 
-// Single-writer best-effort: concurrent appends may interleave/corrupt lines; read/check skip corrupt JSONL lines.
+// Locked append-only JSONL write; read/check skip corrupt JSONL lines tolerantly.
 export function appendEvent(root: string, event: Omit<TownEvent, 'ts'> & { ts?: string }): TownEvent {
   const logPath = getEventLogPath(root);
-  fs.mkdirSync(path.dirname(logPath), { recursive: true });
   const full: TownEvent = {
     ts: event.ts || new Date().toISOString(),
     type: event.type,
@@ -48,7 +48,10 @@ export function appendEvent(root: string, event: Omit<TownEvent, 'ts'> & { ts?: 
     ...(event.source ? { source: event.source } : {}),
     ...(event.meta ? { meta: event.meta } : {}),
   };
-  fs.appendFileSync(logPath, `${JSON.stringify(full)}\n`, 'utf8');
+  withLock(root, 'event-log', () => {
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.appendFileSync(logPath, `${JSON.stringify(full)}\n`, 'utf8');
+  });
   return full;
 }
 

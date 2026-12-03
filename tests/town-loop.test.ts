@@ -3,9 +3,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'bun:test';
+import { appendEvent, readEvents } from '../scripts/event-log.js';
+import { readJsonQuarantine, withLock } from '../scripts/lib/state-store.js';
 import {
   allocateNextTaskId,
   completeTask,
+  getStatePath,
+  heartbeatTask,
+  loadState,
+  reconcileTasks,
   recordAssistRequest,
   resolveAssist,
   startTask,
@@ -74,5 +80,59 @@ describe('town-loop autonomous state and circuit breaker', () => {
     assert.equal(summary.done.length, 1);
     assert.equal(summary.running.length, 1);
     assert.equal(summary.done[0]?.summary, 'Recon complete');
+  });
+
+  it('quarantines corrupt town-state.json instead of silently discarding it', () => {
+    const root = makeTempRoot();
+    const statePath = getStatePath(root);
+    fs.mkdirSync(path.dirname(statePath), { recursive: true });
+    fs.writeFileSync(statePath, '{corrupt json!!!', 'utf8');
+
+    const res = readJsonQuarantine(statePath, { version: 1, tasks: {} });
+    assert.ok(res.quarantinedPath);
+    assert.equal(fs.existsSync(res.quarantinedPath!), true);
+    assert.equal(fs.existsSync(statePath), false);
+
+    // Calling loadState on corrupt file quarantines and logs an event
+    fs.writeFileSync(statePath, '{also bad', 'utf8');
+    const state = loadState(root);
+    assert.deepEqual(state, { version: 1, tasks: {} });
+    const { events } = readEvents(root, 10);
+    assert.ok(events.some((e) => e.type === 'state_quarantined'));
+  });
+
+  it('supports atomic locks with stale takeover and locked event-log appends', () => {
+    const root = makeTempRoot();
+    const lockDir = path.join(root, 'temp', '.locks', 'demo.lock');
+    fs.mkdirSync(lockDir, { recursive: true });
+    const past = new Date(Date.now() - 10_000);
+    fs.utimesSync(lockDir, past, past);
+
+    const val = withLock(root, 'demo', () => 42, { staleMs: 100 });
+    assert.equal(val, 42);
+    assert.equal(fs.existsSync(lockDir), false);
+
+    appendEvent(root, { type: 'test_ev', actor: 'test', state: 'ok', detail: 'locked append' });
+    const { events } = readEvents(root, 10);
+    assert.equal(events.length, 1);
+  });
+
+  it('updates heartbeats and reconciles dead panes and expired TTLs as orphaned', () => {
+    const root = makeTempRoot();
+    startTask(root, { id: '001', role: 'builder', harness: 'opencode', pane: 'dead-pane' });
+    startTask(root, { id: '002', role: 'scout', harness: 'pi', pane: 'live-pane', maxTtlSeconds: 10 });
+    const hb = heartbeatTask(root, { id: '002', sessionId: 'ses-123' });
+    assert.equal(hb.sessionId, 'ses-123');
+
+    const livePanes = new Set(['live-pane']);
+    const first = reconcileTasks(root, { livePanes, nowMs: Date.now() });
+    assert.equal(first.orphaned.length, 1);
+    assert.equal(first.orphaned[0]?.id, '001');
+    assert.equal(first.orphaned[0]?.lastAssistReason, 'orphaned');
+
+    const second = reconcileTasks(root, { livePanes, nowMs: Date.now() + 60_000 });
+    assert.equal(second.orphaned.length, 1);
+    assert.equal(second.orphaned[0]?.id, '002');
+    assert.match(second.orphaned[0]?.lastAssistReason || '', /ttl_expired/);
   });
 });

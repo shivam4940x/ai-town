@@ -17,6 +17,7 @@ import { createRuntimeAdapter } from './adapters/runtime-adapter.js';
 import { createContextProvider } from './adapters/context-provider.js';
 import { checkManifest } from './manifest.js';
 import { checkEventLog } from './event-log.js';
+import { summarizeState } from './town-loop.js';
 import { findStrayAgentMemoryDbs, scanMemoryFreshness } from './lib/memory.js';
 
 const ROOT = getRootDir(import.meta.url);
@@ -293,6 +294,36 @@ function checkMemoryFreshness(declined: string[]): Check {
   return { name: 'memory freshness', state: 'pass', detail: 'no stale memory files' };
 }
 
+function checkTownLoopState(): Check {
+  const tempDir = path.join(ROOT, 'temp');
+  const corruptFiles = fs.existsSync(tempDir)
+    ? fs.readdirSync(tempDir).filter((name) => /\.corrupt\./.test(name))
+    : [];
+  if (corruptFiles.length > 0) {
+    return {
+      name: 'town loop state',
+      state: 'warn',
+      detail: `${corruptFiles.length} quarantined state file(s): ${corruptFiles.slice(0, 3).join(', ')}`,
+    };
+  }
+  const summary = summarizeState(ROOT);
+  const staleRunning = summary.running.filter((t) => {
+    const ref = Date.parse(t.heartbeatAt || t.updatedAt || t.createdAt);
+    return Number.isFinite(ref) && Date.now() - ref > 30 * 60 * 1000;
+  });
+  if (staleRunning.length > 0 || summary.assistRequested.length > 0) {
+    const parts: string[] = [];
+    if (staleRunning.length > 0) parts.push(`${staleRunning.length} stale running task(s)`);
+    if (summary.assistRequested.length > 0) parts.push(`${summary.assistRequested.length} awaiting ASSIST`);
+    return { name: 'town loop state', state: 'warn', detail: `${parts.join('; ')} (run: bun scripts/town-loop.ts reconcile)` };
+  }
+  return {
+    name: 'town loop state',
+    state: 'pass',
+    detail: summary.total ? `${summary.total} tracked (${summary.running.length} running, ${summary.done.length} done)` : 'clean (no active tasks)',
+  };
+}
+
 function printSection(title: string, entries: Record<string, Check>) {
   console.log(`\n${title}`);
   for (const [name, info] of Object.entries(entries)) {
@@ -380,6 +411,7 @@ const setup: Record<string, Check> = {
   'preflight conflicts': checkPreflightConflicts(declined),
   'managed manifest': checkManagedManifest(declined),
   'event log': checkEventLogHealth(declined),
+  'town loop state': checkTownLoopState(),
 };
 
 const hcCheck: Check = {
