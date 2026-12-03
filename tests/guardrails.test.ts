@@ -1167,4 +1167,67 @@ describe('W2 Claude PreCompact and fresh install', () => {
     assert.equal(res.exitCode, 0);
     assert.match(res.stdout.toString(), /Active town tasks: 004\(builder\/pi\)/);
   });
+
+  it('syncConfigs skips settings write when existing settings.json is malformed', () => {
+    const root = makeTempDir();
+    const home = makeTempDir();
+    const userDir = makeTempDir();
+    fs.mkdirSync(path.join(root, 'configs', 'claude-code'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'opencode'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'kilo'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'pi'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'hermes'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'herdr'), { recursive: true });
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'claude-code', 'settings.json'),
+      path.join(root, 'configs', 'claude-code', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'claude-code', 'CLAUDE.md'),
+      path.join(root, 'configs', 'claude-code', 'CLAUDE.md'),
+    );
+    fs.mkdirSync(path.join(root, 'mcp'), { recursive: true });
+    fs.copyFileSync(path.join(REPO_ROOT, 'mcp', 'mcp.json'), path.join(root, 'mcp', 'mcp.json'));
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'herdr', 'settings.json'),
+      path.join(root, 'configs', 'herdr', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'herdr', 'keys.json'),
+      path.join(root, 'configs', 'herdr', 'keys.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'opencode', 'opencode.json'),
+      path.join(root, 'configs', 'opencode', 'opencode.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'kilo', 'kilo.jsonc'),
+      path.join(root, 'configs', 'kilo', 'kilo.jsonc'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'pi', 'settings.json'),
+      path.join(root, 'configs', 'pi', 'settings.json'),
+    );
+    fs.copyFileSync(
+      path.join(REPO_ROOT, 'configs', 'hermes', 'config.yaml'),
+      path.join(root, 'configs', 'hermes', 'config.yaml'),
+    );
+    const claudeDir = path.join(home, '.claude');
+    fs.mkdirSync(claudeDir, { recursive: true });
+    const malformed = '{ not valid json';
+    fs.writeFileSync(path.join(claudeDir, 'settings.json'), malformed, 'utf8');
+
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: root, roles: { opencode: 'builder' } }),
+      'utf8',
+    );
+
+    const res = syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
+    assert.equal(res.ok, true);
+
+    // Malformed user settings file must be left untouched (not merged/written).
+    const stillMalformed = fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8');
+    assert.equal(stillMalformed, malformed);
+  });
 });

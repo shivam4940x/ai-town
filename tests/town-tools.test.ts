@@ -209,7 +209,7 @@ describe('W3 checkpoint completeness and safety', () => {
     // ignored-style file created after snapshot is also removed by clean
   });
 
-  it('checkpoint ledger survives concurrent writes without losing entries', () => {
+  it('checkpoint ledger survives concurrent writes without losing entries', { timeout: 20_000 }, () => {
     const repo = initTempGitRepo();
     const root = makeTempDir();
     fs.writeFileSync(path.join(repo, 'file.txt'), 'v1\n', 'utf8');

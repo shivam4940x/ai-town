@@ -15,10 +15,10 @@ permissions:
 hooks:
   pre_tool_call:
     - matcher: ".*"
-      command: "bun {{AI_TOWN_ROOT}}/scripts/guard.ts pre-tool --format hermes"
+      command: "bun \"{{AI_TOWN_ROOT}}/scripts/guard.ts\" pre-tool --format hermes"
       fail_closed: true
-      timeout: 60s
+      timeout: 60
   post_tool_call:
     - matcher: ".*"
-      command: "bun {{AI_TOWN_ROOT}}/scripts/guard.ts post-tool --format hermes"
-      timeout: 60s
+      command: "bun \"{{AI_TOWN_ROOT}}/scripts/guard.ts\" post-tool --format hermes"
+      timeout: 60

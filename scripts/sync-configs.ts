@@ -428,16 +428,20 @@ export function syncConfigs(opts: any = {}) {
       }
     }
     let existing: any = {};
+    let claudeMalformed = false;
     if (fs.existsSync(claudeSettingsPath)) {
       try {
         existing = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8'));
       } catch {
-        // Leave malformed user settings untouched; fall back to the seed.
+        // Leave malformed user settings untouched; do not merge or write.
+        claudeMalformed = true;
         existing = {};
       }
     }
-    const merged = mergeClaudeSettings({ ...seed, ...existing }, buildClaudeHooks(root));
-    claudeSettingsMerged = `${JSON.stringify(merged, null, 2)}\n`;
+    if (!claudeMalformed) {
+      const merged = mergeClaudeSettings({ ...seed, ...existing }, buildClaudeHooks(root));
+      claudeSettingsMerged = `${JSON.stringify(merged, null, 2)}\n`;
+    }
   }
 
   const syncTargets: SyncTarget[] = [
