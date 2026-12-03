@@ -306,8 +306,30 @@ describe('OpenCode guardrail plugin rules', () => {
     assert.match(compactEvent.system[0].text, /index\.js/);
 
     const emptyEvent = { system: [] };
-    applyCompactionContext(emptyEvent, { modifiedFiles: new Set(), taskBriefs: new Set() });
+    applyCompactionContext(emptyEvent, { modifiedFiles: new Set(), taskBriefs: new Set(), rootDir });
     assert.equal(emptyEvent.system.length, 0);
+  });
+
+  it('injects active town-state tasks into compaction context', () => {
+    const townRoot = makeTempDir();
+    fs.mkdirSync(path.join(townRoot, 'temp'), { recursive: true });
+    fs.writeFileSync(
+      path.join(townRoot, 'temp', 'town-state.json'),
+      JSON.stringify({
+        version: 1,
+        tasks: {
+          '003': { id: '003', status: 'running', role: 'scout', harness: 'kilo' },
+          '004': { id: '004', status: 'assist_requested', role: 'builder', harness: 'opencode', lastAssistReason: 'tests fail' },
+        },
+      }),
+      'utf8',
+    );
+
+    const event: { system: any[] } = { system: [] };
+    applyCompactionContext(event, { modifiedFiles: new Set(), taskBriefs: new Set(), rootDir: townRoot });
+    assert.equal(event.system.length, 1);
+    assert.match(event.system[0].text, /Active town tasks: 003\(scout\/kilo\)/);
+    assert.match(event.system[0].text, /ASSIST blockers: 004:tests fail/);
   });
 
   it('renders plugins/ai-town-guardrails.ts to a valid ESM plugin loadable by Node and OpenCode', async () => {
