@@ -17,7 +17,7 @@
 
 1. **Zero Default Roles:** Out of the box, **no harness holds any role** (`.personal/local.config.json` initializes with `"roles": {}`). No agent may self-assign a role or assume another harness is `master`.
 2. **Agent-Agnostic Onboarding Gate:** If `roles` in `.personal/local.config.json` is missing or empty (`{}`), **all multi-agent dispatch is halted**. Whichever supported harness the developer starts in must walk them through configuring `.personal/local.config.json` (or the user can run `bun scripts/bootstrap.ts --master <harness>`):
-   - **Master & Role Assignments (`roles`):** Assign `"master"` to any installed harness (e.g. `"claude": "master"`, `"opencode": "master"`, `"agy": "master"`, etc.) and optionally assign `"builder"`, `"scout"`, or `"ops"` to additional installed harnesses.
+   - **Master & Role Assignments (`roles`):** Assign `"master"` to one or more installed harnesses (e.g. `"claude": "master"`, `"opencode": "master"`, `"agy": "master"`, etc.) and optionally assign `"builder"`, `"scout"`, `"ops"`, or `"co-lead"` — single roles (`"builder"`) or multi-roles (`["master", "builder"]` or `"builder,scout"`) are both supported.
    - **Agent Support (`agents`, `projectsRoot`, `extraAllowedPaths`):** Declare active harnesses and allowed workspace roots.
    - **Personalizations (`personalization`):** Set `ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, and custom workflow `notes`.
 3. **Sync After Setup:** Immediately after editing `.personal/local.config.json`, run:

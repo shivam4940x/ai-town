@@ -175,21 +175,25 @@ function normalizeForCompare(value: string): string {
 }
 
 /** Reject roles that are not allowed to write memory. */
-export function assertLearningRole(role: string | undefined): string {
-  const normalized = (role ?? '').trim().toLowerCase();
-  if (!normalized) {
+export function assertLearningRole(role: string | string[] | undefined): string {
+  const raw = Array.isArray(role) ? role.join(',') : (role ?? '');
+  const roles = raw
+    .split(',')
+    .map((r) => r.trim().toLowerCase())
+    .filter(Boolean);
+  if (roles.length === 0) {
     throw new LearningError(
       'role-required',
       'A memory-writing role is required. Pass --role master (or ops), or set AI_TOWN_ROLE.',
     );
   }
-  if (!LEARNING_WRITE_ROLES.has(normalized)) {
+  if (!roles.some((r) => LEARNING_WRITE_ROLES.has(r))) {
     throw new LearningError(
       'role-denied',
-      `Role "${normalized}" cannot write memory. Only master/ops may apply learning proposals.`,
+      `Role "${roles.join(',')}" cannot write memory. Only master/ops may apply learning proposals.`,
     );
   }
-  return normalized;
+  return roles.join(',');
 }
 
 function parseFieldLines(block: string): Record<string, string> {

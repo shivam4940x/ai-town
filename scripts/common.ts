@@ -101,18 +101,87 @@ export function resolveCommand(cmd: string): string | null {
   return firstLine || null;
 }
 
-/** Return true if a role name represents the town Master / Coordinator. */
-export function isMasterRole(role: unknown): boolean {
-  return typeof role === 'string' && MASTER_ROLE_ALIASES.has(role.trim().toLowerCase());
+/** Normalize a role config value (string, comma-separated string, or string[]) into unique lowercase role names. */
+export function normalizeRoles(value: unknown): string[] {
+  const rawItems = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of rawItems) {
+    if (typeof item !== 'string') continue;
+    for (const part of item.split(',')) {
+      const normalized = part.trim().toLowerCase();
+      if (normalized && !seen.has(normalized)) {
+        seen.add(normalized);
+        out.push(normalized);
+      }
+    }
+  }
+  return out;
 }
 
-/** Find the harness name assigned to the Master role, or null if unassigned. */
-export function findMasterAgent(roles: unknown): string | null {
-  if (!isPlainObject(roles)) return null;
-  for (const [agent, role] of Object.entries(roles)) {
-    if (isMasterRole(role)) return agent;
+/** Backwards-compatible alias for `normalizeRoles`. */
+export const parseRoles = normalizeRoles;
+
+/** Return true if `value` includes `role` (case-insensitive, master-alias-aware). */
+export function hasRole(value: unknown, role: string): boolean {
+  const target = role.trim().toLowerCase();
+  if (!target) return false;
+  const roles = normalizeRoles(value);
+  if (MASTER_ROLE_ALIASES.has(target)) {
+    return roles.some((r) => MASTER_ROLE_ALIASES.has(r));
   }
-  return null;
+  return roles.includes(target);
+}
+
+/** Normalize a list of roles into a compact config value (single string, string[], or null if empty). */
+export function normalizeRoleValue(roles: unknown): string | string[] | null {
+  const parsed = normalizeRoles(roles);
+  if (parsed.length === 0) return null;
+  return parsed.length === 1 ? parsed[0]! : parsed;
+}
+
+/** Return true if a role value includes the town Master / Coordinator role. */
+export function isMasterRole(role: unknown): boolean {
+  return normalizeRoles(role).some((r) => MASTER_ROLE_ALIASES.has(r));
+}
+
+/** Find all harness names assigned to the Master role. */
+export function findMasterAgents(roles: unknown): string[] {
+  if (!isPlainObject(roles)) return [];
+  return Object.entries(roles)
+    .filter(([, role]) => isMasterRole(role))
+    .map(([agent]) => agent);
+}
+
+/** Find the primary harness name assigned to the Master role, or null if unassigned. */
+export function findMasterAgent(roles: unknown): string | null {
+  return findMasterAgents(roles)[0] ?? null;
+}
+
+/**
+ * Apply an explicit Master selection: the listed harnesses gain the Master role, and every
+ * other harness loses it while keeping its remaining roles. Empty `masters` changes nothing.
+ */
+export function applyMasterSelection(
+  roles: unknown,
+  masters: string[],
+): Record<string, string | string[]> {
+  const selected = new Set(normalizeRoles(masters));
+  const source = isPlainObject(roles) ? roles : {};
+  if (selected.size === 0) return { ...source } as Record<string, string | string[]>;
+  const next: Record<string, string | string[]> = {};
+  for (const [agent, value] of Object.entries(source)) {
+    if (selected.has(agent.toLowerCase())) {
+      next[agent] = normalizeRoleValue(['master', ...normalizeRoles(value)]) ?? 'master';
+      continue;
+    }
+    const preserved = normalizeRoleValue(normalizeRoles(value).filter((r) => !isMasterRole(r)));
+    if (preserved) next[agent] = preserved;
+  }
+  for (const master of selected) {
+    if (!(master in next)) next[master] = 'master';
+  }
+  return next;
 }
 
 /** Resolve the repository root from any script inside `scripts/`. */

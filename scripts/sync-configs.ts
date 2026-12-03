@@ -5,12 +5,14 @@ import { fileURLToPath } from 'node:url';
 import {
   atomicWriteJson,
   atomicWriteText,
-  findMasterAgent,
+  findMasterAgents,
   getHomeDir,
   getRootDir,
   isMasterRole,
   loadLocalConfig,
+  normalizeRoleValue,
   parseEnvFile,
+  parseRoles,
   REQUIRED_DIRS,
   stripJsonComments,
 } from './common.js';
@@ -132,10 +134,14 @@ const addKiloExtraPaths = (cfg: any, paths: any) => {
   }
 };
 
-const applyOpenCodeRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
-  if (!role || !Array.isArray(cfg.permissions)) return;
-  const normalized = role.trim().toLowerCase();
-  if (isMasterRole(normalized)) {
+export const applyOpenCodeRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
+  const roles = parseRoles(role);
+  if (roles.length === 0 || !Array.isArray(cfg.permissions)) return;
+  const hasMaster = roles.some((r) => isMasterRole(r));
+  const hasWriter = hasMaster || roles.includes('builder') || roles.includes('co-lead');
+  const hasScout = roles.includes('scout') || roles.includes('reviewer');
+
+  if (hasMaster) {
     const memoryResource = path.join(rootDir, 'memory', '**');
     cfg.permissions = cfg.permissions.filter(
       (rule: any) => !(rule.action === 'edit' && rule.resource === memoryResource && rule.effect === 'deny'),
@@ -144,13 +150,16 @@ const applyOpenCodeRole = (cfg: any, role: any, rootDir: any, projectsDir: any) 
       { action: 'edit', resource: path.join(rootDir, '**'), effect: 'allow' },
       { action: 'shell', resource: '*', effect: 'allow' },
     );
-  } else if (normalized === 'scout' || normalized === 'reviewer') {
+  }
+  if (hasScout) {
     const projResource = path.join(projectsDir, '**');
-    cfg.permissions = cfg.permissions.map((rule: any) =>
-      rule.action === 'edit' && rule.resource === projResource
-        ? { ...rule, effect: 'deny' }
-        : rule,
-    );
+    if (!hasWriter) {
+      cfg.permissions = cfg.permissions.map((rule: any) =>
+        rule.action === 'edit' && rule.resource === projResource
+          ? { ...rule, effect: 'deny' }
+          : rule,
+      );
+    }
     cfg.permissions.push({
       action: 'edit',
       resource: path.join(projectsDir, '**', 'graphify-out', '**'),
@@ -159,22 +168,24 @@ const applyOpenCodeRole = (cfg: any, role: any, rootDir: any, projectsDir: any) 
   }
 };
 
-const applyKiloRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
-  if (!role || !cfg.permission) return;
-  const normalized = role.trim().toLowerCase();
-  if (isMasterRole(normalized)) {
+export const applyKiloRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
+  const roles = parseRoles(role);
+  if (roles.length === 0 || !cfg.permission) return;
+  if (roles.some((r) => isMasterRole(r))) {
     cfg.permission.edit ??= {};
     setKiloPermissionRule(cfg.permission.edit, path.join(rootDir, '**'), 'allow');
     setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**'), 'allow');
     cfg.permission.bash = { '*': 'allow' };
-  } else if (normalized === 'builder') {
+  }
+  if (roles.includes('builder') || roles.includes('co-lead')) {
     cfg.permission.edit ??= {};
     setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**'), 'allow');
     cfg.permission.bash ??= {};
     for (const cmd of ['pnpm *', 'node *', 'git *', 'bun *']) {
       setKiloPermissionRule(cfg.permission.bash, cmd, 'allow');
     }
-  } else if (normalized === 'scout' || normalized === 'reviewer') {
+  }
+  if (roles.includes('scout') || roles.includes('reviewer')) {
     cfg.permission.edit ??= {};
     setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**', 'graphify-out', '**'), 'allow');
   }
@@ -201,14 +212,14 @@ function resolveTemplateCommand(
   const active = new Set(enabledAgents.length ? enabledAgents : Object.keys(roles));
   const want = new Set(targetRoles);
   for (const harness of preferredOrder) {
-    const role = String(roles[harness] || '').trim().toLowerCase();
-    if (active.has(harness) && want.has(role) && cmdMap[harness]) {
+    const harnessRoles = parseRoles(roles[harness]);
+    if (active.has(harness) && harnessRoles.some((r) => want.has(r)) && cmdMap[harness]) {
       return cmdMap[harness];
     }
   }
   for (const harness of preferredOrder) {
-    const role = String(roles[harness] || '').trim().toLowerCase();
-    if (active.has(harness) && !isMasterRole(role) && cmdMap[harness]) {
+    const harnessRoles = parseRoles(roles[harness]);
+    if (active.has(harness) && !isMasterRole(harnessRoles) && cmdMap[harness]) {
       return cmdMap[harness];
     }
   }
@@ -379,12 +390,16 @@ export function syncConfigs(opts: any = {}) {
   addKiloExtraPaths(kiloCfg, extraAllowedPaths);
   applyKiloRole(kiloCfg, roles.kilo, root, projectsRoot);
 
-  if (typeof roles.pi === 'string' && roles.pi.trim()) {
-    piCfg.role = roles.pi.trim();
+  const normalizedPiRole = normalizeRoleValue(roles.pi);
+  if (normalizedPiRole) {
+    piCfg.role = normalizedPiRole;
   }
-  const masterAgent = findMasterAgent(roles);
-  if (masterAgent) {
-    piCfg.master = masterAgent;
+  const masterAgents = findMasterAgents(roles);
+  if (masterAgents.length > 0) {
+    piCfg.master = masterAgents[0];
+    if (masterAgents.length > 1) {
+      piCfg.masters = masterAgents;
+    }
   }
 
   const hermesCfgRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars);
@@ -397,7 +412,7 @@ export function syncConfigs(opts: any = {}) {
         .readFileSync(guardrailsSrc, 'utf8')
         .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
         .replace(/\{\{AI_TOWN_USER_DIR\}\}/g, escapeJsonValue(configuredUserPrefsDir))
-        .replace(/\{\{OPENCODE_ROLE\}\}/g, escapeJsonValue(String(roles.opencode || '').trim()))
+        .replace(/\{\{OPENCODE_ROLE\}\}/g, escapeJsonValue(parseRoles(roles.opencode).join(',')))
     : null;
   const guardrailsRendered =
     guardrailsSource === null
@@ -410,7 +425,7 @@ export function syncConfigs(opts: any = {}) {
         .readFileSync(kiloGuardrailsSrc, 'utf8')
         .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
         .replace(/\{\{AI_TOWN_USER_DIR\}\}/g, escapeJsonValue(configuredUserPrefsDir))
-        .replace(/\{\{KILO_ROLE\}\}/g, escapeJsonValue(String(roles.kilo || '').trim()))
+        .replace(/\{\{KILO_ROLE\}\}/g, escapeJsonValue(parseRoles(roles.kilo).join(',')))
     : null;
   const kiloGuardrailsRendered =
     kiloGuardrailsSource === null

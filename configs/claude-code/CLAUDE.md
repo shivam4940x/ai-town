@@ -2,7 +2,7 @@
 
 Read and follow `{{AI_TOWN_ROOT}}/AGENTS.md` before taking action.
 
-- **Role:** Configured in `{{AI_TOWN_ROOT}}/.personal/local.config.json` (`roles.claude`). If `roles` is empty (`{}`), help the user configure `master` (which can be `claude` or any other installed harness), `roles`, `agents`, and `personalization` first.
+- **Role:** Configured in `{{AI_TOWN_ROOT}}/.personal/local.config.json` (`roles.claude`, as a string or array such as `["master", "ops"]`). If `roles` is empty (`{}`), help the user configure `master` (which can be `claude` or any other installed harness), `roles`, `agents`, and `personalization` first.
 - **Parallel Writes:** If assigned `builder` or `co-lead` alongside another active writer on the same repo, work in an isolated `git worktree`.
 - **Shared Skills:** `{{AI_TOWN_ROOT}}/skills/`
 - **Shared MCPs:** `{{AI_TOWN_ROOT}}/mcp/mcp.json`

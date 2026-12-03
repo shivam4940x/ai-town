@@ -5,10 +5,11 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import {
   atomicWriteJson,
-  findMasterAgent,
+  findMasterAgents,
   getRootDir,
   loadLocalConfig,
   normalizePathForCompare,
+  normalizeRoles,
   parseEnvFile,
   resolveCommand,
   SUPPORTED_HARNESSES,
@@ -134,18 +135,18 @@ function checkHarnesses(names: string[], roles: any, declined: string[]): Record
   const results: Record<string, Check> = {};
   for (const name of names) {
     if (declined.includes(name)) {
-      results[name] = { name, state: 'not-run', path: null, role: null, detail: `${name} check declined by user` };
+      results[name] = { name, state: 'not-run', path: null, role: null, roles: [], detail: `${name} check declined by user` };
       continue;
     }
     const resolvedPath = resolveCommand(name);
-    const assignedRole =
-      typeof roles[name] === 'string' && roles[name].trim() ? roles[name].trim() : null;
-    const roleTag = assignedRole ? `role=${assignedRole}` : 'unassigned';
+    const assignedRoles = normalizeRoles(roles[name]);
+    const roleTag = assignedRoles.length ? `role=${assignedRoles.join('+')}` : 'unassigned';
     results[name] = {
       name,
       state: resolvedPath ? 'pass' : 'warn',
       path: resolvedPath,
-      role: assignedRole,
+      role: assignedRoles[0] ?? null,
+      roles: assignedRoles,
       detail: resolvedPath ? `${resolvedPath} (${roleTag})` : `not found in PATH (${roleTag})`,
     };
   }
@@ -176,18 +177,26 @@ function checkInstalledHarnesses(availableAgents: string[]): Check {
 }
 
 function checkRolesConfig(localCfg: any, harnesses: Record<string, Check>): Check {
-  const entries = Object.entries(localCfg.roles || {}).filter(
-    ([, role]: any) => typeof role === 'string' && role.trim().length > 0,
-  );
+  const entries = Object.entries(localCfg.roles || {})
+    .map(([agent, role]) => [agent, normalizeRoles(role)] as const)
+    .filter(([, parsed]) => parsed.length > 0);
   if (entries.length === 0) {
     return { name: 'master & roles', state: 'fail', detail: 'no roles assigned - open any installed harness or run bootstrap --master <harness>' };
   }
-  const masterAgent = findMasterAgent(localCfg.roles);
-  if (!masterAgent) return { name: 'master & roles', state: 'fail', detail: 'roles configured, but no harness is assigned "master"' };
-  if (harnesses[masterAgent] && harnesses[masterAgent].state !== 'pass') {
-    return { name: 'master & roles', state: 'fail', detail: `assigned master "${masterAgent}" is not installed on this machine` };
+  const masterAgents = findMasterAgents(localCfg.roles);
+  if (masterAgents.length === 0) return { name: 'master & roles', state: 'fail', detail: 'roles configured, but no harness is assigned "master"' };
+  const installedMasters = masterAgents.filter((agent) => !harnesses[agent] || harnesses[agent].state === 'pass');
+  if (installedMasters.length === 0) {
+    return { name: 'master & roles', state: 'fail', detail: `assigned master(s) (${masterAgents.join(', ')}) not installed on this machine` };
   }
-  const summary = entries.map(([agent, role]: any) => `${agent}=${role}`).join(', ');
+  const summary = entries.map(([agent, parsed]) => `${agent}=${parsed.join('+')}`).join(', ');
+  if (masterAgents.length > 1) {
+    return {
+      name: 'master & roles',
+      state: 'warn',
+      detail: `${summary} (warning: multiple masters [${masterAgents.join(', ')}]; coordination assumes one Master pane)`,
+    };
+  }
   return { name: 'master & roles', state: 'pass', detail: summary };
 }
 
@@ -430,8 +439,10 @@ const rtkCheck = checkRtkIntegration(localCfg.integrations?.rtk, declined);
 // ── Output ────────────────────────────────────────────────────────────────
 
 const missingCoreClis = Object.entries(coreClis).filter(([, i]) => i.state !== 'pass').map(([n]) => n);
-const masterAgent = findMasterAgent(localCfg.roles);
-const rolesConfigured = setup['master & roles']?.state === 'pass';
+const masterAgents = findMasterAgents(localCfg.roles);
+const masterAgent = masterAgents[0] ?? null;
+const rolesState = setup['master & roles']?.state;
+const rolesConfigured = rolesState === 'pass' || rolesState === 'warn';
 const requiredReady = missingCoreClis.length === 0 && availableAgents.length > 0;
 
 const legacySetup = Object.fromEntries(Object.entries(setup).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
@@ -480,7 +491,7 @@ const statusPayload = {
   checks,
   coreClis: Object.fromEntries(Object.entries(legacyCore).map(([k, v]: any) => [k, { status: v.status, state: v.state, path: v.path, detail: v.detail }])),
   optionalClis: Object.fromEntries(Object.entries(legacyOptional).map(([k, v]: any) => [k, { status: v.status, state: v.state, path: v.path, detail: v.detail }])),
-  agents: Object.fromEntries(Object.entries(legacyHarnesses).map(([k, v]: any) => [k, { status: v.status, state: v.state, role: v.role, path: v.path, detail: v.detail }])),
+  agents: Object.fromEntries(Object.entries(legacyHarnesses).map(([k, v]: any) => [k, { status: v.status, state: v.state, role: v.role, roles: v.roles ?? [], path: v.path, detail: v.detail }])),
   availableAgents,
   unavailableAgents,
   setup: legacySetup,

@@ -4,17 +4,20 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { execFileSync } from 'node:child_process';
 import {
+  applyMasterSelection,
   atomicWriteJson,
   atomicWriteText,
   DEFAULT_AGENTS,
   DEFAULT_PERSONALIZATION,
-  findMasterAgent,
+  findMasterAgents,
   getRootDir,
   getUserPrefsDir,
   isMasterRole,
   loadLocalConfig,
   normalizePathForCompare,
+  normalizeRoleValue,
   parseEnvFile,
+  parseRoles,
   PREFERENCE_FILES,
   REQUIRED_DIRS,
   resolveCommand,
@@ -30,7 +33,7 @@ const ROOT = getRootDir(import.meta.url);
 function parseArgs(argv: any) {
   const opts: {
     projectsRoot: string | null;
-    master: string | null;
+    masters: string[];
     roleOverrides: Record<string, string>;
     configure: boolean;
     nonInteractive: boolean;
@@ -38,7 +41,7 @@ function parseArgs(argv: any) {
     skipPreferences: boolean;
   } = {
     projectsRoot: null,
-    master: null,
+    masters: [],
     roleOverrides: {},
     configure: false,
     nonInteractive: false,
@@ -60,26 +63,31 @@ function parseArgs(argv: any) {
       opts.projectsRoot = arg.slice('--projects-root='.length).trim();
     } else if (arg === '--projects-root' && i + 1 < argv.length) {
       opts.projectsRoot = argv[++i].trim();
-    } else if (arg.startsWith('--master=')) {
-      opts.master = arg.slice('--master='.length).trim().toLowerCase();
-    } else if (arg === '--master' && i + 1 < argv.length) {
-      opts.master = argv[++i].trim().toLowerCase();
+    } else if (arg.startsWith('--master=') || (arg === '--master' && i + 1 < argv.length)) {
+      const raw = arg.startsWith('--master=') ? arg.slice('--master='.length) : argv[++i];
+      for (const token of raw.split(',').map((s: string) => s.trim().toLowerCase()).filter(Boolean)) {
+        if (!opts.masters.includes(token)) opts.masters.push(token);
+      }
     } else if (arg.startsWith('--role=') || (arg === '--role' && i + 1 < argv.length)) {
       const pair = arg.startsWith('--role=') ? arg.slice('--role='.length) : argv[++i];
-      const [agent, role] = pair.split('=').map((s: any) => s.trim().toLowerCase());
+      const eqIdx = pair.indexOf('=');
+      const agent = eqIdx >= 0 ? pair.slice(0, eqIdx).trim().toLowerCase() : '';
+      const role = eqIdx >= 0 ? pair.slice(eqIdx + 1).trim().toLowerCase() : '';
       if (!agent || !role || !SUPPORTED_HARNESSES.includes(agent)) {
         throw new Error(
-          `Invalid --role "${pair}". Expected <harness>=<role> where harness is one of: ${SUPPORTED_HARNESSES.join(', ')}`,
+          `Invalid --role "${pair}". Expected <harness>=<role[,role...]> where harness is one of: ${SUPPORTED_HARNESSES.join(', ')}`,
         );
       }
       opts.roleOverrides[agent] = role;
     }
   }
 
-  if (opts.master && !SUPPORTED_HARNESSES.includes(opts.master)) {
-    throw new Error(
-      `Unsupported --master harness "${opts.master}". Supported: ${SUPPORTED_HARNESSES.join(', ')}`,
-    );
+  for (const master of opts.masters) {
+    if (!SUPPORTED_HARNESSES.includes(master)) {
+      throw new Error(
+        `Unsupported --master harness "${master}". Supported: ${SUPPORTED_HARNESSES.join(', ')}`,
+      );
+    }
   }
 
   return opts;
@@ -124,28 +132,34 @@ function parseSelectionList(input: any, choices: any) {
 }
 
 function applyCliOverrides(roles: any, agents: any, opts: any) {
-  const nextRoles = { ...roles };
+  const nextRoles: Record<string, any> = { ...roles };
   const enabled = Array.isArray(agents.enabled) ? [...agents.enabled] : [];
 
   for (const [agent, role] of Object.entries(opts.roleOverrides)) {
-    if (role === 'none' || role === 'skip' || role === 'unassigned') {
+    const parsed = parseRoles(role);
+    if (
+      parsed.length === 0 ||
+      parsed.every((r) => r === 'none' || r === 'skip' || r === 'unassigned')
+    ) {
       delete nextRoles[agent];
     } else {
-      nextRoles[agent] = role;
-      if (!enabled.includes(agent)) enabled.push(agent);
+      const normalized = normalizeRoleValue(
+        parsed.filter((r) => r !== 'none' && r !== 'skip' && r !== 'unassigned'),
+      );
+      if (normalized) {
+        nextRoles[agent] = normalized;
+        if (!enabled.includes(agent)) enabled.push(agent);
+      }
     }
   }
 
-  if (opts.master) {
-    for (const [agent, role] of Object.entries(nextRoles)) {
-      if (isMasterRole(role)) delete nextRoles[agent];
-    }
-    nextRoles[opts.master] = 'master';
-    if (!enabled.includes(opts.master)) enabled.push(opts.master);
+  const selectedMasters: string[] = opts.masters || [];
+  for (const master of selectedMasters) {
+    if (!enabled.includes(master)) enabled.push(master);
   }
 
   return {
-    roles: nextRoles,
+    roles: applyMasterSelection(nextRoles, selectedMasters),
     agents: { supported: [...SUPPORTED_HARNESSES], enabled },
   };
 }
@@ -258,38 +272,42 @@ async function runInteractiveWizard(currentCfg: any, forceConfigure: any) {
       }
     }
 
-    // 3. Pick Master harness
-    const currentMaster = findMasterAgent(currentCfg.roles);
-    const defaultMaster =
-      currentMaster && enabled.includes(currentMaster) ? currentMaster : enabled[0];
-    let master = '';
-    while (!master) {
+    // 3. Pick Master harness(es)
+    const currentMasters = findMasterAgents(currentCfg.roles).filter((m) => enabled.includes(m));
+    const defaultMasters = currentMasters.length ? currentMasters : [enabled[0]];
+    let masters: string[] = [];
+    while (masters.length === 0) {
       const rawMaster = (
-        await prompter.ask(`Which harness should be Master (${enabled.join('/')})`, defaultMaster)
+        await prompter.ask(
+          `Which harness(es) should be Master (${enabled.join('/')}, comma-separated)`,
+          defaultMasters.join(', '),
+        )
       ).toLowerCase();
-      const [picked] = parseSelectionList(rawMaster, enabled);
-      if (picked) {
-        master = picked;
+      const picked = parseSelectionList(rawMaster, enabled);
+      if (picked.length > 0) {
+        masters = picked;
       } else {
-        console.log(`  Choose one of your enabled harnesses: ${enabled.join(', ')}`);
+        console.log(`  Choose one or more of your enabled harnesses: ${enabled.join(', ')}`);
       }
     }
 
-    const roles = { [master]: 'master' };
+    const roles: Record<string, string | string[]> = {};
+    for (const master of masters) {
+      roles[master] = 'master';
+    }
 
-    // 4. Assign roles to remaining kept harnesses
-    const otherHarnesses = enabled.filter((h: any) => h !== master);
-    if (otherHarnesses.length > 0) {
-      console.log(`\nAssign roles to remaining harnesses (${WORKER_ROLES.join(' / ')} / skip):`);
-      for (const harness of otherHarnesses) {
-        const existingRole =
-          currentCfg.roles[harness] && !isMasterRole(currentCfg.roles[harness])
-            ? currentCfg.roles[harness]
-            : 'skip';
-        const chosen = (await prompter.ask(`  Role for ${harness}`, existingRole)).toLowerCase();
-        if (chosen && chosen !== 'skip' && chosen !== 'none') {
-          roles[harness] = chosen;
-        }
+    // 4. Assign additional or worker roles to enabled harnesses
+    console.log(`\nAssign roles (${WORKER_ROLES.join(' / ')} / comma-separated / skip):`);
+    for (const harness of enabled) {
+      const isMaster = masters.includes(harness);
+      const existingNonMaster = parseRoles(currentCfg.roles[harness]).filter((r) => !isMasterRole(r));
+      const defaultRole = existingNonMaster.length ? existingNonMaster.join(', ') : 'skip';
+      const promptLabel = isMaster ? `  Additional role(s) for ${harness} (master)` : `  Role(s) for ${harness}`;
+      const chosen = (await prompter.ask(promptLabel, defaultRole)).toLowerCase();
+      const extraRoles = parseRoles(chosen).filter((r) => r !== 'skip' && r !== 'none' && r !== 'unassigned');
+      const combined = normalizeRoleValue(isMaster ? ['master', ...extraRoles] : extraRoles);
+      if (combined) {
+        roles[harness] = combined;
       }
     }
 
@@ -340,7 +358,9 @@ async function runInteractiveWizard(currentCfg: any, forceConfigure: any) {
 async function ensureLocalConfig(opts: any) {
   const existing = loadLocalConfig(ROOT);
   const hasCliOverrides =
-    Boolean(opts.projectsRoot || opts.master) || Object.keys(opts.roleOverrides).length > 0;
+    Boolean(opts.projectsRoot) ||
+    (Array.isArray(opts.masters) && opts.masters.length > 0) ||
+    Object.keys(opts.roleOverrides).length > 0;
   const shouldPrompt =
     !opts.dryRun && !opts.nonInteractive && !hasCliOverrides && (opts.configure || process.stdin.isTTY);
 
@@ -399,11 +419,12 @@ async function ensureLocalConfig(opts: any) {
       personalization: existing.personalization,
       agents: assigned.agents,
     };
-    if (opts.dryRun) console.log(`[dry-run] WOULD UPDATE: ${existing.configPath} (projectsRoot=${projectsRoot}${opts.master ? `, master=${opts.master}` : ''})`);
+    const masterSummary = opts.masters?.length ? `, master=${opts.masters.join(',')}` : '';
+    if (opts.dryRun) console.log(`[dry-run] WOULD UPDATE: ${existing.configPath} (projectsRoot=${projectsRoot}${masterSummary})`);
     else {
       atomicWriteJson(existing.configPath, payload);
       console.log(
-        `UPDATED: ${existing.configPath} (projectsRoot=${projectsRoot}${opts.master ? `, master=${opts.master}` : ''})`,
+        `UPDATED: ${existing.configPath} (projectsRoot=${projectsRoot}${masterSummary})`,
       );
     }
   } else {

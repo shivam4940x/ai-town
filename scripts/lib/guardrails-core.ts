@@ -15,6 +15,23 @@ export const FILE_WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch', 'multie
 export const SHELL_TOOLS = new Set(['bash', 'shell', 'run_command', 'terminal']);
 export const ALLOWED_MEMORY_ROLES = new Set(['master', 'coordinator', 'lead', 'ops']);
 export const WORKTREE_REQUIRED_ROLES = new Set(['builder', 'co-lead']);
+
+function parseRoleList(role: unknown): string[] {
+  const raw = Array.isArray(role) ? role : typeof role === 'string' ? [role] : [];
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'string') continue;
+    for (const part of item.split(',')) {
+      const normalized = part.trim().toLowerCase();
+      if (normalized && !out.includes(normalized)) out.push(normalized);
+    }
+  }
+  return out;
+}
+
+function hasMemoryWriteRole(role: unknown): boolean {
+  return parseRoleList(role).some((r) => ALLOWED_MEMORY_ROLES.has(r));
+}
 export const ALLOWED_ENV_EXAMPLES = new Set(['.env.example', '.env.sample', '.env.template']);
 export const PRIVATE_KEY_NAMES = new Set(['id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa']);
 
@@ -297,7 +314,7 @@ function checkShellCommand(command: any, ctx: any) {
       throw new Error('Blocked by ai-town guardrails: writes to personal preferences directory are prohibited.');
     }
     if (
-      !ALLOWED_MEMORY_ROLES.has(ctx.role) &&
+      !hasMemoryWriteRole(ctx.role) &&
       /(?:^|[\s"'`\\/])memory[\\/](?:projects|town)(?:[\\/]|$)/i.test(cmd)
     ) {
       throw new Error(
@@ -325,7 +342,7 @@ export function isWorktreeRequired(role: any, env: NodeJS.ProcessEnv = process.e
   const explicit = env?.AI_TOWN_WORKTREE_REQUIRED;
   if (explicit === '1') return true;
   if (explicit === '0') return false;
-  return WORKTREE_REQUIRED_ROLES.has(String(role || '').trim().toLowerCase());
+  return parseRoleList(role).some((r) => WORKTREE_REQUIRED_ROLES.has(r));
 }
 
 /** Enforce secret confinement, junction containment, destructive shell guard, Memory Write-Gate, and worktree check. */
@@ -378,17 +395,17 @@ export function checkToolExecuteBefore({
           `Blocked by ai-town guardrails: ${toolName} cannot modify read-only preferences ("${rawPath}").`,
         );
       }
-      if (projectMemoryDir && resolved && isInsideDir(resolved, projectMemoryDir) && !ALLOWED_MEMORY_ROLES.has(normalizedRole)) {
+      if (projectMemoryDir && resolved && isInsideDir(resolved, projectMemoryDir) && !hasMemoryWriteRole(normalizedRole)) {
         throw new Error(
           `Blocked by ai-town Memory Write-Gate: role "${normalizedRole || 'unassigned'}" cannot write to memory/projects/ ("${rawPath}"). Only master or ops may write.`,
         );
       }
-      if (townMemoryDir && resolved && isInsideDir(resolved, townMemoryDir) && !ALLOWED_MEMORY_ROLES.has(normalizedRole)) {
+      if (townMemoryDir && resolved && isInsideDir(resolved, townMemoryDir) && !hasMemoryWriteRole(normalizedRole)) {
         throw new Error(
           `Blocked by ai-town Memory Write-Gate: role "${normalizedRole || 'unassigned'}" cannot write to memory/town/ ("${rawPath}"). Only master or ops may write.`,
         );
       }
-      if (memoryDbDir && resolved && isInsideDir(resolved, memoryDbDir) && !ALLOWED_MEMORY_ROLES.has(normalizedRole)) {
+      if (memoryDbDir && resolved && isInsideDir(resolved, memoryDbDir) && !hasMemoryWriteRole(normalizedRole)) {
         throw new Error(
           `Blocked by ai-town Memory Write-Gate: role "${normalizedRole || 'unassigned'}" cannot write to memory/agent-memory-db/ ("${rawPath}"). Only master or ops may write.`,
         );
@@ -396,7 +413,7 @@ export function checkToolExecuteBefore({
       if (
         worktreeRequired &&
         resolved &&
-        !ALLOWED_MEMORY_ROLES.has(normalizedRole) &&
+        !hasMemoryWriteRole(normalizedRole) &&
         !(reportsDir && isInsideDir(resolved, reportsDir))
       ) {
         const checkoutKind = detectGitCheckoutKind(resolved);
