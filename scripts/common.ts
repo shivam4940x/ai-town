@@ -101,6 +101,19 @@ export function resolveCommand(cmd: string): string | null {
   return firstLine || null;
 }
 
+/** Resolve a harness executable path in PATH, with Windows LocalAppData fallback for Kiro CLI. */
+export function resolveHarnessCommand(name: string): string | null {
+  if (name !== 'kiro') return resolveCommand(name);
+  const inPath = resolveCommand('kiro') ?? resolveCommand('kiro-cli');
+  if (inPath) return inPath;
+  if (process.platform === 'win32') {
+    const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+    const fallback = path.join(localAppData, 'Kiro-Cli', 'kiro-cli.exe');
+    if (fs.existsSync(fallback)) return fallback;
+  }
+  return null;
+}
+
 /** Normalize a role config value (string, comma-separated string, or string[]) into unique lowercase role names. */
 export function normalizeRoles(value: unknown): string[] {
   const rawItems = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];

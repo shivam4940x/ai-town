@@ -20,7 +20,7 @@ import {
   parseRoles,
   PREFERENCE_FILES,
   REQUIRED_DIRS,
-  resolveCommand,
+  resolveHarnessCommand,
   resolveUserPath,
   SUPPORTED_HARNESSES,
   upsertEnvFile,
@@ -214,7 +214,7 @@ function createPrompter() {
 }
 
 async function runInteractiveWizard(currentCfg: any, forceConfigure: any) {
-  const installed = SUPPORTED_HARNESSES.filter((name: any) => Boolean(resolveCommand(name)));
+  const installed = SUPPORTED_HARNESSES.filter((name: any) => Boolean(resolveHarnessCommand(name)));
   const prompter = createPrompter();
 
   try {

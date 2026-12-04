@@ -12,6 +12,7 @@ import {
   normalizeRoles,
   parseEnvFile,
   resolveCommand,
+  resolveHarnessCommand,
   SUPPORTED_HARNESSES,
 } from './common.js';
 import { createRuntimeAdapter } from './adapters/runtime-adapter.js';
@@ -65,8 +66,7 @@ if (declineIdx !== -1 || undeclineIdx !== -1) {
 function checkCoreClis(names: string[]): Record<string, Check> {
   const results: Record<string, Check> = {};
   for (const name of names) {
-    const resolvedPath =
-      name === 'kiro' ? (resolveCommand('kiro') ?? resolveCommand('kiro-cli')) : resolveCommand(name);
+    const resolvedPath = resolveHarnessCommand(name);
     results[name] = {
       name,
       state: resolvedPath ? 'pass' : 'fail',
@@ -84,8 +84,7 @@ function checkOptionalClis(names: string[], declined: string[]): Record<string, 
       results[name] = { name, state: 'not-run', path: null, detail: `${name} check declined by user` };
       continue;
     }
-    const resolvedPath =
-      name === 'kiro' ? (resolveCommand('kiro') ?? resolveCommand('kiro-cli')) : resolveCommand(name);
+    const resolvedPath = resolveHarnessCommand(name);
     results[name] = {
       name,
       state: resolvedPath ? 'pass' : 'warn',
@@ -140,8 +139,7 @@ function checkHarnesses(names: string[], roles: any, declined: string[]): Record
       results[name] = { name, state: 'not-run', path: null, role: null, roles: [], detail: `${name} check declined by user` };
       continue;
     }
-    const resolvedPath =
-      name === 'kiro' ? (resolveCommand('kiro') ?? resolveCommand('kiro-cli')) : resolveCommand(name);
+    const resolvedPath = resolveHarnessCommand(name);
     const assignedRoles = normalizeRoles(roles[name]);
     const roleTag = assignedRoles.length ? `role=${assignedRoles.join('+')}` : 'unassigned';
     results[name] = {
