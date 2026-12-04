@@ -50,8 +50,8 @@
     "semantic_hash": "95b75bfd80afd98189d045c36f6de192"
   },
   "scripts/bootstrap.ts": {
-    "mtime": 1796365196.3112948,
-    "ast_hash": "3834f190da0c04fd83d88cc97b116dd3",
+    "mtime": 1796367319.438498,
+    "ast_hash": "c75da3667b47858a20945145f7d49fb8",
     "semantic_hash": ""
   },
   "scripts/common.ts": {
@@ -160,8 +160,8 @@
     "semantic_hash": "6165a39dbb7257e2b07d9702187a0702"
   },
   "AGENTS.md": {
-    "mtime": 1796360716.4825928,
-    "ast_hash": "19a26051d868dc10b0d6394f56b13003",
+    "mtime": 1796367337.249588,
+    "ast_hash": "db6bc6927bc5454ecce10bd69b867c86",
     "semantic_hash": ""
   },
   "README.md": {
@@ -265,8 +265,8 @@
     "semantic_hash": ""
   },
   "plugins/README.md": {
-    "mtime": 1796365076.0215409,
-    "ast_hash": "1728c05cde0126d67069471eb3e9e985",
+    "mtime": 1796367325.1376393,
+    "ast_hash": "2d8b0a956453943e90f01ea2af66ae45",
     "semantic_hash": ""
   },
   "rules-and-guidelines.md": {
@@ -4592,6 +4592,16 @@
   "plugins/understand-anything/packages/dashboard/public/favicon.svg": {
     "mtime": 1796364631.5141995,
     "ast_hash": "58ad72317ef1a2a06ba1aed28dc1a0b2",
+    "semantic_hash": ""
+  },
+  "plugins/understand-anything/bootstrap.ts": {
+    "mtime": 1796367316.9464226,
+    "ast_hash": "4b4be90f050fb02d00e5051b507d5ed7",
+    "semantic_hash": ""
+  },
+  "plugins/understand-anything/BOOTSTRAP.md": {
+    "mtime": 1796367302.5408287,
+    "ast_hash": "a16550c970b3cc93779bda8b27a080d0",
     "semantic_hash": ""
   }
 }
