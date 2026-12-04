@@ -1,16 +1,16 @@
 # Graph Report - ai-town  (2026-12-04)
 
 ## Corpus Check
-- 464 files · ~501,620 words
+- 770 files · ~701,707 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 4716 nodes · 8020 edges · 379 communities (347 shown, 32 thin omitted)
-- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 101 edges (avg confidence: 0.63)
+- 6655 nodes · 12426 edges · 463 communities (416 shown, 47 thin omitted)
+- Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 155 edges (avg confidence: 0.66)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `e51b816b`
+- Built from commit: `de4bebe5`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -351,59 +351,138 @@
 - plugins_egm_site_src_styles_grid
 - plugins_egm_site_src_styles_tokens
 - ref_node_assert
+- package.json
+- /understand-figma
+- Code Lesson Writer
+- ProtobufParser
+- scripts
+- Django Project Structure
+- Express Project Structure
+- FastAPI Project Structure
+- Flask Project Structure
+- Gin Project Structure
+- Next.js Project Structure
+- Rails Project Structure
+- React Project Structure
+- Spring Boot Project Structure
+- Vue Project Structure
+- C++ Language Prompt Snippet
+- C# Language Prompt Snippet
+- Go Language Prompt Snippet
+- Java Language Prompt Snippet
+- JavaScript Language Prompt Snippet
+- Kotlin Language Prompt Snippet
+- PHP Language Prompt Snippet
+- Python Language Prompt Snippet
+- Ruby Language Prompt Snippet
+- Rust Language Prompt Snippet
+- Scala Language Prompt Snippet
+- Swift Language Prompt Snippet
+- TypeScript Language Prompt Snippet
+- Design Analyzer Agent
+- benchmark-layout.mjs
+- tree-sitter-dart WASM (vendored)
+- tree-sitter-swift WASM (vendored)
+- CSS Language Prompt Snippet
+- Dockerfile Language Prompt Snippet
+- GraphQL Language Prompt Snippet
+- HTML Language Prompt Snippet
+- JSON Language Prompt Snippet
+- Markdown Language Prompt Snippet
+- Protobuf Language Prompt Snippet
+- Shell Language Prompt Snippet
+- SQL Language Prompt Snippet
+- Terraform Language Prompt Snippet
+- YAML Language Prompt Snippet
+- English Output Guidelines
+- 日本語出力ガイドライン (Japanese)
+- 한국어 출력 가이드라인 (Korean)
+- Руководство по выводу на русском языке (Russian)
+- Hướng dẫn xuất nội dung tiếng Việt (Vietnamese)
+- 中文输出指南 (Chinese Simplified)
+- 繁體中文輸出指南 (Chinese Traditional)
+- Accessibility
+- Container Namer
+- package.json
+- benchmark-aggregations.mjs
+- store-navigation.test.ts
+- /understand-chat
+- /understand-diff
+- /understand-explain
+- /understand-onboard
+- understand-anything-viewer
+- /understand-dashboard
+- ./types
+- layout.worker.ts
+- tsconfig.json
+- tree-sitter-c-sharp
+- @tree-sitter-grammars/tree-sitter-kotlin
+- tree-sitter-java
+- tree-sitter-javascript
+- tree-sitter-php
+- tree-sitter-rust
+- @understand-anything/tree-sitter-swift-wasm
+- web-tree-sitter
+- graphology
+- graphology-communities-louvain
+- prism-react-renderer
+- react
+- react-dom
+- @understand-anything/core
+- zustand
 
 ## God Nodes (most connected - your core abstractions)
-1. `connectSSE()` - 34 edges
-2. `setLiveState()` - 33 edges
-3. `resumeSession()` - 33 edges
-4. `getRootDir()` - 32 edges
-5. `showToast()` - 31 edges
-6. `el()` - 30 edges
-7. `syncConfigs()` - 29 edges
-8. `initGlobalBar()` - 29 edges
-9. `handleKeyDown()` - 27 edges
-10. `cleanup()` - 27 edges
+1. `TreeSitterNode` - 196 edges
+2. `StructuralAnalysis` - 156 edges
+3. `findChild()` - 85 edges
+4. `LanguageConfig` - 55 edges
+5. `useDashboardStore` - 54 edges
+6. `findChildren()` - 48 edges
+7. `useI18n()` - 47 edges
+8. `AnalyzerPlugin` - 40 edges
+9. `LanguageExtractor` - 35 edges
+10. `CallGraphEntry` - 35 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `extractToolPaths()` --indirect_call--> `k()`  [INFERRED]
-  scripts/lib/guardrails-core.ts → skills/impeccable/scripts/modern-screenshot.umd.js
-- `extractToolPaths()` --indirect_call--> `v()`  [INFERRED]
-  scripts/lib/guardrails-core.ts → skills/impeccable/scripts/modern-screenshot.umd.js
-- `buildCurrentFingerprints()` --indirect_call--> `relativePath()`  [INFERRED]
-  skills/understand/prepare-incremental.mjs → scripts/lib/learning-graph.ts
-- `buildLearningGraph()` --indirect_call--> `count()`  [INFERRED]
-  scripts/lib/learning-graph.ts → skills/understand-figma/figma-scan.mjs
-- `redactObject()` --indirect_call--> `v()`  [INFERRED]
-  scripts/lib/redact.ts → skills/impeccable/scripts/modern-screenshot.umd.js
+- `NodeTooltip()` --indirect_call--> `handleMouseMove()`  [INFERRED]
+  plugins/understand-anything/packages/dashboard/src/components/NodeTooltip.tsx → skills/impeccable/scripts/live-browser.js
+- `createRepository()` --indirect_call--> `relativePath()`  [INFERRED]
+  plugins/understand-anything/packages/core/src/__tests__/graph-freshness.integration.test.ts → scripts/lib/learning-graph.ts
+- `generateHeuristicTour()` --indirect_call--> `nodeId()`  [INFERRED]
+  plugins/understand-anything/packages/core/src/analyzer/tour-generator.ts → scripts/lib/learning-graph.ts
+- `ExportMenu()` --indirect_call--> `x()`  [INFERRED]
+  plugins/understand-anything/packages/dashboard/src/components/ExportMenu.tsx → skills/impeccable/scripts/modern-screenshot.umd.js
+- `FileExplorer()` --indirect_call--> `nodeId()`  [INFERRED]
+  plugins/understand-anything/packages/dashboard/src/components/FileExplorer.tsx → scripts/lib/learning-graph.ts
 
 ## Import Cycles
 - None detected.
 
-## Communities (379 total, 32 thin omitted)
+## Communities (463 total, 47 thin omitted)
 
 ### Community 0 - "getRootDir"
-Cohesion: 0.13
-Nodes (18): ref_bun_test, createContextProvider(), formatPersonalContextMarkdown(), resolvePrefsRoot(), stripTemplateComments(), truncateBounded(), createRuntimeAdapter(), extractPipeErrorMessage() (+10 more)
+Cohesion: 0.06
+Nodes (15): builtinLanguageConfigs, TODO: JSON Schema files have no unique extension — *.schema.json files will matc, TODO: Kubernetes manifests are YAML files with no unique extension or filename., FrameworkRegistry, builtinFrameworkConfigs, LanguageRegistry, FilePatternConfig, FilePatternConfigSchema (+7 more)
 
 ### Community 1 - "doctor.ts"
-Cohesion: 0.05
-Nodes (42): resolveCommand(), resolveHarnessCommand(), args, availableAgents, Check, checkCoreClis(), checkHarnesses(), checkMemoryFreshness() (+34 more)
+Cohesion: 0.04
+Nodes (66): getHomeDir(), normalizePathForCompare(), readJsonSafe(), resolveCommand(), resolveHarnessCommand(), args, availableAgents, Check (+58 more)
 
 ### Community 2 - "project-context.ts"
-Cohesion: 0.09
-Nodes (29): ref_node_os, FreshnessResult, assertContained(), computeSha256(), finalizeBounded(), formatProjectContextMarkdown(), FormatProjectContextOptions, inspectFile() (+21 more)
+Cohesion: 0.10
+Nodes (27): FreshnessResult, assertContained(), computeSha256(), finalizeBounded(), formatProjectContextMarkdown(), FormatProjectContextOptions, inspectFile(), isContained() (+19 more)
 
 ### Community 3 - "live-browser.js"
 Cohesion: 0.03
-Nodes (137): applyGlobalBarLabelState(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64(), buildCollapsible(), buildColorModels(), buildDesignHeader() (+129 more)
+Nodes (145): addManualContextText(), applyEditing(), applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamValue(), applyPlaceholderSizingStyles(), averageRgb01(), bufferToBase64() (+137 more)
 
 ### Community 4 - "scan-conflicts.ts"
-Cohesion: 0.09
-Nodes (35): ensureSkillsJunction(), getHomeDir(), normalizePathForCompare(), readJsonSafe(), checkDotEnv(), checkManagedManifest(), checkMemoryDb(), checkSkillsJunction() (+27 more)
+Cohesion: 0.16
+Nodes (16): ref_node_crypto, checkManagedManifest(), buildManifest(), checkManifest(), getManagedFiles(), hashFile(), loadManifest(), MANAGED_DIRS (+8 more)
 
 ### Community 5 - "connectSSE"
-Cohesion: 0.06
-Nodes (84): abortSvelteComponentInjection(), applyParamDefaults(), applyParamValue(), applyPlaceholderDimensions(), applySavedSessionMeta(), checkpointPayload(), clampVariantIndex(), clearHandled() (+76 more)
+Cohesion: 0.05
+Nodes (96): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponentInjection(), applyParamDefaults(), applyPlaceholderDimensions(), applySavedSessionMeta(), checkpointPayload(), clampVariantIndex() (+88 more)
 
 ### Community 6 - "report.ts"
 Cohesion: 0.22
@@ -411,7 +490,7 @@ Nodes (14): DEFAULT_SECRET_PATTERNS, escapeRe(), normalizePath(), patchLeaks(), 
 
 ### Community 7 - "compilerOptions"
 Cohesion: 0.06
-Nodes (31): ES2023, memory/agent-memory-db, node, node_modules, plugins/egm, plugins/**/*.ts, scripts/**/*.ts, temp (+23 more)
+Nodes (32): ES2023, memory/agent-memory-db, node, node_modules, plugins/egm, plugins/**/*.ts, plugins/understand-anything, scripts/**/*.ts (+24 more)
 
 ### Community 8 - "opencode.json"
 Cohesion: 0.06
@@ -419,43 +498,43 @@ Nodes (30): command, environment, type, command, type, compaction, auto, prune (
 
 ### Community 9 - "scripts"
 Cohesion: 0.08
-Nodes (23): devDependencies, @types/bun, @types/node, typescript, typescript, name, private, scripts (+15 more)
+Nodes (23): devDependencies, @types/bun, @types/node, typescript, @types/node, typescript, name, private (+15 more)
 
 ### Community 10 - "learning.ts"
-Cohesion: 0.08
-Nodes (43): AgentMemoryStoreRequest, addTownLearningBullet(), APPLIED_DIR, AppliedLearning, ApplyLearningOptions, applyLearningProposal(), ApplyLearningResult, assertLearningRole() (+35 more)
+Cohesion: 0.07
+Nodes (45): AgentMemoryStoreRequest, addTownLearningBullet(), appendLedger(), APPLIED_DIR, AppliedLearning, ApplyLearningOptions, applyLearningProposal(), ApplyLearningResult (+37 more)
 
 ### Community 11 - "test_copilot_adapter.py"
-Cohesion: 0.09
-Nodes (23): BaseHTTPRequestHandler, http_server, os, Any, tool_call(), main(), MockProvider, Any (+15 more)
+Cohesion: 0.08
+Nodes (31): argparse, BaseHTTPRequestHandler, hashlib, http_server, json, pathlib, Any, tool_call() (+23 more)
 
 ### Community 12 - "mcp.json"
 Cohesion: 0.29
-Nodes (6): MEMORY_DB_PATH, cmd.exe, {{HOME}}/.bun/bin/agent-memory-mcp{{EXE_EXT}}, agent-memory, caveman, context7
+Nodes (6): MEMORY_DB_PATH, agent-memory-mcp, cmd.exe, agent-memory, caveman, context7
 
 ### Community 15 - "verify"
 Cohesion: 0.21
 Nodes (21): copy, EvidenceError, _identifier(), _interval(), main(), _nonempty_file_output(), _object(), _path() (+13 more)
 
 ### Community 16 - "learning-graph.ts"
-Cohesion: 0.11
-Nodes (27): addEdge(), buildClusters(), buildEdges(), buildLearningGraph(), BuildLearningGraphOptions, buildTimeline(), connectedComponents(), edgeKey() (+19 more)
+Cohesion: 0.15
+Nodes (34): addEdge(), buildClusters(), buildEdges(), buildLearningGraph(), BuildLearningGraphOptions, buildTimeline(), connectedComponents(), edgeKey() (+26 more)
 
 ### Community 17 - "finalize-incremental.mjs"
 Cohesion: 0.06
-Nodes (67): advanceMeta(), assignLayers(), atomicWriteJson(), buildPathIndex(), commonParentDepth(), directorySegments(), __dirname, hasAnalyzedFileCoverage() (+59 more)
+Nodes (26): FileAnalysisMeta, FileMeta, KIND_TO_NODE_TYPE, NonCodeFileAnalysisMeta, NonCodeFileMeta, DockerfileParser, EnvParser, GraphQLParser (+18 more)
 
 ### Community 18 - "copy-accessibility.test.mjs"
 Cohesion: 0.21
 Nodes (8): analytics, script, source, script, source, ref_node_test, ref_node_vm, ref_typescript
 
 ### Community 19 - "test_pr_triage_review.py"
-Cohesion: 0.09
-Nodes (8): email_message, importlib_util, io, Path, test_deterministic_claude_bundle_parity_catches_drift_and_ignores_design_docs(), test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(), test_plan_pr_review_promotes_working_fallback_model_for_pass_2(), urllib_error
+Cohesion: 0.07
+Nodes (13): email_message, importlib_util, io, Path, test_deterministic_claude_bundle_parity_catches_drift_and_ignores_design_docs(), test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(), test_plan_pr_review_promotes_working_fallback_model_for_pass_2(), Path (+5 more)
 
 ### Community 20 - "guard.ts"
-Cohesion: 0.06
-Nodes (56): core, CORE_RELATIVE, GuardrailSettings, resolveCoreModuleUrl(), resolveGuardrailOptions(), setupGuardrails(), untemplated(), AiTownGuardrailsPlugin() (+48 more)
+Cohesion: 0.08
+Nodes (49): AiTownGuardrailsPlugin(), core, CORE_RELATIVE, resolveCoreModuleUrl(), untemplated(), evaluatePostToolHook(), evaluatePreToolHook(), evaluateStopHook() (+41 more)
 
 ### Community 21 - "setLiveState"
 Cohesion: 0.08
@@ -466,16 +545,16 @@ Cohesion: 0.14
 Nodes (25): MonkeyPatch, Path, source(), test_archive_claimed_after_preflight_is_not_overwritten(), test_bundles_readme_images(), test_claude_agent_reference_forms(), test_failed_build_removes_only_its_output(), test_failure_after_linking_removes_new_archive() (+17 more)
 
 ### Community 23 - "common.ts"
-Cohesion: 0.11
-Nodes (40): ref_node_readline, applyCliOverrides(), conflictReport, createPrompter(), ensureEnvFile(), ensureLocalConfig(), ensurePreferenceTemplates(), opts (+32 more)
+Cohesion: 0.05
+Nodes (84): ref_node_readline, createContextProvider(), formatPersonalContextMarkdown(), resolvePrefsRoot(), stripTemplateComments(), truncateBounded(), createRuntimeAdapter(), extractPipeErrorMessage() (+76 more)
 
 ### Community 24 - "extract-import-map.mjs"
-Cohesion: 0.09
-Nodes (61): addSwiftModuleFile(), applyTsAlias(), buildPackageIndex(), buildResolutionContext(), buildSuffixIndex(), buildSwiftModuleIndex(), comparePaths(), compareScalaPackageMembers() (+53 more)
+Cohesion: 0.05
+Nodes (64): main(), buildBatchOfMap(), buildNonCodeBatches(), comparePaths(), countBasedAssignment(), extractExports(), __filename, main() (+56 more)
 
 ### Community 25 - "pathlib"
-Cohesion: 0.12
-Nodes (26): argparse, hashlib, json, pathlib, install(), name(), _populate(), Path (+18 more)
+Cohesion: 0.11
+Nodes (25): install(), name(), _populate(), Path, Read the canonical name without a runtime YAML dependency., Create a new installation; refuse to overwrite any existing path., Write the bundle, skill links, and configuration into a new destination., build() (+17 more)
 
 ### Community 26 - "test_harnesses.py"
 Cohesion: 0.09
@@ -486,12 +565,12 @@ Cohesion: 0.17
 Nodes (19): BaseException, CaptureFixture, MonkeyPatch, Path, Port of V1 Wildcard.match (anomalyco/opencode@1674747): "*" spans "/"., test_command_interpolation_paths_are_rejected(), test_dangling_destination_is_untouched(), test_env_matching_destination_is_rejected() (+11 more)
 
 ### Community 28 - "sync-configs.ts"
-Cohesion: 0.10
-Nodes (34): atomicWriteJson(), atomicWriteText(), parseRoles, stripJsonComments(), buildClaudeHooks(), ClaudeHookCommand, ClaudeHookMatcher, ClaudeHooksPayload (+26 more)
+Cohesion: 0.12
+Nodes (17): core, CORE_RELATIVE, GuardrailSettings, resolveCoreModuleUrl(), resolveGuardrailOptions(), setupGuardrails(), untemplated(), buildClaudeHooks() (+9 more)
 
 ### Community 29 - "syncPageChatFocus"
-Cohesion: 0.07
-Nodes (57): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), buildSteerProcessingDots(), buildSteerQueueHint(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat() (+49 more)
+Cohesion: 0.08
+Nodes (54): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), buildSteerProcessingDots(), buildSteerQueueHint(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat() (+46 more)
 
 ### Community 30 - "test_claude_traces.py"
 Cohesion: 0.22
@@ -502,8 +581,8 @@ Cohesion: 0.09
 Nodes (53): _(), ae(), be(), bt(), Ce(), Ct(), de(), dt() (+45 more)
 
 ### Community 32 - "town-loop.ts"
-Cohesion: 0.13
-Nodes (32): appendEvent(), LOCK_WAIT_BUF, LockOptions, readJsonQuarantine(), sanitizeLockKey(), sleepSync(), withLock(), allocateNextTaskId() (+24 more)
+Cohesion: 0.10
+Nodes (42): checkEventLogHealth(), checkTownLoopState(), appendEvent(), checkEventLog(), EventLogCheck, getEventLogPath(), readEvents(), TownEvent (+34 more)
 
 ### Community 33 - "test_codex.py"
 Cohesion: 0.14
@@ -514,12 +593,12 @@ Cohesion: 0.08
 Nodes (52): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+44 more)
 
 ### Community 35 - "merge-batch-graphs.py"
-Cohesion: 0.08
-Nodes (49): _add_unique(), _basename(), batch_sort_key(), build_whole_file_node_index(), classify_id_fix(), _ensure_tested_tag(), _file_node_path(), is_test_path() (+41 more)
+Cohesion: 0.09
+Nodes (61): addSwiftModuleFile(), applyTsAlias(), buildPackageIndex(), buildResolutionContext(), buildSuffixIndex(), buildSwiftModuleIndex(), comparePaths(), compareScalaPackageMembers() (+53 more)
 
 ### Community 36 - "typing"
-Cohesion: 0.12
-Nodes (16): discovered_skills(), Path, Return the root of this repository., Returns all skill directory paths under the skills root., repo_root(), extract_headers(), Path, Extracts normalized slug anchors for headers in a Markdown document. (+8 more)
+Cohesion: 0.32
+Nodes (7): extract_headers(), Path, Extracts normalized slug anchors for headers in a Markdown document., Verifies removed punctuation leaves a double hyphen, as on GitHub., Verifies that all local relative links resolve to existing files., test_heading_slug_keeps_one_hyphen_per_space(), test_relative_markdown_links_resolve_on_disk()
 
 ### Community 37 - "EGM website and documentation"
 Cohesion: 0.05
@@ -530,12 +609,12 @@ Cohesion: 0.38
 Nodes (16): CompletedProcess, call(), probe(), Path, result(), test_conflicting_error_after_success_fails(), test_correlated_success_is_required(), test_empty_success_cannot_satisfy_request() (+8 more)
 
 ### Community 39 - "test_ci_workflow.py"
-Cohesion: 0.14
-Nodes (13): test_ci_requires_successful_results(), test_ci_waits_for_all_validation_jobs(), test_release_installs_shared_test_group_before_tag_checkout(), workflow(), extract_frontmatter(), Any, Path, Extracts and parses YAML frontmatter from a Markdown file. (+5 more)
+Cohesion: 0.06
+Nodes (45): buildCustomFlowNode(), EMPTY_TOPOLOGY, GraphViewInner(), LayerDetailTopology, NODE_TYPE_TO_CATEGORY, nodeTypes, SelectedNodeFitView(), STRUCTURAL_VISIBLE_TYPES (+37 more)
 
 ### Community 40 - "review.md"
-Cohesion: 0.05
-Nodes (35): Bootstrap Orchestrator Persona, Core Directives, Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit) (+27 more)
+Cohesion: 0.04
+Nodes (47): Bootstrap Orchestrator Persona, Core Directives, Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit) (+39 more)
 
 ### Community 41 - "Claude release-branch distribution"
 Cohesion: 0.05
@@ -546,20 +625,20 @@ Cohesion: 0.06
 Nodes (27): Acceptance and release procedure, Failure handling and alternatives, Problem and scope, Version and artifact contract, Versioned runtime releases, Workflow and permissions, Alternatives and open decisions, Package contract (+19 more)
 
 ### Community 43 - "scan-project.mjs"
-Cohesion: 0.13
-Nodes (23): ref_node_crypto, buildDefaultsOnlyFilter(), CATEGORY_BY_EXT, compareStableStrings(), CONTENT_DIGEST_DOMAIN, detectCategory(), detectLanguage(), __dirname (+15 more)
+Cohesion: 0.08
+Nodes (37): Breadcrumb(), DiffToggle(), bestFileNode(), buildFileTree(), FileEntry, FileExplorer(), normalizeFilePath(), LearnPanel() (+29 more)
 
 ### Community 44 - "review_pr.py"
-Cohesion: 0.20
-Nodes (11): ast, dataclasses, fnmatch, format_inline_comment_body(), _neutralize_bare_mentions(), Wraps bare @user and @org/team handles in backticks to block ping abuse., Strips meta-labels, duplicate severity tags, and bare @mentions., Formats a finding into direct prose with an optional 1-5 line suggestion. (+3 more)
+Cohesion: 0.09
+Nodes (37): buildFileAnalysisPrompt(), buildProjectSummaryPrompt(), extractJson(), LLMFileAnalysis, LLMProjectSummary, parseFileAnalysisResponse(), parseProjectSummaryResponse(), VALID_COMPLEXITIES (+29 more)
 
 ### Community 45 - "Head.astro"
 Cohesion: 0.22
 Nodes (6): ../assets/explainer-poster.jpg, @astrojs/starlight/components/Head.astro, ../components/Analytics.astro, path, ./Explainer.astro, ref_astro_assets
 
 ### Community 46 - "check_claude_bundle_parity"
-Cohesion: 0.20
-Nodes (10): check_claude_bundle_parity(), is_claude_bundled_source_path(), load_claude_bundle_globs(), _matches_bundle_glob(), parse_valid_right_lines(), Extracts `SHARED + HOST['claude']` globs from `scripts/pack_plugin.py`., Matches a POSIX relative path against a non-recursive pack_plugin glob., Returns True when `rel_path` is packaged into `distributions/claude/`. (+2 more)
+Cohesion: 0.08
+Nodes (49): _add_unique(), _basename(), batch_sort_key(), build_whole_file_node_index(), classify_id_fix(), _ensure_tested_tag(), _file_node_path(), is_test_path() (+41 more)
 
 ### Community 47 - "check-docs.mjs"
 Cohesion: 0.13
@@ -571,39 +650,39 @@ Nodes (36): 1. `agents/inventive_catalyst.md` (Create), 1. Hallucinating Contrad
 
 ### Community 49 - "README.md"
 Cohesion: 0.06
-Nodes (32): 1.1 The Problem, 1.2 Overview & The "Peanuts and Hay" Metaphor, 1.3 Goals, 1.4 Non-Goals, 1.5 Critical User Journeys (CUJs), 1. Overview & Problem Statement, 3.1 Single-Agent Flat Crawler, 3.2 Direct Reuse of `growing-peanuts-and-hay` Skill (+24 more)
+Nodes (34): 1.1 The Problem, 1.2 Overview & The "Peanuts and Hay" Metaphor, 1.3 Goals, 1.4 Non-Goals, 1.5 Critical User Journeys (CUJs), 1. Overview & Problem Statement, 2.1 Swarm Architecture & Roles, 2.2.1 Worker Return Interface Schema (+26 more)
 
 ### Community 50 - "Any"
-Cohesion: 0.20
-Nodes (15): build_clean_handoff_plan(), classify_review_depth(), evaluate_sweep_gate(), GateDecision, _is_bot_actor(), _is_trusted_human_reviewer(), needs_maintainer_assignment(), Any (+7 more)
+Cohesion: 0.04
+Nodes (98): ast, dataclasses, Exception, fnmatch, build_clean_handoff_plan(), build_diff_context(), build_model_chain(), build_pass1_prompt() (+90 more)
 
 ### Community 51 - "initGlobalBar"
 Cohesion: 0.10
-Nodes (34): agentHasWorkInFlight(), agentStatusText(), applyLiveBarPreference(), barPaletteForTheme(), brandMarkSvg(), buildParamsPanel(), designPanelCss(), detectPageTheme() (+26 more)
+Nodes (34): agentHasWorkInFlight(), agentStatusText(), barPaletteForTheme(), brandMarkSvg(), buildParamsPanel(), designPanelCss(), detectPageTheme(), ensureAgentPollTooltip() (+26 more)
 
 ### Community 52 - "prepare-incremental.mjs"
-Cohesion: 0.13
-Nodes (32): analyzeInventoryChanges(), atomicWriteJson(), buildCurrentFingerprints(), clearIncrementalScratch(), comparePaths(), contentOnlyFingerprint(), __dirname, GENERATED_ROOTS (+24 more)
+Cohesion: 0.11
+Nodes (44): node(), classExpression(), declarationKey(), declarationName(), identifier(), literal(), unescaped(), unwrap() (+36 more)
 
 ### Community 53 - "README.md"
-Cohesion: 0.06
-Nodes (26): Core Principle, Feature Specification Standard, Requirements (Non-Exhaustive Examples), Risks & Limits, The Alternatives Rule, Core Principle, Heilmeier Catechism Standard, Requirements (The Catechism Questions) (+18 more)
+Cohesion: 0.07
+Nodes (23): Core Principle, Feature Specification Standard, Requirements (Non-Exhaustive Examples), Risks & Limits, The Alternatives Rule, Core Principle, Implementation Readiness Standard, Phasing & Checkpoints (+15 more)
 
 ### Community 54 - "applyEditing"
-Cohesion: 0.09
-Nodes (33): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), contextElementForManualEdit(), copyEditContainerContext(), copyEditLeafContext(), cssIdent() (+25 more)
+Cohesion: 0.12
+Nodes (29): childrenForFieldName(), collectDescendants(), containerBaseName(), declarationKind(), extractAssociatedTypeName(), extractCallableName(), extractEnumCaseNames(), extractParams() (+21 more)
 
 ### Community 55 - "parse-knowledge-base.py"
-Cohesion: 0.11
-Nodes (30): build_name_to_stem_map(), detect_format(), extract_code_blocks(), extract_first_paragraph(), extract_frontmatter(), extract_h1(), extract_headings(), extract_wikilinks() (+22 more)
+Cohesion: 0.09
+Nodes (19): getStringValue(), hasChildOfType(), traverse(), NOTE: this helper expects a `function_signature` node. The Dart grammar, IMPORTANT: web-tree-sitter returns a NEW wrapper object each time `.child(i)`, builtinExtractors, extractParams(), extractReturnType() (+11 more)
 
 ### Community 56 - "new-work.md"
-Cohesion: 0.09
-Nodes (20): Recommended Actions, Craft (deprecated alias), Apply, Live-mode signature params, Set the spatial thesis, Two isolated assessments, Verify, Visitor mode (+12 more)
+Cohesion: 0.06
+Nodes (29): 1. Accessibility (VoiceOver / TalkBack), 2. Performance, 3. Appearance & Theming, 4. Platform Conformance (CRITICAL), 5. Adaptivity, Diagnostic Scan, Recommended Actions, Craft (deprecated alias) (+21 more)
 
 ### Community 57 - "README.md"
-Cohesion: 0.19
-Nodes (4): Declined Directions, EGM Design Specifications, Detect Drift In Designs and Code, Test Plan: EGM Drift Report Skill
+Cohesion: 0.08
+Nodes (16): Artificial Intelligence & Automated Contribution Policy, Operational Rules, Declined Directions, EGM Design Specifications, Manual Verification Scenarios, Verification and Evaluation Commands for `egm-bootstrap`, Protocol Verification Checklist, Test Plan: EGM Draft Skill (+8 more)
 
 ### Community 58 - "EGM workflow router"
 Cohesion: 0.07
@@ -626,8 +705,8 @@ Cohesion: 0.18
 Nodes (21): main(), parseSince(), printProposal(), readOption(), readPositiveIntOption(), resolveRole(), resolveRoot(), run() (+13 more)
 
 ### Community 63 - "build_review_payload"
-Cohesion: 0.18
-Nodes (12): build_review_payload(), _coerce_positive_line(), _extract_concrete_repo_paths(), filter_false_positive_findings(), _format_fallback_bullet(), normalize_findings(), Extracts concrete repo-like relative paths from backtick spans., Drops provably false LLM claims about bundle parity or existing paths. (+4 more)
+Cohesion: 0.10
+Nodes (36): buildTourGenerationPrompt(), generateHeuristicTour(), parseTourGenerationResponse(), FingerprintStore, DEFAULT_CONFIG, ensureDir(), loadConfig(), loadDomainGraph() (+28 more)
 
 ### Community 64 - "What You Must Do When Invoked"
 Cohesion: 0.08
@@ -639,35 +718,35 @@ Nodes (3): classes, paths, @astrojs/starlight/components/Search.astro
 
 ### Community 66 - "Responsive Design"
 Cohesion: 0.08
-Nodes (25): Assess Adaptation Challenge, Breakpoints: Content-Driven, Content Adaptation, Desktop Adaptation (Mobile → Desktop), Detect Input Method, Not Just Screen Size, Email Adaptation (Web → Email), Implement Adaptations, Layout Adaptation Patterns (+17 more)
+Nodes (22): Assess Adaptation Challenge, Content Adaptation, Desktop Adaptation (Mobile → Desktop), Email Adaptation (Web → Email), Implement Adaptations, Layout Adaptation Techniques, Mobile Adaptation (Desktop → Mobile), Adaptation Strategies (+14 more)
 
 ### Community 67 - "/understand"
-Cohesion: 0.08
-Nodes (25): Code Lessons — per-file learning explanations, Default path (no `--review`): inline deterministic validation, Edge Types (26 total), Edge Weight Conventions, Error Handling, Full analysis path, Incremental deterministic save gate, Incremental update path (+17 more)
+Cohesion: 0.12
+Nodes (17): findChild(), collectClassBody(), constructorName(), DartExtractor, extractFunctionName(), extractParamName(), extractParams(), extractReturnType() (+9 more)
 
 ### Community 68 - "Plugin 0.1.1 listing and package presentation"
 Cohesion: 0.08
 Nodes (25): Alternatives Considered, Change compatibility manifests only, Critical User Journeys, Design Review Record, Detailed Implementation, Generated Claude files (24), Goals, Inspect policy and support information (+17 more)
 
 ### Community 69 - "ref_node_path"
-Cohesion: 0.06
-Nodes (33): dist, server, site, types, ref_node_fs, ref_node_http, ref_node_path, ref_node_url (+25 more)
+Cohesion: 0.17
+Nodes (7): dist, server, site, types, servers, startServer(), ref_node_http
 
 ### Community 70 - "../components/Nav.astro"
 Cohesion: 0.24
 Nodes (7): ../lib/github-stars, classes, ../components/Home.astro, ./Mark.astro, ../components/Nav.astro, guideActive, githubStars
 
 ### Community 71 - "call_gemini_with_fallback"
-Cohesion: 0.22
-Nodes (9): Exception, build_model_chain(), call_gemini_with_fallback(), _is_fallback_eligible_gemini_error(), _model_timeout_seconds(), Builds an ordered, deduplicated Gemini model chain., Returns bounded per-attempt timeout in seconds for a Gemini model., Returns True when a Gemini error should fail over to the next model. (+1 more)
+Cohesion: 0.11
+Nodes (23): DesignAnalysis, DS_TYPES, mergeDesignGraph(), mkNode(), parseDocument(), extractTokens(), slug(), STYLE_KIND (+15 more)
 
 ### Community 72 - "live.md"
-Cohesion: 0.08
-Nodes (22): Apply at system scale, Audit before choosing, Choose a strategy, Contrast and perception, Live-mode signature params, Verify, Visitor mode, Cleanup (+14 more)
+Cohesion: 0.06
+Nodes (33): Apply at system scale, Audit before choosing, Choose a strategy, Contrast and perception, Live-mode signature params, Verify, Visitor mode, Step 1: Parse the request (+25 more)
 
 ### Community 73 - "SKILL.md"
-Cohesion: 0.09
-Nodes (19): Craft floor, Refuse, Verify, Color, Components, Layout, Motion, Operate mode depth (and Read notes) (+11 more)
+Cohesion: 0.10
+Nodes (18): Craft floor, Refuse, Verify, Constraints, Failure modes, Flow, /impeccable hooks, Routing (+10 more)
 
 ### Community 74 - "document.md"
 Cohesion: 0.08
@@ -694,16 +773,16 @@ Cohesion: 0.09
 Nodes (23): 0. How generation works, 1.1 Prerequisite: workspace, 1.2 Prerequisite: seed test, 1.3 Explore the app, 1.4 Write the spec file, 1. Planning, 2.1 Inputs, 2.2 Generate one scenario (+15 more)
 
 ### Community 81 - "town-tools.test.ts"
-Cohesion: 0.20
-Nodes (18): ref_node_child_process, CheckpointEntry, getCheckpointLedgerPath(), listCheckpoints(), restoreCheckpoint(), runGit(), snapshotCheckpoint(), checkWorktreeMerge() (+10 more)
+Cohesion: 0.16
+Nodes (21): ref_node_child_process, CheckpointEntry, getCheckpointLedgerPath(), listCheckpoints(), restoreCheckpoint(), runGit(), snapshotCheckpoint(), BriefLintResult (+13 more)
 
 ### Community 82 - "plan_pr_review"
-Cohesion: 0.32
-Nodes (8): _github_paginate(), _github_request_json(), plan_pr_review(), Resolves the open PR number targeting the default branch., Computes the end-to-end two-pass review plan without GitHub mutations., Returns True when at least one Blocker/Major/High finding remains., resolve_pr_number(), should_post_findings()
+Cohesion: 0.05
+Nodes (38): dependencies, graphology, graphology-communities-louvain, @understand-anything/core, devDependencies, @types/node, typescript, vitest (+30 more)
 
 ### Community 83 - "memory.ts"
-Cohesion: 0.22
-Nodes (19): makeNode(), nodeId(), parseList(), readPreferenceNodes(), readProjectNodes(), readSkillNodes(), readTimestamp(), readTownNodes() (+11 more)
+Cohesion: 0.06
+Nodes (39): createIgnoreFilter(), DEFAULT_IGNORE_PATTERNS, detectDirectories(), EXACT_DIR_NAMES, generateStarterIgnoreFile(), isCoveredByDefaults(), parseGitignorePatterns(), NOTE: token-savings measurement still to be redone for this (+31 more)
 
 ### Community 84 - "extract-domain-context.py"
 Cohesion: 0.18
@@ -726,8 +805,8 @@ Cohesion: 0.10
 Nodes (20): Animate complex properties, Assess What "Extraordinary" Means Here, For data-heavy interfaces, For functional UI, For performance-critical UI, For visual/marketing surfaces, Implement with Discipline, Interact with the device (+12 more)
 
 ### Community 89 - "extract-structure-result.mjs"
-Cohesion: 0.17
-Nodes (17): __dirname, main(), pluginRoot, require, analyzeFileWithOutcomes(), buildResult(), hasValidOptionalField(), isFiniteInteger() (+9 more)
+Cohesion: 0.11
+Nodes (23): downloadBlob(), escapeXml(), ExportMenu(), FilterPanel(), ALL_COMPLEXITIES, ALL_EDGE_CATEGORIES, ALL_NODE_TYPES, Complexity (+15 more)
 
 ### Community 90 - "agent-memory-client.ts"
 Cohesion: 0.20
@@ -746,8 +825,8 @@ Cohesion: 0.11
 Nodes (19): Alternatives considered, Component layout, Execution and isolation flow, Existing components and ownership, Goals, Human approval gates, Live promotion gates, Non-goals (+11 more)
 
 ### Community 94 - "memory-graph.ts"
-Cohesion: 0.23
-Nodes (18): LearningGraph, LearningNode, buildGraph(), filterNodes(), graphFile(), loadGraph(), main(), printJourney() (+10 more)
+Cohesion: 0.19
+Nodes (22): explainLearningNode(), findLearningPath(), LearningGraph, LearningNode, resolveLearningNode(), searchLearningNodes(), buildGraph(), filterNodes() (+14 more)
 
 ### Community 95 - "Storage Management"
 Cohesion: 0.11
@@ -758,8 +837,8 @@ Cohesion: 0.11
 Nodes (17): 1.1 Source Directories Inspected (Read-Only), 1.2 Absorb into `ai-town/` (Self-Contained), 1.3 Migrate to `.personal\` (User-Owned Outside Repo), 1.4 Exclude (macOS / Linux / Out of Scope), 1.5 License & Binary Hygiene, 1. Full LifeOS Inventory (Keep / Adapt / Exclude), 2.1 `BRING` (16 Pure-Markdown, High-Signal, Zero-Dependency Skills), 2.2 `ADAPT` (16 Skills — Strip LifeOS Coupling or Fold into `ai-town`) (+9 more)
 
 ### Community 97 - "CONTRIBUTING.md"
-Cohesion: 0.12
-Nodes (13): Accessibility, Contribute accessibility improvements, Environments and current limits, Report an accessibility barrier, Scope and goals, Agent Guidelines for Elephant-Goldfish Model (EGM), Contribution Boundaries, Artificial Intelligence & Automated Contribution Policy (+5 more)
+Cohesion: 0.25
+Nodes (6): Agent Guidelines for Elephant-Goldfish Model (EGM), Contribution Boundaries, Contribution Type, Human Accountability Affirmation, Summary of Key Changes, Verification
 
 ### Community 98 - "EGM Architecture & System Lifecycle"
 Cohesion: 0.11
@@ -774,24 +853,24 @@ Cohesion: 0.12
 Nodes (17): Design Principles, EGM Design Drafting: Specification Authoring & Semantic Boundaries, Implementation Files, Overview, Provenance Watermarking, References, Semantic Boundary Discovery, Standards Alignment (+9 more)
 
 ### Community 101 - "actOnAgentTarget"
-Cohesion: 0.29
-Nodes (17): actOnAgentTarget(), agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable() (+9 more)
+Cohesion: 0.22
+Nodes (20): actOnAgentTarget(), agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable() (+12 more)
 
 ### Community 102 - "build_diff_context"
-Cohesion: 0.33
-Nodes (6): build_diff_context(), _diff_sort_key(), is_ignored_path(), Returns True when a changed path matches any `.gemini/config.yaml` pattern., Orders core source files ahead of docs, tests, and generated distributions., Builds bounded diff text prioritized by source-file importance.
+Cohesion: 0.10
+Nodes (27): createForceLayoutWorker(), EDGE_STYLES, EMPTY_EDGE_COUNTS, EMPTY_POSITION_MAP, getNodeDimensions(), KnowledgeGraphViewInner(), LayoutState, nodeTypes (+19 more)
 
 ### Community 103 - "build_pass1_prompt"
-Cohesion: 0.33
-Nodes (6): build_pass1_prompt(), build_pass2_disproof_prompt(), Wraps untrusted text inside a per-call random boundary tag., Pass 1: Hunt high-severity candidate defects in changed lines only., Pass 2 (Fresh-Context Goldfish Disproof): falsify Pass-1 false positives., _wrap_untrusted_block()
+Cohesion: 0.14
+Nodes (13): collectClassParameterProperties(), extractAccessModifier(), extractDeclarationName(), extractFieldName(), extractParams(), extractReturnType(), FIELD_DEFINITION_KINDS, FUNCTION_DEFINITION_KINDS (+5 more)
 
 ### Community 104 - "_urlopen_json_with_retry"
-Cohesion: 0.33
-Nodes (6): call_gemini_json(), Executes an HTTP JSON request with bounded retry on transient failures., Calls Gemini REST generateContent with structured JSON output., _retry_delay_seconds(), _urlopen_json_with_retry(), Request
+Cohesion: 0.09
+Nodes (28): autoFixGraph(), buildErrors(), buildInvalidCollectionIssue(), COMPLEXITY_ALIASES, ContainerLabelSchema, DESIGN_EDGE_TYPE_ALIASES, DESIGN_NODE_TYPE_ALIASES, DIRECTION_ALIASES (+20 more)
 
 ### Community 105 - "load_repo_config"
-Cohesion: 0.40
-Nodes (6): load_repo_config(), _parse_config_stdlib(), Settings loaded from `.gemini/config.yaml` with safe defaults., Parses the small subset of `.gemini/config.yaml` needed without PyYAML., Loads ignore patterns and review limits from `.gemini/config.yaml`., RepoReviewConfig
+Cohesion: 0.17
+Nodes (11): ATTR_METHODS, extractAttrProperties(), extractParams(), getStringContent(), IMPORT_METHODS, RubyExtractor, TreeSitterNode, extractImportSpecifiers() (+3 more)
 
 ### Community 106 - "onAnnotDown"
 Cohesion: 0.20
@@ -838,16 +917,16 @@ Cohesion: 0.12
 Nodes (16): 1. Read the screenshot (if present), 2. Wrap the element, 3. Load the action's reference, 4. Plan three variants: identity first, then mode, then axes, 5. Apply the freeform prompt (if present), 6. Deliver variants, 7. Parameters (composition-sized, 0-4 per variant), 8. Signal done (+8 more)
 
 ### Community 117 - "showToast"
-Cohesion: 0.19
-Nodes (16): abandonForeignSession(), abandonSupersededGo(), discardOrphanedSession(), injectVariantsFromSource(), isJsxSourceFile(), isSvelteComponentManifestPath(), markSessionHandled(), maybePrefetchPage() (+8 more)
+Cohesion: 0.14
+Nodes (29): edge(), advanceMeta(), assignLayers(), atomicWriteJson(), buildPathIndex(), commonParentDepth(), directorySegments(), __dirname (+21 more)
 
 ### Community 118 - "merge-subdomain-graphs.py"
-Cohesion: 0.24
-Nodes (15): load_graph(), load_pending_structural_edges(), main(), merge_graphs(), _num(), Any, Path, Read structural edges dropped by a previous run from merge-report.json.      S (+7 more)
+Cohesion: 0.11
+Nodes (30): build_name_to_stem_map(), detect_format(), extract_code_blocks(), extract_first_paragraph(), extract_frontmatter(), extract_h1(), extract_headings(), extract_wikilinks() (+22 more)
 
 ### Community 119 - "prune-code-lessons.mjs"
 Cohesion: 0.12
-Nodes (12): args, __dirname, graph, graphPath, kept, legalPaths, lessons, lessonsPath (+4 more)
+Nodes (23): createProjectGitSnapshot(), evaluateGraphFreshness(), getChangedFiles(), getGraphFreshness(), getGraphFreshnessBatch(), GitCommandError, GraphFreshnessRelation, GraphFreshnessUnknownReason (+15 more)
 
 ### Community 120 - "Additional coding-agent harness support"
 Cohesion: 0.13
@@ -862,12 +941,12 @@ Cohesion: 0.13
 Nodes (15): Attaching screenshots and videos to pull requests, Browser Automation with playwright-cli, Browser Sessions, Example: Debugging with DevTools, Example: Form submission, Example: Interactive session, Example: Multi-tab workflow, Installation (+7 more)
 
 ### Community 123 - "compute-batches.mjs"
-Cohesion: 0.25
-Nodes (13): buildBatchOfMap(), buildNonCodeBatches(), comparePaths(), countBasedAssignment(), extractExports(), __filename, main(), mergeSmallBatches() (+5 more)
+Cohesion: 0.19
+Nodes (23): ThemePicker(), DARK_ACCENT_SWATCHES, getAccent(), getPreset(), LIGHT_ACCENT_SWATCHES, PRESETS, applyTheme(), deriveFromAccent() (+15 more)
 
 ### Community 124 - "2. Technical Plan"
-Cohesion: 0.14
-Nodes (14): 2.1 Swarm Architecture & Roles, 2.2.1 Worker Return Interface Schema, 2.2 Agent Reporting & Context Contracts, 2.3 Directory Filtering & Classification Rules, 2.4 Document Templates, 2.5 Execution Pipeline, 2.6 Processing Tools, 2.7 Incremental Sentinel-Block Upsert Architecture (+6 more)
+Cohesion: 0.19
+Nodes (27): main(), ambiguousOwner(), atomicWriteJson(), classOwners(), compareFileSymbols(), compatibleEvidence(), getCore(), getIntermediateDir() (+19 more)
 
 ### Community 125 - "EGM-Lite: Rapid Ad-Hoc Engineering Protocol"
 Cohesion: 0.14
@@ -902,16 +981,16 @@ Cohesion: 0.15
 Nodes (11): Act on the receipt, Assemble and review, Plan and asset review, Plan, capture, serve, Core Rule, Decision Comps, Impeccable Asset Producer, Input Contract (+3 more)
 
 ### Community 133 - "generate.md"
-Cohesion: 0.15
-Nodes (11): Step 1: Parse the request, Step 2: Reuse the page, then start, Step 3: Generate, Step 4: Accept and close, append-arrays, append-string, Config drift, Consent prompt (use this phrasing) (+3 more)
+Cohesion: 0.13
+Nodes (18): buildChatContext(), ChatContext, formatContextForPrompt(), buildDiffContext(), DiffContext, formatDiffAnalysis(), buildExplainContext(), ExplainContext (+10 more)
 
 ### Community 134 - "Running Custom Playwright Code"
 Cohesion: 0.15
 Nodes (13): Clipboard, Complex Workflows, Error Handling, File Downloads, Frames and Iframes, Geolocation, JavaScript Execution, Media Emulation (+5 more)
 
 ### Community 135 - "figma-scan.mjs"
-Cohesion: 0.17
-Nodes (12): edges, fileKey, interDir, manifest, metaPath, nodes, refreshThumbnailsInPlace(), screens (+4 more)
+Cohesion: 0.12
+Nodes (13): cosineSimilarity(), cosineSimilarityWithQueryMag(), SemanticSearchEngine, SemanticSearchOptions, applyScreenThumbnails(), FUSE_OPTIONS, SearchEngine, SearchOptions (+5 more)
 
 ### Community 136 - "merge-knowledge-graph.py"
 Cohesion: 0.27
@@ -966,8 +1045,8 @@ Cohesion: 0.18
 Nodes (11): Execution Constraints & Delegation (CRITICAL), Inputs, Interactive Checkpoint Gates & Pause/Resume Protocol, Review, Validation & Automated Remediation, Stage Specifications (Stages 5-9), Step 1: Intake & Setup, Step 2: Curated Pipeline Preset Selection, Step 3: Semantic Split Discovery (+3 more)
 
 ### Community 149 - "pytest"
-Cohesion: 0.25
-Nodes (9): assert_child_probe(), Path, Locates native transcripts under Claude's configured directory., Check the native child's answer, tool restrictions, and completed read., test_native_reviewer_isolation(), trace_directory(), Path, test_skill_body_fits_antigravity() (+1 more)
+Cohesion: 0.14
+Nodes (14): os, assert_child_probe(), Path, Locates native transcripts under Claude's configured directory., Check the native child's answer, tool restrictions, and completed read., test_native_reviewer_isolation(), trace_directory(), test_ci_requires_successful_results() (+6 more)
 
 ### Community 150 - "test_releases.py"
 Cohesion: 0.25
@@ -998,8 +1077,8 @@ Cohesion: 0.18
 Nodes (10): Assess Current State, Color Refinement, Composition Refinement, Motion Reduction, Plan Refinement, Refine the Design, Simplification, Verify Quality (+2 more)
 
 ### Community 157 - "Instructions"
-Cohesion: 0.18
-Nodes (10): How It Works, Instructions, Phase 0: Resolve `PROJECT_ROOT`, Phase 1: Detect Existing Graph, Phase 2: Lightweight Scan (Path 1), Phase 3: Derive from Existing Graph (Path 2), Phase 4: Domain Analysis, Phase 5: Validate and Save (+2 more)
+Cohesion: 0.11
+Nodes (20): App(), CodeViewer, DashboardContent(), KeyboardShortcutsHelp, LearnPanel, OnboardingOverlay, PathFinderModal, resolveInitialToken() (+12 more)
 
 ### Community 158 - "ai-town — Multi-Agent Orchestration Hub"
 Cohesion: 0.20
@@ -1018,8 +1097,8 @@ Cohesion: 0.20
 Nodes (9): Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit), Instructions, Output Format (+1 more)
 
 ### Community 162 - "zoom_out.md"
-Cohesion: 0.20
-Nodes (9): Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit), Instructions, Output Format (+1 more)
+Cohesion: 0.07
+Nodes (26): @modelcontextprotocol/sdk, bin, understand-anything-mcp, dependencies, @modelcontextprotocol/sdk, @understand-anything/core, @understand-anything/skill, zod (+18 more)
 
 ### Community 163 - "EGM Drift Detection Protocol (Living Specifications & Code Synchronization)"
 Cohesion: 0.20
@@ -1062,8 +1141,8 @@ Cohesion: 0.20
 Nodes (10): 1. Use Descriptive Filenames, 2. Record entire hero scripts., 3. Attach the recording to the pull request, Basic Recording, Best Practices, Cursor, Target Highlight and Click Point, Limitations, Overlay API Summary (+2 more)
 
 ### Community 173 - "Instructions"
-Cohesion: 0.20
-Nodes (9): Instructions, Notes, Phase 1: DETECT, Phase 2: SCAN (already done), Phase 3: ANALYZE, Phase 4: MERGE, Phase 5: SAVE, /understand-knowledge (+1 more)
+Cohesion: 0.13
+Nodes (15): I18nContext, I18nContextValue, I18nProvider(), en, getLocale(), Locale, LocaleKey, locales (+7 more)
 
 ### Community 174 - "FAQ"
 Cohesion: 0.22
@@ -1074,8 +1153,8 @@ Cohesion: 0.22
 Nodes (8): Antigravity, Before your first review, ChatGPT and Codex desktop, Claude Code, Claude Cowork, Codex CLI, Command line, Next step
 
 ### Community 176 - "Path"
-Cohesion: 0.25
-Nodes (9): collect_repo_inventory(), _git_blob_sha(), main(), parse_fallback_models(), Path, Parses a comma-separated fallback model list into stripped model IDs., Computes the Git blob SHA-1 for a file on disk, or None if missing., Collects existing relative POSIX file paths on `repo_root`. (+1 more)
+Cohesion: 0.08
+Nodes (25): Code Lessons — per-file learning explanations, Default path (no `--review`): inline deterministic validation, Edge Types (26 total), Edge Weight Conventions, Error Handling, Full analysis path, Incremental deterministic save gate, Incremental update path (+17 more)
 
 ### Community 177 - "First Principles"
 Cohesion: 0.22
@@ -1130,8 +1209,8 @@ Cohesion: 0.25
 Nodes (7): 1. Pin the fixed point, 2. Identify the spec source, 3. Identify the standards sources, 4. Spawn both sub-agents in parallel, 5. Aggregate, Process, Why two axes
 
 ### Community 190 - "adapt.native.md"
-Cohesion: 0.25
-Nodes (7): Adaptation Strategies, Assess Adaptation Challenge, Implement & Verify, Orientation & foldables, Phone → Tablet (iPad / large screens), Platform → platform (iOS ↔ Android), Web → native (porting a website or web app)
+Cohesion: 0.15
+Nodes (22): Dashboard(), dataUrl(), report(), FreshnessRefreshOptions, GraphFreshnessRelation, isAbortError(), isChangedFileList(), isDashboardFreshnessReport() (+14 more)
 
 ### Community 191 - "Android platform"
 Cohesion: 0.25
@@ -1146,8 +1225,8 @@ Cohesion: 0.25
 Nodes (7): Monorepo notes, Opting out of the boot check, Step 1: Run the pass, Step 2: Act by severity, Step 3: Deprecated fields are binding, Step 4: Do not overclaim on truth drift, What this owns, and what it does not
 
 ### Community 194 - "Extract Flow"
-Cohesion: 0.25
-Nodes (7): Extract Flow, Step 1: Discover the Design System, Step 2: Identify Patterns, Step 3: Plan Extraction, Step 4: Extract & Enrich, Step 5: Migrate, Step 6: Document
+Cohesion: 0.09
+Nodes (19): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat, Extract Flow, Step 1: Discover the Design System, Step 2: Identify Patterns (+11 more)
 
 ### Community 195 - "Advanced Mocking with run-code"
 Cohesion: 0.25
@@ -1162,8 +1241,8 @@ Cohesion: 0.25
 Nodes (7): AI-Town Guardrails, Curator Safety, Learning Graph, Loop, Quality Bar, Self-Learning, Tier 3 Memory Rules
 
 ### Community 198 - "/understand-figma"
-Cohesion: 0.25
-Nodes (7): Phase 0 — Pre-flight, Phase 1 — FETCH & PARSE (deterministic), Phase 2 — ANALYZE (LLM enrichment), Phase 3 — MERGE, Phase 4 — SAVE & LAUNCH, Prerequisites, /understand-figma
+Cohesion: 0.21
+Nodes (9): CSharpExtractor, extractInvocationName(), extractParams(), extractReturnType(), extractUsingSource(), hasModifier(), lastComponent(), require (+1 more)
 
 ### Community 200 - "TELOS"
 Cohesion: 0.29
@@ -1206,96 +1285,96 @@ Cohesion: 0.29
 Nodes (6): Phase 0 — Preflight & Context Recall, Phase 1 — Analyze & Plan, Phase 2 — Dispatch & Supervise, Phase 3 — Problem-Loop & Assistance Protocol (`ASSIST`), Phase 4 — Verify, Refresh Graph, Learn & Close, Town Auto (Autonomous Execution Loop)
 
 ### Community 210 - "Django Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for Django, Canonical File Roles, Django Framework Addendum, Django Project Structure, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson
+Cohesion: 0.08
+Nodes (23): compilerOptions, allowImportingTsExtensions, isolatedModules, jsx, lib, module, moduleDetection, moduleResolution (+15 more)
 
 ### Community 211 - "Express Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for Express, Canonical File Roles, Edge Patterns to Look For, Express Framework Addendum, Express Project Structure, Notable Patterns to Capture in languageLesson
+Cohesion: 0.14
+Nodes (22): buildDefaultsOnlyFilter(), CATEGORY_BY_EXT, compareStableStrings(), CONTENT_DIGEST_DOMAIN, detectCategory(), detectLanguage(), __dirname, dotfileKey() (+14 more)
 
 ### Community 212 - "FastAPI Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for FastAPI, Canonical File Roles, Edge Patterns to Look For, FastAPI Framework Addendum, FastAPI Project Structure, Notable Patterns to Capture in languageLesson
+Cohesion: 0.15
+Nodes (21): discovered_skills(), Path, Return the root of this repository., Returns all skill directory paths under the skills root., repo_root(), load_graph(), load_pending_structural_edges(), main() (+13 more)
 
 ### Community 213 - "Flask Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for Flask, Canonical File Roles, Edge Patterns to Look For, Flask Framework Addendum, Flask Project Structure, Notable Patterns to Capture in languageLesson
+Cohesion: 0.10
+Nodes (16): autoUpdateEnabled(), findDataDir(), main(), readStdin(), coreStaleness, dashboardDist, here, viewerDist (+8 more)
 
 ### Community 214 - "Gin Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for Gin, Canonical File Roles, Edge Patterns to Look For, Gin (Go) Framework Addendum, Gin Project Structure, Notable Patterns to Capture in languageLesson
+Cohesion: 0.16
+Nodes (20): buildFreshnessBanner(), changedFilesSentence(), dirtySummary(), FreshnessBannerContent, GraphEntry, graphLabel(), GraphName, plural() (+12 more)
 
 ### Community 215 - "Next.js Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for Next.js, Canonical File Roles, Edge Patterns to Look For, Next.js Framework Addendum, Next.js Project Structure, Notable Patterns to Capture in languageLesson
+Cohesion: 0.10
+Nodes (21): fuse.js, ignore, dependencies, fuse.js, ignore, tree-sitter-cpp, tree-sitter-go, tree-sitter-python (+13 more)
 
 ### Community 216 - "Rails Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for Rails, Canonical File Roles, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson, Rails Project Structure, Ruby on Rails Framework Addendum
+Cohesion: 0.10
+Nodes (20): Critical Constraints, Cross-batch context (neighborMap), Edge Signal Quick Reference, Edges for code files:, Edges for non-code files:, File Analyzer, Node type mapping by fileCategory:, Node Types and ID Conventions (+12 more)
 
 ### Community 217 - "React Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for React, Canonical File Roles, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson, React Framework Addendum, React Project Structure
+Cohesion: 0.19
+Nodes (20): GraphFreshnessInput, GraphFreshnessResult, config, createDashboardDataMiddleware(), createDataEndpointsMiddleware(), DashboardDataMiddleware, DashboardFreshnessReport, DashboardViteConfig (+12 more)
 
 ### Community 218 - "Spring Boot Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for Spring Boot, Canonical File Roles, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson, Spring Boot Framework Addendum, Spring Boot Project Structure
+Cohesion: 0.10
+Nodes (21): devDependencies, tailwindcss, @tailwindcss/vite, @types/d3-force, @types/react, @types/react-dom, typescript, vite (+13 more)
 
 ### Community 219 - "Vue Project Structure"
-Cohesion: 0.29
-Nodes (6): Architectural Layers for Vue, Canonical File Roles, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson, Vue Framework Addendum, Vue Project Structure
+Cohesion: 0.11
+Nodes (16): dashboards, __dirname, errorResult(), freshnessSummary(), projectPathParam, requireGraph(), server, stalenessWarning() (+8 more)
 
 ### Community 220 - "C++ Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): C++ Language Prompt Snippet, Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts
+Cohesion: 0.10
+Nodes (20): bin, understand-anything-viewer, description, engines, node, files, bin, dist (+12 more)
 
 ### Community 221 - "C# Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): C# Language Prompt Snippet, Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts
+Cohesion: 0.10
+Nodes (19): Architecture Analyzer, Critical Constraints, Executing the Script, Layer ID Format, Output Format, Phase 1 -- Structural Analysis Script, Phase 2 -- Semantic Layer Assignment, Preparing the Script Input (+11 more)
 
 ### Community 222 - "Go Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Go Language Prompt Snippet, Import Patterns, Key Concepts
+Cohesion: 0.23
+Nodes (10): collectClassBody(), collectPrimaryConstructorProperties(), extractDeclarationName(), extractParams(), extractPropertyName(), extractReturnType(), extractVisibility(), isExported() (+2 more)
 
 ### Community 223 - "Java Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Java Language Prompt Snippet, Key Concepts
+Cohesion: 0.14
+Nodes (15): DomainClusterData, DomainClusterFlowNode, DomainClusterNode(), buildDomainDetail(), buildDomainOverview(), BuiltGraph, DomainGraphViewInner(), getDomainMeta() (+7 more)
 
 ### Community 224 - "JavaScript Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, JavaScript Language Prompt Snippet, Key Concepts
+Cohesion: 0.11
+Nodes (19): d3-force, @dagrejs/dagre, devlop, elkjs, graphology-types, hast-util-to-jsx-runtime, dependencies, d3-force (+11 more)
 
 ### Community 225 - "Kotlin Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Kotlin Language Prompt Snippet
+Cohesion: 0.24
+Nodes (7): findChildren(), extractParams(), extractReturnType(), extractScopedPath(), isPublic(), RustExtractor, require
 
 ### Community 226 - "PHP Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, PHP Language Prompt Snippet
+Cohesion: 0.18
+Nodes (7): extractParams(), extractReturnType(), extractScopedIdentifierPath(), hasModifier(), JavaExtractor, lastComponent(), require
 
 ### Community 227 - "Python Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Python Language Prompt Snippet
+Cohesion: 0.11
+Nodes (18): compilerOptions, declaration, declarationMap, esModuleInterop, forceConsistentCasingInFileNames, lib, module, moduleResolution (+10 more)
 
 ### Community 228 - "Ruby Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Ruby Language Prompt Snippet
+Cohesion: 0.13
+Nodes (16): args, CONTENT_TYPES, detectLanguage(), DIST_DIR, graphDir, graphFilePathSet(), normalizeGraphPath(), projectRoot (+8 more)
 
 ### Community 229 - "Rust Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Rust Language Prompt Snippet
+Cohesion: 0.11
+Nodes (18): compilerOptions, declaration, declarationMap, esModuleInterop, forceConsistentCasingInFileNames, lib, module, moduleResolution (+10 more)
 
 ### Community 230 - "Scala Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Scala Language Prompt Snippet
+Cohesion: 0.16
+Nodes (19): buildSvelteExpressionTextMap(), buildSveltePropValuesFromLiveElement(), buildSveltePropValuesV2(), cloneWithoutElements(), collectTextNodes(), collectVisibleTexts(), cssEscapeIdent(), elementMatchesOriginalMarkup() (+11 more)
 
 ### Community 231 - "Swift Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Swift Language Prompt Snippet
+Cohesion: 0.22
+Nodes (7): CppExtractor, extractFuncDeclName(), extractParams(), extractReturnType(), isStatic(), unwrapDeclaratorName(), require
 
 ### Community 232 - "TypeScript Language Prompt Snippet"
-Cohesion: 0.29
-Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, TypeScript Language Prompt Snippet
+Cohesion: 0.18
+Nodes (13): CodeViewer(), CodeViewerProps, fallbackLanguage(), fetchCodeLessons(), fileContentUrl(), formatBytes(), SourceFile, SourceState (+5 more)
 
 ### Community 233 - "AI_WRITING_PATTERNS"
 Cohesion: 0.33
@@ -1358,16 +1437,16 @@ Cohesion: 0.33
 Nodes (5): For /graphify explain, For /graphify path, graphify reference: query, path, explain, Step 0 — Constrained query expansion (REQUIRED before traversal), Step 1 — Traversal
 
 ### Community 248 - "Diagnostic Scan"
-Cohesion: 0.33
-Nodes (6): 1. Accessibility (VoiceOver / TalkBack), 2. Performance, 3. Appearance & Theming, 4. Platform Conformance (CRITICAL), 5. Adaptivity, Diagnostic Scan
+Cohesion: 0.21
+Nodes (6): extractParams(), extractReceiverType(), extractResultType(), GoExtractor, isExported(), require
 
 ### Community 249 - "bolder.md"
-Cohesion: 0.33
-Nodes (5): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat
+Cohesion: 0.17
+Nodes (13): ContainerFlowNode, ContainerNode, ContainerNodeComponent(), ContainerNodeData, complexityColors, LayerClusterData, LayerClusterFlowNode, LayerClusterNode() (+5 more)
 
 ### Community 250 - "/impeccable hooks"
-Cohesion: 0.33
-Nodes (6): Constraints, Failure modes, Flow, /impeccable hooks, Routing, Triage findings
+Cohesion: 0.12
+Nodes (16): bodyStyle, btnGhostStyle, btnPrimaryStyle, btnRowStyle, btnStyle, cardStyle, dotProgressStyle, dotStyle (+8 more)
 
 ### Community 251 - "Visualize: Direction Comps & Asset Production"
 Cohesion: 0.33
@@ -1390,76 +1469,68 @@ Cohesion: 0.33
 Nodes (5): AI-town use, Core lens, Method, Output, Systems Thinking
 
 ### Community 256 - "CSS Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): CSS Language Prompt Snippet, Edge Patterns, Key Concepts, Notable File Patterns, Summary Style
+Cohesion: 0.21
+Nodes (11): applyLabels(), buildContainers(), commonPrefix(), ContainerBasis, deriveContainers(), DeriveResult, firstSegment(), groupByFolder() (+3 more)
 
 ### Community 257 - "Dockerfile Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Dockerfile Language Prompt Snippet, Edge Patterns, Key Concepts, Notable File Patterns, Summary Style
+Cohesion: 0.12
+Nodes (15): Critical Constraints, Executing the Script, Language Lessons (Optional), Output Format, Phase 1 -- Graph Topology Script, Phase 2 -- Pedagogical Tour Design, Preparing the Script Input, Script Output Format (+7 more)
 
 ### Community 258 - "GraphQL Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Edge Patterns, GraphQL Language Prompt Snippet, Key Concepts, Notable File Patterns, Summary Style
+Cohesion: 0.20
+Nodes (13): COMPLEXITY_STRING_MAP, DroppedEdge, inferTypeFromId(), NormalizationStats, normalizeBatchOutput(), NormalizeBatchResult, normalizeComplexity(), normalizeNodeId() (+5 more)
 
 ### Community 259 - "HTML Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Edge Patterns, HTML Language Prompt Snippet, Key Concepts, Notable File Patterns, Summary Style
+Cohesion: 0.12
+Nodes (15): 1. Prerequisites, 2. Starting the server, 3. Ingesting a repository, 4. Connecting a client, 5. Tool reference, 6.1 Server registration (Devin project config), 6.2 Agent interaction (what to ask the client), 6.3 Raw JSON-RPC over stdio (+7 more)
 
 ### Community 260 - "JSON Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Edge Patterns, JSON Language Prompt Snippet, Key Concepts, Notable File Patterns, Summary Style
+Cohesion: 0.12
+Nodes (12): args, __dirname, graph, graphPath, kept, legalPaths, lessons, lessonsPath (+4 more)
 
 ### Community 261 - "Markdown Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Edge Patterns, Key Concepts, Markdown Language Prompt Snippet, Notable File Patterns, Summary Style
+Cohesion: 0.13
+Nodes (15): default, exports, ./figma, ./languages, ./schema, ./search, default, types (+7 more)
 
 ### Community 262 - "Protobuf Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, Protobuf Language Prompt Snippet, Summary Style
+Cohesion: 0.21
+Nodes (4): registerAllParsers(), PluginRegistry, emptyAnalysis, ImportResolution
 
 ### Community 263 - "Shell Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, Shell Language Prompt Snippet, Summary Style
+Cohesion: 0.13
+Nodes (12): args, assembled, __dirname, graphPath, intermediateDir, nodeIds, normalized, pluginRoot (+4 more)
 
 ### Community 264 - "SQL Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, SQL Language Prompt Snippet, Summary Style
+Cohesion: 0.15
+Nodes (12): edges, fileKey, interDir, manifest, metaPath, nodes, refreshThumbnailsInPlace(), screens (+4 more)
 
 ### Community 265 - "Terraform Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, Summary Style, Terraform Language Prompt Snippet
-
-### Community 266 - "YAML Language Prompt Snippet"
-Cohesion: 0.33
-Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, Summary Style, YAML Language Prompt Snippet
+Cohesion: 0.15
+Nodes (12): Antigravity CLI, ChatGPT and Codex desktop, Choose a skill, Claude Code, Codex CLI, Contribute, How it works, Install (+4 more)
 
 ### Community 267 - "English Output Guidelines"
-Cohesion: 0.33
-Nodes (5): English Output Guidelines, Layer Names, Summary Style, Tag Conventions, Technical Terms
-
-### Community 268 - "日本語出力ガイドライン (Japanese)"
-Cohesion: 0.33
-Nodes (5): サマリーのスタイル, タグの命名規則, レイヤー名, 技術用語, 日本語出力ガイドライン (Japanese)
+Cohesion: 0.26
+Nodes (9): applyLLMLayers(), buildLayerDetectionPrompt(), detectLayers(), LAYER_PATTERNS, LLMLayerResponse, matchFileToLayer(), parseLayerDetectionResponse(), toLayerId() (+1 more)
 
 ### Community 269 - "한국어 출력 가이드라인 (Korean)"
-Cohesion: 0.33
-Nodes (5): 기술 용어, 레이어 이름, 요약 스타일, 태그 명명 규칙, 한국어 출력 가이드라인 (Korean)
+Cohesion: 0.17
+Nodes (11): Critical Constraints, Executing the Script, Graph Reviewer, Phase 1 — Validation Script, Phase 2 -- Review and Decision, Script Output Format, Script Requirements, Severity Classification (for the script to apply) (+3 more)
 
 ### Community 270 - "Руководство по выводу на русском языке (Russian)"
-Cohesion: 0.33
-Nodes (5): Имена слоёв, Руководство по выводу на русском языке (Russian), Соглашения по тегам, Стиль резюме, Технические термины
+Cohesion: 0.27
+Nodes (10): BASE_CONCEPT_PATTERNS, buildConceptPatterns(), buildLanguageLessonPrompt(), detectLanguageConcepts(), extractJson(), getLanguageDisplayName(), LanguageLessonResult, parseLanguageLessonResponse() (+2 more)
 
 ### Community 271 - "Hướng dẫn xuất nội dung tiếng Việt (Vietnamese)"
-Cohesion: 0.33
-Nodes (5): Hướng dẫn xuất nội dung tiếng Việt (Vietnamese), Phong cách tóm tắt, Quy ước đặt thẻ, Thuật ngữ kỹ thuật, Tên tầng
+Cohesion: 0.17
+Nodes (11): description, files, BUILD.md, license, main, name, type, version (+3 more)
 
 ### Community 272 - "中文输出指南 (Chinese Simplified)"
-Cohesion: 0.33
-Nodes (5): 中文输出指南 (Chinese Simplified), 层级名称, 技术术语, 摘要风格, 标签约定
+Cohesion: 0.22
+Nodes (9): complexityColors, CustomFlowNode, CustomNode, CustomNodeComponent(), CustomNodeData, typeColors, typeTextColors, NodeTooltip() (+1 more)
 
 ### Community 273 - "繁體中文輸出指南 (Chinese Traditional)"
-Cohesion: 0.33
-Nodes (5): 層級名稱, 技術術語, 摘要風格, 標籤約定, 繁體中文輸出指南 (Chinese Traditional)
+Cohesion: 0.18
+Nodes (10): How It Works, Instructions, Phase 0: Resolve `PROJECT_ROOT`, Phase 1: Detect Existing Graph, Phase 2: Lightweight Scan (Path 1), Phase 3: Derive from Existing Graph (Path 2), Phase 4: Domain Analysis, Phase 5: Validate and Save (+2 more)
 
 ### Community 274 - "Town Memory - Learnings"
 Cohesion: 0.40
@@ -1526,20 +1597,20 @@ Cohesion: 0.40
 Nodes (4): 1. Zero-Token & Low-Token Tools First, 2. Cheaper Harness Routing, 3. Multi-Agent Fanout Gate (Cost Control), Token Economy (Default Lean Mode)
 
 ### Community 290 - "/understand-chat"
-Cohesion: 0.40
-Nodes (4): Graph Structure Reference, How to Read Efficiently, Instructions, /understand-chat
+Cohesion: 0.20
+Nodes (9): Domain Graph Specifics, Edge Types (29 total in 7 categories), Graph Locations, Graph Structure, How to Help Users, Layers, Node Types (16 total: 5 code + 8 non-code + 3 domain), Tours (+1 more)
 
 ### Community 291 - "/understand-diff"
-Cohesion: 0.40
-Nodes (4): Graph Structure Reference, How to Read Efficiently, Instructions, /understand-diff
+Cohesion: 0.20
+Nodes (9): Critical Constraints, Phase 1 -- Discovery (bundled scan + LLM narrative), Phase 2 -- Description and Final Assembly, Project Scanner, Step A (LLM) -- Read manifests and README for narrative fields, Step B (bundled `scan-project.mjs`) -- File enumeration + language + category + lines, Step C -- Import Resolution (bundled `extract-import-map.mjs`), Task (+1 more)
 
 ### Community 292 - "/understand-explain"
-Cohesion: 0.40
-Nodes (4): Graph Structure Reference, How to Read Efficiently, Instructions, /understand-explain
+Cohesion: 0.24
+Nodes (7): commitAll(), git(), graphDirectory(), HttpResult, servers, startDashboardServer(), writeGraph()
 
 ### Community 293 - "/understand-onboard"
-Cohesion: 0.40
-Nodes (4): Graph Structure Reference, How to Read Efficiently, Instructions, /understand-onboard
+Cohesion: 0.20
+Nodes (9): description, files, BUILD.md, license, main, name, type, version (+1 more)
 
 ### Community 294 - "DA_IDENTITY"
 Cohesion: 0.50
@@ -1582,8 +1653,8 @@ Cohesion: 0.50
 Nodes (4): Heuristics Scoring Guide, Issue Severity (P0–P3), Reference Material, Score Summary
 
 ### Community 304 - "Read"
-Cohesion: 0.50
-Nodes (3): Comps, Directions, Read
+Cohesion: 0.20
+Nodes (9): Instructions, Notes, Phase 1: DETECT, Phase 2: SCAN (already done), Phase 3: ANALYZE, Phase 4: MERGE, Phase 5: SAVE, /understand-knowledge (+1 more)
 
 ### Community 305 - "Multi-Agent Fanout (Gated High-Bandwidth Mode)"
 Cohesion: 0.50
@@ -1594,28 +1665,292 @@ Cohesion: 0.50
 Nodes (3): Included shared skills, Shared Skills, Skill locations
 
 ### Community 307 - "/understand-dashboard"
+Cohesion: 0.20
+Nodes (10): Breakpoints: Content-Driven, Detect Input Method, Not Just Screen Size, Layout Adaptation Patterns, Mobile-First: Write It Right, Picture Element for Art Direction, Responsive Design, Responsive Images: Get It Right, Safe Areas: Handle the Notch (+2 more)
+
+### Community 312 - "TEST.md"
+Cohesion: 0.27
+Nodes (10): bindEditBadgeProxy(), editBadgeProxyTargets(), initEditBadge(), initEditBadgeHitProxies(), positionEditBadge(), proxyMouseEvent(), setImportantStyle(), styleEditBadgeProxy() (+2 more)
+
+### Community 314 - "TEST.md"
+Cohesion: 0.22
+Nodes (8): 1. Entities (people, tools, papers, organizations), 2. Claims (decisions, assertions, theses), 3. Implicit Relationships, Article Analyzer Agent, Input, Output Format, Rules, Task
+
+### Community 315 - "TEST.md"
+Cohesion: 0.22
+Nodes (8): Assemble Reviewer, Context, Step 1 — Sanity-check the "Fixed" section, Step 2 — Investigate the "Could not fix" section, Step 3 — Check for cross-batch edge gaps, Step 4 — Write results, Writing Results, Your Task
+
+### Community 316 - "TEST.md"
+Cohesion: 0.22
+Nodes (8): Critical Constraints, Domain Analyzer Agent, Input, Output Schema, Rules, Task, Three-Level Hierarchy, Writing Results
+
+### Community 317 - "TEST.md"
+Cohesion: 0.22
+Nodes (9): devDependencies, @types/node, typescript, vitest, @vitest/coverage-v8, @types/node, typescript, vitest (+1 more)
+
+### Community 329 - "appendLedger"
+Cohesion: 0.25
+Nodes (7): Auto-Update Knowledge Graph (Internal — Hook-Triggered), Error handling, Phase 0 — Pre-flight and deterministic preparation, Phase 1 — Targeted file analysis, Phase 2 — Merge, Phase 3 — Conditional architecture and tour, Phase 4 — Atomic save and baseline patch
+
+### Community 379 - "package.json"
+Cohesion: 0.25
+Nodes (7): main, name, scripts, build, test, type, version
+
+### Community 380 - "/understand-figma"
+Cohesion: 0.25
+Nodes (7): Phase 0 — Pre-flight, Phase 1 — FETCH & PARSE (deterministic), Phase 2 — ANALYZE (LLM enrichment), Phase 3 — MERGE, Phase 4 — SAVE & LAUNCH, Prerequisites, /understand-figma
+
+### Community 381 - "Code Lesson Writer"
+Cohesion: 0.29
+Nodes (6): Code Lesson Writer, Critical Constraints, Detailed Lessons (the dispatch's detailed files list), Output Format, Task, Writing Results
+
+### Community 383 - "scripts"
+Cohesion: 0.29
+Nodes (7): scripts, build, build:demo, dev, preview, test, test:watch
+
+### Community 384 - "Django Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for Django, Canonical File Roles, Django Framework Addendum, Django Project Structure, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson
+
+### Community 385 - "Express Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for Express, Canonical File Roles, Edge Patterns to Look For, Express Framework Addendum, Express Project Structure, Notable Patterns to Capture in languageLesson
+
+### Community 386 - "FastAPI Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for FastAPI, Canonical File Roles, Edge Patterns to Look For, FastAPI Framework Addendum, FastAPI Project Structure, Notable Patterns to Capture in languageLesson
+
+### Community 387 - "Flask Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for Flask, Canonical File Roles, Edge Patterns to Look For, Flask Framework Addendum, Flask Project Structure, Notable Patterns to Capture in languageLesson
+
+### Community 388 - "Gin Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for Gin, Canonical File Roles, Edge Patterns to Look For, Gin (Go) Framework Addendum, Gin Project Structure, Notable Patterns to Capture in languageLesson
+
+### Community 389 - "Next.js Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for Next.js, Canonical File Roles, Edge Patterns to Look For, Next.js Framework Addendum, Next.js Project Structure, Notable Patterns to Capture in languageLesson
+
+### Community 390 - "Rails Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for Rails, Canonical File Roles, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson, Rails Project Structure, Ruby on Rails Framework Addendum
+
+### Community 391 - "React Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for React, Canonical File Roles, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson, React Framework Addendum, React Project Structure
+
+### Community 392 - "Spring Boot Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for Spring Boot, Canonical File Roles, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson, Spring Boot Framework Addendum, Spring Boot Project Structure
+
+### Community 393 - "Vue Project Structure"
+Cohesion: 0.29
+Nodes (6): Architectural Layers for Vue, Canonical File Roles, Edge Patterns to Look For, Notable Patterns to Capture in languageLesson, Vue Framework Addendum, Vue Project Structure
+
+### Community 394 - "C++ Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): C++ Language Prompt Snippet, Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts
+
+### Community 395 - "C# Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): C# Language Prompt Snippet, Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts
+
+### Community 396 - "Go Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Go Language Prompt Snippet, Import Patterns, Key Concepts
+
+### Community 397 - "Java Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Java Language Prompt Snippet, Key Concepts
+
+### Community 398 - "JavaScript Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, JavaScript Language Prompt Snippet, Key Concepts
+
+### Community 399 - "Kotlin Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Kotlin Language Prompt Snippet
+
+### Community 400 - "PHP Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, PHP Language Prompt Snippet
+
+### Community 401 - "Python Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Python Language Prompt Snippet
+
+### Community 402 - "Ruby Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Ruby Language Prompt Snippet
+
+### Community 403 - "Rust Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Rust Language Prompt Snippet
+
+### Community 404 - "Scala Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Scala Language Prompt Snippet
+
+### Community 405 - "Swift Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, Swift Language Prompt Snippet
+
+### Community 406 - "TypeScript Language Prompt Snippet"
+Cohesion: 0.29
+Nodes (6): Common Frameworks, Example Language Notes, File Patterns, Import Patterns, Key Concepts, TypeScript Language Prompt Snippet
+
+### Community 407 - "Design Analyzer Agent"
+Cohesion: 0.33
+Nodes (5): Design Analyzer Agent, Input, Output Format, Rules, Task
+
+### Community 408 - "benchmark-layout.mjs"
+Cohesion: 0.53
+Nodes (5): applyElkLayout(), bench(), elk, fillDims(), makeGraph()
+
+### Community 409 - "tree-sitter-dart WASM (vendored)"
+Cohesion: 0.33
+Nodes (5): How to rebuild, Provenance, tree-sitter-dart WASM (vendored), When to remove this package, Why vendored
+
+### Community 410 - "tree-sitter-swift WASM (vendored)"
+Cohesion: 0.33
+Nodes (5): How to rebuild, Provenance, tree-sitter-swift WASM (vendored), When to remove this package, Why vendored
+
+### Community 411 - "CSS Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): CSS Language Prompt Snippet, Edge Patterns, Key Concepts, Notable File Patterns, Summary Style
+
+### Community 412 - "Dockerfile Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Dockerfile Language Prompt Snippet, Edge Patterns, Key Concepts, Notable File Patterns, Summary Style
+
+### Community 413 - "GraphQL Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Edge Patterns, GraphQL Language Prompt Snippet, Key Concepts, Notable File Patterns, Summary Style
+
+### Community 414 - "HTML Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Edge Patterns, HTML Language Prompt Snippet, Key Concepts, Notable File Patterns, Summary Style
+
+### Community 415 - "JSON Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Edge Patterns, JSON Language Prompt Snippet, Key Concepts, Notable File Patterns, Summary Style
+
+### Community 416 - "Markdown Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Edge Patterns, Key Concepts, Markdown Language Prompt Snippet, Notable File Patterns, Summary Style
+
+### Community 417 - "Protobuf Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, Protobuf Language Prompt Snippet, Summary Style
+
+### Community 418 - "Shell Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, Shell Language Prompt Snippet, Summary Style
+
+### Community 419 - "SQL Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, SQL Language Prompt Snippet, Summary Style
+
+### Community 420 - "Terraform Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, Summary Style, Terraform Language Prompt Snippet
+
+### Community 421 - "YAML Language Prompt Snippet"
+Cohesion: 0.33
+Nodes (5): Edge Patterns, Key Concepts, Notable File Patterns, Summary Style, YAML Language Prompt Snippet
+
+### Community 422 - "English Output Guidelines"
+Cohesion: 0.33
+Nodes (5): English Output Guidelines, Layer Names, Summary Style, Tag Conventions, Technical Terms
+
+### Community 423 - "日本語出力ガイドライン (Japanese)"
+Cohesion: 0.33
+Nodes (5): サマリーのスタイル, タグの命名規則, レイヤー名, 技術用語, 日本語出力ガイドライン (Japanese)
+
+### Community 424 - "한국어 출력 가이드라인 (Korean)"
+Cohesion: 0.33
+Nodes (5): 기술 용어, 레이어 이름, 요약 스타일, 태그 명명 규칙, 한국어 출력 가이드라인 (Korean)
+
+### Community 425 - "Руководство по выводу на русском языке (Russian)"
+Cohesion: 0.33
+Nodes (5): Имена слоёв, Руководство по выводу на русском языке (Russian), Соглашения по тегам, Стиль резюме, Технические термины
+
+### Community 426 - "Hướng dẫn xuất nội dung tiếng Việt (Vietnamese)"
+Cohesion: 0.33
+Nodes (5): Hướng dẫn xuất nội dung tiếng Việt (Vietnamese), Phong cách tóm tắt, Quy ước đặt thẻ, Thuật ngữ kỹ thuật, Tên tầng
+
+### Community 427 - "中文输出指南 (Chinese Simplified)"
+Cohesion: 0.33
+Nodes (5): 中文输出指南 (Chinese Simplified), 层级名称, 技术术语, 摘要风格, 标签约定
+
+### Community 428 - "繁體中文輸出指南 (Chinese Traditional)"
+Cohesion: 0.33
+Nodes (5): 層級名稱, 技術術語, 摘要風格, 標籤約定, 繁體中文輸出指南 (Chinese Traditional)
+
+### Community 429 - "Accessibility"
+Cohesion: 0.40
+Nodes (5): Accessibility, Contribute accessibility improvements, Environments and current limits, Report an accessibility barrier, Scope and goals
+
+### Community 430 - "Container Namer"
+Cohesion: 0.40
+Nodes (4): Container Namer, Output, Rules, Task
+
+### Community 431 - "package.json"
+Cohesion: 0.40
+Nodes (4): name, private, type, version
+
+### Community 432 - "benchmark-aggregations.mjs"
+Cohesion: 0.70
+Nodes (4): aggregateAfter(), aggregateBefore(), bench(), makeGraph()
+
+### Community 434 - "/understand-chat"
+Cohesion: 0.40
+Nodes (4): Graph Structure Reference, How to Read Efficiently, Instructions, /understand-chat
+
+### Community 435 - "/understand-diff"
+Cohesion: 0.40
+Nodes (4): Graph Structure Reference, How to Read Efficiently, Instructions, /understand-diff
+
+### Community 436 - "/understand-explain"
+Cohesion: 0.40
+Nodes (4): Graph Structure Reference, How to Read Efficiently, Instructions, /understand-explain
+
+### Community 437 - "/understand-onboard"
+Cohesion: 0.40
+Nodes (4): Graph Structure Reference, How to Read Efficiently, Instructions, /understand-onboard
+
+### Community 438 - "understand-anything-viewer"
+Cohesion: 0.50
+Nodes (3): Building the tarball (maintainers), understand-anything-viewer, Usage
+
+### Community 439 - "/understand-dashboard"
 Cohesion: 0.50
 Nodes (3): Instructions, Notes, /understand-dashboard
 
+### Community 440 - "./types"
+Cohesion: 0.67
+Nodes (3): ./types, default, types
+
 ## Knowledge Gaps
-- **2062 isolated node(s):** `$schema`, `{{AI_TOWN_ROOT}}/AGENTS.md`, `~/.config/opencode/AGENT_MEMORY.md`, `{{AI_TOWN_ROOT}}/skills`, `{{AI_TOWN_ROOT}}/plugins/egm/skills` (+2057 more)
+- **2616 isolated node(s):** `$schema`, `{{AI_TOWN_ROOT}}/AGENTS.md`, `~/.config/opencode/AGENT_MEMORY.md`, `{{AI_TOWN_ROOT}}/skills`, `{{AI_TOWN_ROOT}}/plugins/egm/skills` (+2611 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **32 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **47 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `v()` connect `modern-screenshot.umd.js` to `live-browser.js`, `report.ts`, `initGlobalBar`, `guard.ts`, `sync-configs.ts`?**
-  _High betweenness centrality (0.044) - this node is a cross-community bridge._
-- **Why does `extractToolPaths()` connect `guard.ts` to `modern-screenshot.umd.js`?**
-  _High betweenness centrality (0.030) - this node is a cross-community bridge._
-- **Why does `buildParamsPanel()` connect `initGlobalBar` to `el`, `live-browser.js`, `connectSSE`, `modern-screenshot.umd.js`?**
-  _High betweenness centrality (0.021) - this node is a cross-community bridge._
+- **Why does `StructuralAnalysis` connect `/understand-figma` to `Kotlin Language Prompt Snippet`, `PHP Language Prompt Snippet`, `/understand`, `ProtobufParser`, `Protobuf Language Prompt Snippet`, `Swift Language Prompt Snippet`, `build_pass1_prompt`, `load_repo_config`, `YAML Language Prompt Snippet`, `review_pr.py`, `日本語出力ガイドライン (Japanese)`, `finalize-incremental.mjs`, `prepare-incremental.mjs`, `applyEditing`, `parse-knowledge-base.py`, `Diagnostic Scan`, `Go Language Prompt Snippet`, `build_review_payload`?**
+  _High betweenness centrality (0.029) - this node is a cross-community bridge._
+- **Why does `nodeId()` connect `learning-graph.ts` to `CSS Language Prompt Snippet`, `build_diff_context`, `test_ci_workflow.py`, `scan-project.mjs`, `build_review_payload`?**
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
+- **Why does `k()` connect `modern-screenshot.umd.js` to `live-browser.js`, `/understand`, `guard.ts`?**
+  _High betweenness centrality (0.023) - this node is a cross-community bridge._
 - **What connects `$schema`, `{{AI_TOWN_ROOT}}/AGENTS.md`, `~/.config/opencode/AGENT_MEMORY.md` to the rest of the system?**
-  _2062 weakly-connected nodes found - possible documentation gaps or missing edges._
+  _2616 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `getRootDir` be split into smaller, more focused modules?**
-  _Cohesion score 0.12962962962962962 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.06202686202686203 - nodes in this community are weakly interconnected._
 - **Should `doctor.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.050241545893719805 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.04107981220657277 - nodes in this community are weakly interconnected._
 - **Should `project-context.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.09411764705882353 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.10037878787878787 - nodes in this community are weakly interconnected._
