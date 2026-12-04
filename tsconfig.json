@@ -19,5 +19,5 @@
     "noEmit": true
   },
   "include": ["scripts/**/*.ts", "plugins/**/*.ts", "tests/**/*.ts", "types/**/*.d.ts"],
-  "exclude": ["node_modules", "temp", "dist", "memory/agent-memory-db", "plugins/egm"]
+  "exclude": ["node_modules", "temp", "dist", "memory/agent-memory-db", "plugins/egm", "plugins/understand-anything"]
 }

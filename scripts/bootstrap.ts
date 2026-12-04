@@ -20,6 +20,7 @@ import {
   parseRoles,
   PREFERENCE_FILES,
   REQUIRED_DIRS,
+  resolveCommand,
   resolveHarnessCommand,
   resolveUserPath,
   SUPPORTED_HARNESSES,
@@ -477,13 +478,9 @@ function ensurePreferenceTemplates(opts: any) {
   }
 }
 
-function ensureSkillsJunction(dryRun: boolean) {
-  const agentsDir = path.join(ROOT, '.agents');
-  const linkPath = path.join(agentsDir, 'skills');
-  const targetPath = path.join(ROOT, 'skills');
+function ensureDirJunction(linkPath: string, targetPath: string, dryRun: boolean) {
   const linkType = process.platform === 'win32' ? 'junction' : 'dir';
-
-  fs.mkdirSync(agentsDir, { recursive: true });
+  fs.mkdirSync(path.dirname(linkPath), { recursive: true });
 
   let stat = null;
   try {
@@ -522,6 +519,66 @@ function ensureSkillsJunction(dryRun: boolean) {
   console.log(`CREATED JUNCTION: ${linkPath} -> ${targetPath}`);
 }
 
+function ensureSkillsJunction(dryRun: boolean) {
+  ensureDirJunction(path.join(ROOT, '.agents', 'skills'), path.join(ROOT, 'skills'), dryRun);
+}
+
+function ensureUnderstandAnythingPlugin(dryRun: boolean) {
+  const pluginRoot = path.join(ROOT, 'plugins', 'understand-anything');
+  const pluginSkillsDir = path.join(pluginRoot, 'skills');
+  if (!fs.existsSync(pluginRoot) || !fs.existsSync(pluginSkillsDir)) return;
+
+  for (const entry of fs.readdirSync(pluginSkillsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    ensureDirJunction(
+      path.join(ROOT, 'skills', entry.name),
+      path.join(pluginSkillsDir, entry.name),
+      dryRun,
+    );
+  }
+
+  const nodeModulesDir = path.join(pluginRoot, 'node_modules');
+  const coreEntry = path.join(pluginRoot, 'packages', 'core', 'dist', 'index.js');
+  if (fs.existsSync(nodeModulesDir) && fs.existsSync(coreEntry)) {
+    console.log(`OK PLUGIN: ${pluginRoot} (@understand-anything/core built)`);
+    return;
+  }
+
+  const pnpmBin = resolveCommand('pnpm');
+  if (!pnpmBin) {
+    console.warn(
+      `[bootstrap] WARNING: pnpm not found; install pnpm and run "pnpm --dir ${pluginRoot} install && pnpm --dir ${pluginRoot} --filter @understand-anything/core build"`,
+    );
+    return;
+  }
+
+  if (dryRun) {
+    if (!fs.existsSync(nodeModulesDir)) console.log(`[dry-run] WOULD INSTALL: ${pluginRoot} (pnpm install)`);
+    if (!fs.existsSync(coreEntry)) console.log(`[dry-run] WOULD BUILD: ${pluginRoot} (@understand-anything/core)`);
+    return;
+  }
+
+  const runPnpm = (args: string[]) =>
+    execFileSync(pnpmBin, args, {
+      cwd: pluginRoot,
+      stdio: 'inherit',
+      env: process.env,
+      shell: process.platform === 'win32',
+    });
+
+  if (!fs.existsSync(nodeModulesDir)) {
+    try {
+      runPnpm(['install', '--frozen-lockfile']);
+    } catch {
+      runPnpm(['install']);
+    }
+  }
+  if (!fs.existsSync(coreEntry)) {
+    runPnpm(['--filter', '@understand-anything/core', 'build']);
+  }
+  console.log(`BUILT PLUGIN: ${pluginRoot} (@understand-anything/core)`);
+}
+
 function runScript(scriptName: any) {
   const scriptPath = path.join(ROOT, 'scripts', scriptName);
   execFileSync(process.execPath, [scriptPath], { stdio: 'inherit', env: process.env });
@@ -533,6 +590,7 @@ await ensureLocalConfig(opts);
 ensureRequiredDirs(opts.dryRun);
 ensurePreferenceTemplates(opts);
 ensureSkillsJunction(opts.dryRun);
+ensureUnderstandAnythingPlugin(opts.dryRun);
 const conflictReport = scanConflicts({ root: ROOT });
 if (!conflictReport.ok) {
   console.warn(`[bootstrap] Preflight conflicts detected (${conflictReport.conflicts.length}). Review before applying fixes:`);

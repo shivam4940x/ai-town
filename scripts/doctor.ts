@@ -220,6 +220,46 @@ function checkSkillsJunction(): Check {
   }
 }
 
+function checkUnderstandPlugin(): Check {
+  const pluginRoot = path.join(ROOT, 'plugins', 'understand-anything');
+  const coreEntry = path.join(pluginRoot, 'packages', 'core', 'dist', 'index.js');
+  const pluginSkillsDir = path.join(pluginRoot, 'skills');
+  if (!fs.existsSync(pluginRoot)) {
+    return { name: 'understand-anything', state: 'warn', detail: `${pluginRoot} not present` };
+  }
+  if (!fs.existsSync(coreEntry)) {
+    return {
+      name: 'understand-anything',
+      state: 'warn',
+      detail: `core not built (run: bun scripts/bootstrap.ts or pnpm --dir ${pluginRoot} --filter @understand-anything/core build)`,
+    };
+  }
+  const missingLinks: string[] = [];
+  if (fs.existsSync(pluginSkillsDir)) {
+    for (const entry of fs.readdirSync(pluginSkillsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const linkPath = path.join(ROOT, 'skills', entry.name);
+      const expectedTarget = path.join(pluginSkillsDir, entry.name);
+      try {
+        const resolved = fs.realpathSync(linkPath);
+        if (normalizePathForCompare(resolved) !== normalizePathForCompare(expectedTarget)) {
+          missingLinks.push(entry.name);
+        }
+      } catch {
+        missingLinks.push(entry.name);
+      }
+    }
+  }
+  if (missingLinks.length) {
+    return {
+      name: 'understand-anything',
+      state: 'warn',
+      detail: `missing/broken skill junction(s): ${missingLinks.join(', ')} (run: bun scripts/bootstrap.ts)`,
+    };
+  }
+  return { name: 'understand-anything', state: 'pass', detail: `built + skill junctions linked (${pluginRoot})` };
+}
+
 function checkSyncConfigs(): Check {
   const scriptPath = path.join(ROOT, 'scripts', 'sync-configs.ts');
   const res = spawnSync(process.execPath, [scriptPath, '--check'], { encoding: 'utf8' });
@@ -416,6 +456,7 @@ const setup: Record<string, Check> = {
   'installed harnesses': checkInstalledHarnesses(availableAgents),
   'master & roles': checkRolesConfig(localCfg, harnesses),
   '.agents/skills junction': checkSkillsJunction(),
+  'understand-anything': checkUnderstandPlugin(),
   'sync-configs --check': checkSyncConfigs(),
   'memory/agent-memory-db': checkMemoryDb(),
   'memory freshness': checkMemoryFreshness(declined),
