@@ -41,9 +41,3 @@ node_modules/
 Thumbs.db
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
-
-# Understand-Anything plugin junctions & build outputs (created by bootstrap.ts)
-/skills/understand*
-/plugins/understand-anything/packages/*/dist/
-/plugins/understand-anything/.ua/
-/plugins/understand-anything/.understand-anything/
