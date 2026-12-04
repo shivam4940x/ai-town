@@ -28,10 +28,65 @@ import {
   WORKER_ROLES,
 } from './common.js';
 import { scanConflicts } from './scan-conflicts.js';
-import {
-  ensureDirJunction,
-  ensureUnderstandAnythingPlugin,
-} from '../plugins/understand-anything/bootstrap.js';
+
+/** Create or verify a directory junction (Windows) or symlink (POSIX) idempotently. */
+function ensureDirJunction(linkPath: string, targetPath: string, dryRun = false): void {
+  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+  fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+
+  let stat: fs.Stats | null = null;
+  try {
+    stat = fs.lstatSync(linkPath);
+  } catch {
+    stat = null;
+  }
+
+  if (stat) {
+    if (stat.isSymbolicLink()) {
+      try {
+        const resolved = fs.realpathSync(linkPath);
+        if (normalizePathForCompare(resolved) === normalizePathForCompare(targetPath)) {
+          console.log(`OK JUNCTION: ${linkPath} -> ${targetPath}`);
+          return;
+        }
+      } catch {
+        // Broken junction/symlink; fall through to repair
+      }
+      if (dryRun) {
+        console.log(`[dry-run] WOULD REPAIR JUNCTION: ${linkPath} -> ${targetPath}`);
+        return;
+      }
+      if (process.platform === 'win32') fs.rmdirSync(linkPath);
+      else fs.unlinkSync(linkPath);
+      console.log(`REPAIRING JUNCTION: ${linkPath}`);
+    } else if (stat.isDirectory()) {
+      const entries = fs.readdirSync(linkPath);
+      if (entries.length > 0) {
+        throw new Error(
+          `Cannot replace non-empty directory at ${linkPath} with junction; move or remove it manually.`,
+        );
+      }
+      if (dryRun) {
+        console.log(`[dry-run] WOULD REPLACE EMPTY DIR WITH JUNCTION: ${linkPath}`);
+        return;
+      }
+      fs.rmdirSync(linkPath);
+    } else {
+      if (dryRun) {
+        console.log(`[dry-run] WOULD REPLACE FILE WITH JUNCTION: ${linkPath}`);
+        return;
+      }
+      fs.unlinkSync(linkPath);
+    }
+  }
+
+  if (dryRun) {
+    console.log(`[dry-run] WOULD CREATE JUNCTION: ${linkPath} -> ${targetPath}`);
+    return;
+  }
+  fs.symlinkSync(targetPath, linkPath, linkType);
+  console.log(`CREATED JUNCTION: ${linkPath} -> ${targetPath}`);
+}
 
 const ROOT = getRootDir(import.meta.url);
 
@@ -497,7 +552,6 @@ await ensureLocalConfig(opts);
 ensureRequiredDirs(opts.dryRun);
 ensurePreferenceTemplates(opts);
 ensureSkillsJunction(opts.dryRun);
-ensureUnderstandAnythingPlugin(ROOT, opts.dryRun);
 const conflictReport = scanConflicts({ root: ROOT });
 if (!conflictReport.ok) {
   console.warn(`[bootstrap] Preflight conflicts detected (${conflictReport.conflicts.length}). Review before applying fixes:`);
