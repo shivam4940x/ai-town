@@ -28,6 +28,10 @@ import {
   WORKER_ROLES,
 } from './common.js';
 import { scanConflicts } from './scan-conflicts.js';
+import {
+  ensureDirJunction,
+  ensureUnderstandAnythingPlugin,
+} from '../plugins/understand-anything/bootstrap.js';
 
 const ROOT = getRootDir(import.meta.url);
 
@@ -478,105 +482,8 @@ function ensurePreferenceTemplates(opts: any) {
   }
 }
 
-function ensureDirJunction(linkPath: string, targetPath: string, dryRun: boolean) {
-  const linkType = process.platform === 'win32' ? 'junction' : 'dir';
-  fs.mkdirSync(path.dirname(linkPath), { recursive: true });
-
-  let stat = null;
-  try {
-    stat = fs.lstatSync(linkPath);
-  } catch {
-    stat = null;
-  }
-
-  if (stat) {
-    if (stat.isSymbolicLink()) {
-      try {
-        const resolved = fs.realpathSync(linkPath);
-        if (normalizePathForCompare(resolved) === normalizePathForCompare(targetPath)) {
-          console.log(`OK JUNCTION: ${linkPath} -> ${targetPath}`);
-          return;
-        }
-      } catch {
-        // Broken junction/symlink; fall through to repair
-      }
-      if (dryRun) { console.log(`[dry-run] WOULD REPAIR JUNCTION: ${linkPath} -> ${targetPath}`); return; }
-      if (process.platform === 'win32') fs.rmdirSync(linkPath); else fs.unlinkSync(linkPath);
-      console.log(`REPAIRING JUNCTION: ${linkPath}`);
-    } else if (stat.isDirectory()) {
-      const entries = fs.readdirSync(linkPath);
-      if (entries.length > 0) throw new Error(`Cannot replace non-empty directory at ${linkPath} with junction; move or remove it manually.`);
-      if (dryRun) { console.log(`[dry-run] WOULD REPLACE EMPTY DIR WITH JUNCTION: ${linkPath}`); return; }
-      fs.rmdirSync(linkPath);
-    } else {
-      if (dryRun) { console.log(`[dry-run] WOULD REPLACE FILE WITH JUNCTION: ${linkPath}`); return; }
-      fs.unlinkSync(linkPath);
-    }
-  }
-
-  if (dryRun) { console.log(`[dry-run] WOULD CREATE JUNCTION: ${linkPath} -> ${targetPath}`); return; }
-  fs.symlinkSync(targetPath, linkPath, linkType);
-  console.log(`CREATED JUNCTION: ${linkPath} -> ${targetPath}`);
-}
-
 function ensureSkillsJunction(dryRun: boolean) {
   ensureDirJunction(path.join(ROOT, '.agents', 'skills'), path.join(ROOT, 'skills'), dryRun);
-}
-
-function ensureUnderstandAnythingPlugin(dryRun: boolean) {
-  const pluginRoot = path.join(ROOT, 'plugins', 'understand-anything');
-  const pluginSkillsDir = path.join(pluginRoot, 'skills');
-  if (!fs.existsSync(pluginRoot) || !fs.existsSync(pluginSkillsDir)) return;
-
-  for (const entry of fs.readdirSync(pluginSkillsDir, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    ensureDirJunction(
-      path.join(ROOT, 'skills', entry.name),
-      path.join(pluginSkillsDir, entry.name),
-      dryRun,
-    );
-  }
-
-  const nodeModulesDir = path.join(pluginRoot, 'node_modules');
-  const coreEntry = path.join(pluginRoot, 'packages', 'core', 'dist', 'index.js');
-  if (fs.existsSync(nodeModulesDir) && fs.existsSync(coreEntry)) {
-    console.log(`OK PLUGIN: ${pluginRoot} (@understand-anything/core built)`);
-    return;
-  }
-
-  const pnpmBin = resolveCommand('pnpm');
-  if (!pnpmBin) {
-    console.warn(
-      `[bootstrap] WARNING: pnpm not found; install pnpm and run "pnpm --dir ${pluginRoot} install && pnpm --dir ${pluginRoot} --filter @understand-anything/core build"`,
-    );
-    return;
-  }
-
-  if (dryRun) {
-    if (!fs.existsSync(nodeModulesDir)) console.log(`[dry-run] WOULD INSTALL: ${pluginRoot} (pnpm install)`);
-    if (!fs.existsSync(coreEntry)) console.log(`[dry-run] WOULD BUILD: ${pluginRoot} (@understand-anything/core)`);
-    return;
-  }
-
-  const runPnpm = (args: string[]) =>
-    execFileSync(pnpmBin, args, {
-      cwd: pluginRoot,
-      stdio: 'inherit',
-      env: process.env,
-      shell: process.platform === 'win32',
-    });
-
-  if (!fs.existsSync(nodeModulesDir)) {
-    try {
-      runPnpm(['install', '--frozen-lockfile']);
-    } catch {
-      runPnpm(['install']);
-    }
-  }
-  if (!fs.existsSync(coreEntry)) {
-    runPnpm(['--filter', '@understand-anything/core', 'build']);
-  }
-  console.log(`BUILT PLUGIN: ${pluginRoot} (@understand-anything/core)`);
 }
 
 function runScript(scriptName: any) {
@@ -590,7 +497,7 @@ await ensureLocalConfig(opts);
 ensureRequiredDirs(opts.dryRun);
 ensurePreferenceTemplates(opts);
 ensureSkillsJunction(opts.dryRun);
-ensureUnderstandAnythingPlugin(opts.dryRun);
+ensureUnderstandAnythingPlugin(ROOT, opts.dryRun);
 const conflictReport = scanConflicts({ root: ROOT });
 if (!conflictReport.ok) {
   console.warn(`[bootstrap] Preflight conflicts detected (${conflictReport.conflicts.length}). Review before applying fixes:`);
