@@ -387,3 +387,45 @@ describe('RTK config sync', () => {
     assert.equal(fs.existsSync(getRtkConfigTarget(homeDir)), false);
   });
 });
+
+describe('Hermes MCP config sync', () => {
+  it('renders mcp_servers YAML including playwright and MEMORY_DB_PATH into ~/.hermes/config.yaml and stays clean on --check', () => {
+    const root = createFakeRepo();
+    const homeDir = makeTempDir();
+    const userDir = makeTempDir();
+    fs.mkdirSync(path.join(homeDir, '.hermes'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: 'C:\\Projects', roles: { hermes: 'ops' } }),
+      'utf8',
+    );
+
+    const result = syncConfigs({
+      root,
+      homeDir,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(result.ok, true);
+
+    const hermesConfigPath = path.join(homeDir, '.hermes', 'config.yaml');
+    const hermesConfig = fs.readFileSync(hermesConfigPath, 'utf8');
+    assert.doesNotMatch(hermesConfig, /^mcp:\s*$/m);
+    assert.match(hermesConfig, /^mcp_servers:/m);
+    assert.match(hermesConfig, /^  playwright:\r?\n    command: "cmd\.exe"\r?\n    args: \["\/c","playwright-mcp","--headless","--isolated","--browser=chromium"\]/m);
+    assert.match(hermesConfig, /MEMORY_DB_PATH:/);
+    assert.ok(hermesConfig.includes(JSON.stringify(path.join(root, 'memory', 'agent-memory-db'))));
+
+    const check = syncConfigs({
+      root,
+      homeDir,
+      userPrefsDir: userDir,
+      checkOnly: true,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(check.drifted, false);
+  });
+});

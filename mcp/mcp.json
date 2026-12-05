@@ -1,7 +1,7 @@
 {
   "mcpServers": {
     "agent-memory": {
-      "command": "{{HOME}}/.bun/bin/agent-memory-mcp{{EXE_EXT}}",
+      "command": "agent-memory-mcp",
       "env": {
         "MEMORY_DB_PATH": "{{AI_TOWN_ROOT}}/memory/agent-memory-db"
       }
@@ -12,6 +12,16 @@
     "caveman": {
       "command": "cmd.exe",
       "args": ["/c", "{{HOME}}\\.caveman\\bin\\caveman-mcp{{EXE_EXT}}"]
+    },
+    "playwright": {
+      "command": "cmd.exe",
+      "args": [
+        "/c",
+        "playwright-mcp",
+        "--headless",
+        "--isolated",
+        "--browser=chromium"
+      ]
     }
   }
 }

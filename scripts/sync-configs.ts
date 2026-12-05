@@ -99,6 +99,28 @@ const toMcpMap = (mcpServers: any, envKey: any) => {
   return result;
 };
 
+const renderHermesMcpServers = (mcpServers: Record<string, any>) => {
+  const lines = ['mcp_servers:'];
+  for (const [name, def] of Object.entries(mcpServers) as Array<[string, any]>) {
+    lines.push(`  ${name}:`);
+    if (def.url) {
+      lines.push(`    url: ${JSON.stringify(def.url)}`);
+    } else {
+      lines.push(`    command: ${JSON.stringify(def.command)}`);
+      if (Array.isArray(def.args) && def.args.length > 0) {
+        lines.push(`    args: ${JSON.stringify(def.args)}`);
+      }
+      if (def.env && Object.keys(def.env).length > 0) {
+        lines.push('    env:');
+        for (const [k, v] of Object.entries(def.env)) {
+          lines.push(`      ${k}: ${JSON.stringify(v)}`);
+        }
+      }
+    }
+  }
+  return `${lines.join('\n')}\n`;
+};
+
 const addOpenCodeExtraPaths = (cfg: any, paths: any) => {
   if (!paths.length || !Array.isArray(cfg.permissions)) return;
   for (const p of paths) {
@@ -404,7 +426,7 @@ export function syncConfigs(opts: any = {}) {
     }
   }
 
-  const hermesCfgRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars);
+  const hermesCfgRendered = `${renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars).trimEnd()}\n${renderHermesMcpServers(canonicalMcp.mcpServers)}`;
   const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
   const kiroMdRendered = fs.existsSync(kiroMdPath)
     ? renderTemplate(fs.readFileSync(kiroMdPath, 'utf8'), vars)
