@@ -414,7 +414,7 @@ describe('Hermes MCP config sync', () => {
     const hermesConfig = fs.readFileSync(hermesConfigPath, 'utf8');
     assert.doesNotMatch(hermesConfig, /^mcp:\s*$/m);
     assert.match(hermesConfig, /^mcp_servers:/m);
-    assert.match(hermesConfig, /^  playwright:\r?\n    command: "cmd\.exe"\r?\n    args: \["\/c","playwright-mcp","--headless","--isolated","--browser=chromium"\]/m);
+    assert.match(hermesConfig, /^  playwright:\r?\n    command: "cmd\.exe"\r?\n    args: \["\/c","npx","-y","@playwright\/mcp@0\.0\.69","--headless","--isolated","--browser=chromium"\]/m);
     assert.match(hermesConfig, /MEMORY_DB_PATH:/);
     assert.ok(hermesConfig.includes(JSON.stringify(path.join(root, 'memory', 'agent-memory-db'))));
 

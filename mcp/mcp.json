@@ -17,7 +17,9 @@
       "command": "cmd.exe",
       "args": [
         "/c",
-        "playwright-mcp",
+        "npx",
+        "-y",
+        "@playwright/mcp@0.0.69",
         "--headless",
         "--isolated",
         "--browser=chromium"

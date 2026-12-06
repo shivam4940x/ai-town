@@ -38,6 +38,7 @@
   },
   "permission": {
     "edit": {
+      "{{AI_TOWN_ROOT}}/temp/**": "allow",
       "{{AI_TOWN_ROOT}}/temp/reports/**": "allow",
       "*": "deny"
     },

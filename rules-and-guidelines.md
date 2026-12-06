@@ -35,7 +35,7 @@ Once assigned in `.personal/local.config.json`, each role operates strictly with
 
 | Role | Repo & Project Files | `temp/` (`plans/`, `tasks/`, `reports/`, `responses/`) | `memory/` & `agent-memory-mcp` | `skills/`, `configs/`, `mcp/` | Shell Execution |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Master (`master` / Coordinator)** | Read all; approve & integrate final diffs | Full read/write | **Read / Write** | Full read/write (`.personal/local.config.json` & hub upkeep) | Full (orchestration, `hc`, `git`, verification) |
+| **Master (`master` / Coordinator)** | Delegate bulk reading to `pi`/`kilo`; review reports & approve final diffs | Full read/write | **Read / Write** | Full read/write (`.personal/local.config.json` & hub upkeep) | Full (orchestration, `hc`, `git`, verification) |
 | **Builder (`builder`)** | **Read / Write** inside assigned repo or `git worktree` only | Read assigned brief; **Write** own report (`temp/reports/`) | **Read-Only** (never write) | **Read-Only** | Scoped to build, lint, test, `git` status/diff, and `hc send`; graph writes are delegated |
 | **Scout / Reviewer (`scout`)** | **Read-Only** (search, read, inspect); on an explicit Graph Refresh brief, write only the target repo's `graphify-out/` | Read assigned brief; **Write** own report (`temp/reports/`) | **Read-Only** (never write) | **Read-Only** | Read-only inspection commands, graph write commands only on an explicit Graph Refresh brief, and `hc send` only |
 | **Ops / Memory (`ops`)** | **Read-Only** | **Read / Write** | **Read / Write** (distillation & notes) | **Read / Write** (skill/doc hygiene) | Scoped to memory/skill maintenance & `hc send` |
@@ -70,6 +70,16 @@ If a task requires permissions outside an agent's assigned role (e.g., a Scout n
     - **No duplicates.** Never run two harnesses on the same task, and never run concurrent `graph-refresh` instances for one repo — queue refreshes sequentially after the writer hands off.
     - **Record the decision.** Every plan (`temp/plans/<id>-plan.md`) and brief (`temp/tasks/<id>-<role>.md`) states `Reuse: <pane-id>` or `New spawn: <reason>`. Masters reject briefs that omit it.
     Full contract: `skills/token-economy/SKILL.md` §2.5.
+13. **Plan-Mode `temp/` Exception (All Harnesses, All Roles):** Every agent — any harness (`agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude`, `kiro`), any role — may, and for its own plans/briefs/reports/responses must, write inside `<AI_TOWN_ROOT>/temp/` **even in plan mode** (OpenCode plan agent, Claude Code plan mode, Kiro plan mode, or any read-only/scout/reviewer posture). Plan/read-only mode restricts writes everywhere else; it never restricts `temp/`:
+    - A planning agent saves its plan to `temp/plans/<id>-plan.md` instead of only presenting it in chat.
+    - Workers save reports to `temp/reports/<id>-<role>.md` and briefs/verification artifacts stay in `temp/tasks/` / `temp/verify/` as their contracts require.
+    - Every agent saves final user-facing responses to `temp/responses/` (Guardrail 6) — plan mode is not grounds to skip response logging.
+    - This exception widens nothing else: the §3 permissions matrix, Memory Write-Gate, Single-Writer Rule, and Scan Hygiene Permission Gate still govern everything outside `temp/`. If a harness-native plan/read-only toolset exposes no write tool at all (a dispatch configuration, e.g. a pi scout launched without a write tool), that is a Master dispatch limitation to fix in the brief/template — never a reason for the agent to refuse or skip a required `temp/` write silently; the agent reports the missing capability in its `temp/reports/` file or, if it cannot write even that, says so explicitly in chat.
+14. **Caveman Ultra Default (All Harnesses, All Roles):** Every agent's default response style is caveman **ultra**:
+    - **Style:** telegraphic fragments; drop filler, articles, pleasantries, and hedging; abbreviate only where unambiguous; one word when one word suffices; each fact stated once (no repetition for emphasis).
+    - **Accuracy outranks brevity:** code, file paths, commands, error text, and numbers stay exact; use full sentences where ambiguity or safety requires it — confirmations before destructive/irreversible actions, warnings, and quoted evidence are never compressed into ambiguity. Reports/briefs stay complete and structured; ultra removes repetition, never evidence.
+    - **Scope:** agent chat and agent-to-agent handoffs only. Repo code, project documentation, commit messages, and user-requested formats keep their own conventions — ultra never rewrites deliverable style.
+    - **Override:** the user may switch a session to normal/full/lite at any time ("normal mode" restores ordinary prose). Caveman voice-plugin sessions persist this same default via `~/.config/caveman/config.json` (`defaultMode: ultra`); the compression layer (`think.mode` = compress/record/pixel) is a separate system and is unaffected. Full contract: `AGENTS.md` guardrail 14, `skills/token-economy/SKILL.md` §1.
 
 ---
 
