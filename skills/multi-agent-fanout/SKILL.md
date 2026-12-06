@@ -18,7 +18,8 @@ Because parallel agents multiply token consumption:
 
 ## 2. Harness-First Fanout Pattern (Save Primary Tokens)
 
-1. **Prefer external `hc` harnesses for heavy lifting:**
+1. **Prefer external `hc` harnesses for heavy lifting — and reuse the ones already running:**
+   - **Reuse check (§4.12) before any fanout:** `hc ls --table`; re-task idle/`done` panes first. Fanout adds workers, it never duplicates an existing one — if a task already has a harness, extend it instead of adding a parallel copy.
    - Route heavy codebase reading/audits to `kilo` / `pi` / `opencode` via `hc run --bg` (writing reports to `temp/reports/<id>-<role>.md`) instead of spawning expensive `invoke_subagent` loops on the primary model.
    - Reserve primary `invoke_subagent` (e.g., `research`, `egm-*`) for tasks requiring native MCP/web access or isolated in-process Goldfish critique.
 2. **Split cleanly without overlap:** Give each worker a disjoint scope, exact output path (`temp/reports/<id>-<role>.md`), literal Master pane ID (`$HC_TERMINAL_ID`), and the **2-Strike Loop-Breaker (`ASSIST`)**.

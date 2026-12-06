@@ -51,6 +51,8 @@ Drop any folder of code, docs, papers, images, or video into graphify and get a 
 
 If a graph already exists, query it. With no graph, one targeted lookup ("where is X defined", "what calls Y" in an ordinary-sized codebase) is faster and free with a plain text search such as `grep` and `Read`: search directly instead of running the steps below, and mention that a graph can be built if the user wants one. Build one when you expect many questions against this corpus, the corpus is large or unfamiliar, the question needs links text search cannot see (doc to code, across documents), or it is structural (communities, bridges, import cycles).
 
+**Trust rule (existing graph):** treat `graphify-out/graph.json` as the source of truth for structure and relationships. Answer with `graphify query` / `path` / `explain` / `god-nodes` / `affected` first; read files only to quote exact line-level content the graph cannot represent, or when the query returns no match. Do not substitute manual grep sweeps or file-by-file reading for a graph answer. If the graph lacks a file type or symbol, close the gap with a refresh/rebuild instead of permanently working around it.
+
 ## What You Must Do When Invoked
 
 If the user invoked `/graphify --help` or `/graphify -h` (with no other arguments), print the contents of the `## Usage` section above verbatim and stop. Do not run any commands, do not detect files, do not default the path to `.`. Just print the Usage block and return.

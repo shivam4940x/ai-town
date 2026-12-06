@@ -22,7 +22,7 @@ Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git*
 - `science` - hypothesis-driven debugging and decisive experiments.
 - `self-learning` - capture/reuse durable lessons through ai-town's 4-tier memory with write-gate discipline.
 - `systems-thinking` - loops/delays/incentives/leverage-point analysis.
-- `token-economy` - default low-token discipline (`rtk`, `caveman`, `graphify`, external harness routing, fanout gate).
+- `token-economy` - **mandatory** low-token discipline (`rtk`, `caveman`, `graphify`, external harness routing, fanout gate) including the Harness Reuse Gate (reuse an existing harness before spawning).
 - `town-auto` - end-to-end autonomous Master execution loop with `ASSIST` problem-loop escalation and circuit breaker.
 - `town-dispatch` - ai-town task brief/report dispatch via Herdr with guardrails.
 

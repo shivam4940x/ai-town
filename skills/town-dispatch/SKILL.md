@@ -43,9 +43,9 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 
 ## Execution Pattern
 
-1. **Preflight**: confirm `roles` configured, check `hc ls` / `temp/device-status.json`, and run `bun scripts/scan-conflicts.ts --json` before risky fanout/dispatch.
+1. **Preflight**: confirm `roles` configured, check `hc ls` / `temp/device-status.json`, run `bun scripts/scan-conflicts.ts --json` before risky fanout/dispatch, and map planned work onto panes that already exist (§4.12) — reuse before you consider a spawn.
 2. **Write brief** in `temp/tasks/` with clear scope, constraints, output path, deadline, and claim/report schema when using fanout. If the task targets a project with memory, run `bun scripts/project-context.ts --project <name> --strict-freshness` and include **only that output** in the brief. If strict mode exits 2, keep the omission warning in the brief, do not rely on omitted files, and proceed without that memory only when the task does not depend on it. Never paste personal preferences, neighboring project notes, or unfiltered shared memory into a brief.
-3. **Dispatch** via `hc send <pane-or-session> -- "Read and execute <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md"`.
+3. **Dispatch** via `hc send <pane-or-session> -- "Read and execute <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md"`. Reuse an existing pane whenever it fits (§4.12); only `hc run` a new harness when nothing live can take the brief, and note `Reuse:`/`New spawn:` in the plan.
 4. **Collect reports** from `temp/reports/`. For fanout/critic panels, dedupe claims, mark conflicts, and run a skeptic pass when stakes are high. Worker reports may propose learnings, but only `master`/`ops` verify and promote them into town memory (`memory/town/LEARNINGS.md`), plus a Tier 3 copy when useful.
 5. **Refresh Graph:** After repository changes are complete and the writer has handed off, always dispatch a dedicated Graph Refresh brief to pi/kilo/any available harness — never run a Graphify write yourself. It runs `graphify update <repo-root>` (or extract + cluster-only when none exists) and records the command/result. Completion criterion: the refresh exits 0 (or reports no changes) and the subagent report contains the exact command and result. Never run this concurrently with a writer in the same worktree.
 6. **Close** by acknowledging completion and persisting durable learnings if memory-worthy (following the town's memory write-gate: only master/ops roles write to `memory/`).
@@ -56,6 +56,7 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 # Task <id>: <Short Title>
 - **Master / Coordinator:** `# Task <id>` briefs also wire into `skills/town-auto/SKILL.md` and `bun scripts/town-loop.ts` for autonomous wave tracking and `ASSIST` circuit-breaking.
 - **Harness / Role:** <configured-harness (configured-role)>
+- **Reuse:** `<pane-id>` reused, or `new spawn: <reason no live pane fits>`
 - **Master Pane:** `<HC_TERMINAL_ID>`
 - **Target Repo / Paths:** <absolute path(s)>
 - **Project Memory:** `<name>` or `none`
@@ -115,6 +116,7 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 
 ## Herdr (`hc`) Dispatch Rules
 
+0. **Reuse before spawn (mandatory):** run `hc ls --table` and `bun scripts/town-status.ts` first. If a pane already owns this task/repo/role, `hc send` it the brief instead of launching another. Spawn only when no live pane fits, and never spawn for a command or status check the Master can run directly.
 1. **Launch in background (`--bg`)** when spawning a harness pane (add `--exclude-tools edit,write` when launching a read-only scout if supported by that harness):
    ```sh
    hc run --bg --name <agent> --cwd <AI_TOWN_ROOT_or_project_repo> <agent>

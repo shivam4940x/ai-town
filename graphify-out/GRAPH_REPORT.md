@@ -1,17 +1,17 @@
-# Graph Report - ai-town  (2026-12-05)
+# Graph Report - ai-town  (2026-12-06)
 
 ## Corpus Check
-- 180 files · ~383,129 words
+- 180 files · ~385,063 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 21 file(s) not represented in the graph (top: (none) 12, .woff2 2, .example 1)
 
 ## Summary
-- 4710 nodes · 7879 edges · 357 communities (288 shown, 69 thin omitted)
+- 4713 nodes · 7884 edges · 362 communities (289 shown, 73 thin omitted)
 - Extraction: 99% EXTRACTED · 1% INFERRED · 0% AMBIGUOUS · INFERRED: 105 edges (avg confidence: 0.84)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `45901e84`
+- Built from commit: `9ae919a0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -36,7 +36,7 @@
 - ref_node_fs
 - test_pr_triage_review.py
 - guardrails-core.ts
-- setLiveState
+- connectSSE
 - test_packaging.py
 - common.ts
 - getRootDir
@@ -61,16 +61,16 @@
 - check-docs.mjs
 - report.ts
 - Base.astro
-- egm/README.md
-- check-docs.mjs
+- setLiveState
+- dependencies
 - TRIZ Integration in EGM Plugin
 - README.md
 - Any
-- initGlobalBar
-- ai-town-kilo-guardrails.ts
+- barPaletteForTheme
+- manifest.ts
 - README.md
 - updates
-- egm/agents/structural.md
+- runpy
 - new-work.md
 - README.md
 - EGM workflow router
@@ -90,7 +90,7 @@
 - live.md
 - SKILL.md
 - document.md
-- mountSvelteComponentVariant
+- 2. Technical Plan
 - plugin.json
 - handleManualEditActivity
 - onboard.md
@@ -124,7 +124,7 @@
 - onAnnotDown
 - Tracing
 - tests/unsigned_cla_report.cjs
-- doctor.md
+- document.md
 - ai-town Architectural Evolution: LifeOS + HERDR (Phase 0 Audit)
 - EGM-Lite: Rapid Ad-Hoc Engineering Protocol
 - Ask Matt
@@ -209,11 +209,11 @@
 - Android platform
 - Persona-Based Design Testing
 - env
-- Extract Flow
+- Responsive Design
 - Advanced Mocking with run-code
 - site-validation
 - Self-Learning
-- adapt.native.md
+- plan_pr_review
 - README.md
 - TELOS
 - Example Project — Project Memory
@@ -225,9 +225,9 @@
 - Impeccable Manual Edit Applier
 - live-browser-ignores.js
 - Town Auto (Autonomous Execution Loop)
-- on
+- capture.mjs
 - pr-triage-review.yml
-- pathlib
+- conftest.py
 - steps
 - Local Storage
 - release.yml
@@ -240,7 +240,7 @@
 - interface
 - interface
 - interface
-- format_inline_comment_body
+- load_repo_config
 - LearningError
 - MockProvider
 - contact_links
@@ -265,19 +265,24 @@
 - graphify reference: query, path, explain
 - interface
 - bolder.md
-- Diagnostic Scan
-- permissions
+- test_style_and_boundaries.py
+- bolder.md
 - Profile / Personalization
 - Root Cause Analysis
 - Systems Thinking
 - env
 - on
-- Re-Implementation Standard
+- Visualize: Direction Comps & Asset Production
 - /impeccable hooks
 - JSON Language Prompt Snippet
+- test_markdown_tables.py
+- enableInlineEdit
+- pr_number
 - interface
+- createPrompter
+- Persuade and Experience
 - English Output Guidelines
-- subprocess
+- Read
 - egm-bootstrap/TEST.md
 - egm-brainstorm/TEST.md
 - egm-draft/TEST.md
@@ -337,8 +342,8 @@
 3. `resumeSession()` - 33 edges
 4. `getRootDir()` - 32 edges
 5. `showToast()` - 31 edges
-6. `initGlobalBar()` - 30 edges
-7. `syncConfigs()` - 29 edges
+6. `syncConfigs()` - 30 edges
+7. `initGlobalBar()` - 30 edges
 8. `el()` - 29 edges
 9. `handleKeyDown()` - 27 edges
 10. `cleanup()` - 27 edges
@@ -352,41 +357,41 @@
   plugins/egm/tests/unit/test_opencode_trace_verifier.py → plugins/egm/tests/integration/opencode_trace_verifier.py
 - `isCliEntry()` --calls--> `normalizePathForCompare()`  [EXTRACTED]
   scripts/guard.ts → scripts/common.ts
-- `checkEventLogHealth()` --calls--> `checkEventLog()`  [EXTRACTED]
-  scripts/doctor.ts → scripts/event-log.ts
+- `enableInlineEdit()` --indirect_call--> `own()`  [INFERRED]
+  skills/impeccable/scripts/live-browser.js → skills/impeccable/scripts/live-browser-dom.js
 
 ## Import Cycles
 - None detected.
 
-## Communities (357 total, 69 thin omitted)
+## Communities (362 total, 73 thin omitted)
 
 ### Community 0 - "deploy"
 Cohesion: 0.05
 Nodes (44): runs-on, steps, timeout-minutes, concurrency, cancel-in-progress, group, defaults, run (+36 more)
 
 ### Community 1 - "doctor.ts"
-Cohesion: 0.05
-Nodes (41): resolveCommand(), resolveHarnessCommand(), args, availableAgents, Check, checkCoreClis(), checkEventLogHealth(), checkHarnesses() (+33 more)
+Cohesion: 0.06
+Nodes (39): resolveCommand(), resolveHarnessCommand(), args, availableAgents, Check, checkCoreClis(), checkHarnesses(), checkOptionalClis() (+31 more)
 
 ### Community 2 - "project-context.ts"
 Cohesion: 0.10
-Nodes (30): getRootDir(), FreshnessResult, assertContained(), computeSha256(), DEFAULT_PROJECT_CONTEXT_MAX_CHARS, DEFAULT_PROJECT_STALE_AFTER_DAYS, finalizeBounded(), formatProjectContextMarkdown() (+22 more)
+Nodes (29): FreshnessResult, assertContained(), computeSha256(), DEFAULT_PROJECT_CONTEXT_MAX_CHARS, DEFAULT_PROJECT_STALE_AFTER_DAYS, finalizeBounded(), formatProjectContextMarkdown(), FormatProjectContextOptions (+21 more)
 
 ### Community 3 - "live-browser.js"
 Cohesion: 0.03
-Nodes (135): addManualContextText(), applyGlobalBarLabelState(), applyPlaceholderSizingStyles(), averageRgb01(), bufferToBase64(), buildCollapsible(), buildColorModels(), buildListHtml() (+127 more)
+Nodes (149): addManualContextText(), applyGlobalBarLabelState(), applyLiveBarPreference(), applyPlaceholderSizingStyles(), averageRgb01(), bufferToBase64(), buildCollapsible(), buildColorModels() (+141 more)
 
 ### Community 4 - "scan-conflicts.ts"
-Cohesion: 0.09
-Nodes (33): getHomeDir(), normalizePathForCompare(), readJsonSafe(), checkDotEnv(), checkManagedManifest(), checkMemoryDb(), checkSkillsJunction(), findStrayAgentMemoryDbs() (+25 more)
+Cohesion: 0.10
+Nodes (26): getHomeDir(), normalizePathForCompare(), readJsonSafe(), checkDotEnv(), checkMemoryDb(), checkMemoryFreshness(), checkSkillsJunction(), collectPreferenceFiles() (+18 more)
 
 ### Community 5 - "connectSSE"
 Cohesion: 0.07
-Nodes (59): applyParamDefaults(), applyParamValue(), applySavedSessionMeta(), buildParamsPanel(), checkpointPayload(), clampVariantIndex(), clearHandled(), closedClipPath() (+51 more)
+Nodes (67): applyParamDefaults(), applyParamValue(), applySavedSessionMeta(), clampVariantIndex(), clearHandled(), closedClipPath(), commitAcceptedVariantToDom(), completeParameterGenerationIfReady() (+59 more)
 
 ### Community 6 - "steps"
-Cohesion: 0.10
-Nodes (28): name, runs-on, steps, timeout-minutes, name, runs-on, steps, timeout-minutes (+20 more)
+Cohesion: 0.06
+Nodes (41): concurrency, cancel-in-progress, group, name, runs-on, steps, timeout-minutes, name (+33 more)
 
 ### Community 7 - "compilerOptions"
 Cohesion: 0.10
@@ -409,56 +414,56 @@ Cohesion: 0.13
 Nodes (6): copilot_package(), test_copilot_native_offline_discovery(), test_copilot_prior_reports_require_explicit_stage_input(), test_copilot_profiles_use_canonical_read_only_reviewers(), test_copilot_relocated_resources(), test_vscode_copilot_workspace_settings()
 
 ### Community 12 - "mcp.json"
-Cohesion: 0.29
-Nodes (6): MEMORY_DB_PATH, agent-memory-mcp, cmd.exe, agent-memory, caveman, context7
+Cohesion: 0.25
+Nodes (8): MEMORY_DB_PATH, agent-memory-mcp, cmd.exe, agent-memory, caveman, context7, playwright, playwright-mcp
 
 ### Community 15 - "verify"
 Cohesion: 0.11
-Nodes (18): EvidenceError, _identifier(), _interval(), _nonempty_file_output(), _object(), _path(), verify(), test_relative_reads_resolve_file_uri_working_directory() (+10 more)
+Nodes (18): EvidenceError, _identifier(), _interval(), main(), _nonempty_file_output(), _object(), _path(), verify() (+10 more)
 
 ### Community 16 - "learning-graph.ts"
 Cohesion: 0.06
-Nodes (70): checkMemoryFreshness(), AgentMemoryClient, AgentMemoryClientOptions, asRecord(), JsonRpcResponse, normalizeEntry(), normalizeTags(), parseToolPayload() (+62 more)
+Nodes (64): AgentMemoryClient, AgentMemoryClientOptions, asRecord(), JsonRpcResponse, normalizeEntry(), normalizeTags(), parseToolPayload(), addEdge() (+56 more)
 
 ### Community 17 - "analysis"
 Cohesion: 0.08
 Nodes (23): name, permissions, runs-on, steps, timeout-minutes, jobs, analysis, name (+15 more)
 
 ### Community 18 - "ref_node_fs"
-Cohesion: 0.05
-Nodes (32): dist, server, site, types, results, analytics, page(), script (+24 more)
+Cohesion: 0.07
+Nodes (22): results, analytics, page(), script, source, script, source, assert (+14 more)
 
 ### Community 19 - "test_pr_triage_review.py"
 Cohesion: 0.05
 Nodes (7): test_call_gemini_json_filters_thought_parts_and_retries_429(), test_call_gemini_with_fallback_handles_pool_errors_timeouts_and_auth_fast_fail(), test_deterministic_claude_bundle_parity_catches_drift_and_ignores_design_docs(), test_plan_pr_review_guards_missing_key_stale_sha_and_two_pass_flow(), test_plan_pr_review_promotes_working_fallback_model_for_pass_2(), test_pr_template_verification(), test_repo_inventory_and_false_positive_filter_prevent_pr_410_regressions()
 
 ### Community 20 - "guardrails-core.ts"
-Cohesion: 0.07
-Nodes (47): evaluatePostToolHook(), evaluatePreToolHook(), evaluateStopHook(), HOOK_TOOL_NAMES, HookDecision, isCliEntry(), mapHookToolName(), PostToolDecision (+39 more)
-
-### Community 21 - "setLiveState"
 Cohesion: 0.06
-Nodes (96): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponentInjection(), applyEditing(), beginNewLiveConfiguration(), buildInsertPlaceholderSnapshotFromDom(), buildLocatorForLeaf(), buildPickedAnchorSnapshot() (+88 more)
+Nodes (58): AiTownGuardrailsPlugin(), applyToolExecuteAfter, checkToolExecuteBefore, core, CORE_RELATIVE, detectGitCheckoutKind, isSecretTargetPath, redactSecrets (+50 more)
+
+### Community 21 - "connectSSE"
+Cohesion: 0.06
+Nodes (73): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponentInjection(), applyOriginalAttrsToSvelteAnchor(), cleanup(), clearMountErrorCard(), clearScrollY(), clearSession() (+65 more)
 
 ### Community 22 - "test_packaging.py"
 Cohesion: 0.14
 Nodes (24): source(), test_archive_claimed_after_preflight_is_not_overwritten(), test_bundles_readme_images(), test_claude_agent_reference_forms(), test_failed_build_removes_only_its_output(), test_failure_after_linking_removes_new_archive(), test_incomplete_source_fails_before_output(), test_reads_manifests_as_utf8() (+16 more)
 
 ### Community 23 - "common.ts"
-Cohesion: 0.06
-Nodes (79): createContextProvider(), readPreferenceDocs(), formatPersonalContextMarkdown(), readOptionalText(), resolvePrefsRoot(), stripTemplateComments(), truncateBounded(), applyCliOverrides() (+71 more)
+Cohesion: 0.08
+Nodes (57): applyCliOverrides(), conflictReport, ensureDirJunction(), ensureEnvFile(), ensureLocalConfig(), ensurePreferenceTemplates(), ensureSkillsJunction(), opts (+49 more)
 
 ### Community 24 - "getRootDir"
-Cohesion: 0.28
-Nodes (9): createRuntimeAdapter(), probe(), requireSession(), resolveActiveRuntime(), spawnShell(), extractPipeErrorMessage(), formatManualCommand(), parseJsonSafe() (+1 more)
+Cohesion: 0.09
+Nodes (35): createContextProvider(), readPreferenceDocs(), formatPersonalContextMarkdown(), readOptionalText(), resolvePrefsRoot(), stripTemplateComments(), truncateBounded(), createRuntimeAdapter() (+27 more)
 
 ### Community 25 - "prepare_release.py"
-Cohesion: 0.12
-Nodes (8): install(), name(), _populate(), build(), prepare(), version_for_tag(), main(), main()
+Cohesion: 0.14
+Nodes (7): install(), name(), _populate(), build(), prepare(), version_for_tag(), main()
 
 ### Community 26 - "test_harnesses.py"
 Cohesion: 0.08
-Nodes (19): installed(), test_host_rule_and_guide_keep_failure_and_artifact_contracts(), test_installed_cursor_native_loader(), test_manifest_selects_native_adapters(), test_relocated_package_keeps_all_canonical_resources(), test_reviewers_use_canonical_personas(), frontmatter(), read_json() (+11 more)
+Nodes (20): installed(), test_host_rule_and_guide_keep_failure_and_artifact_contracts(), test_installed_cursor_native_loader(), test_manifest_selects_native_adapters(), test_relocated_package_keeps_all_canonical_resources(), test_reviewers_use_canonical_personas(), frontmatter(), read_json() (+12 more)
 
 ### Community 27 - "test_opencode_adapter.py"
 Cohesion: 0.13
@@ -469,8 +474,8 @@ Cohesion: 0.09
 Nodes (26): applyCompactionContext, applyToolExecuteAfter, checkToolExecuteBefore, containsSecrets, core, CORE_RELATIVE, detectGitCheckoutKind, extractToolPaths (+18 more)
 
 ### Community 29 - "syncPageChatFocus"
-Cohesion: 0.07
-Nodes (55): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), buildSteerProcessingDots(), buildSteerQueueHint(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat() (+47 more)
+Cohesion: 0.08
+Nodes (52): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), buildSteerProcessingDots(), buildSteerQueueHint(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat() (+44 more)
 
 ### Community 30 - "test_claude_traces.py"
 Cohesion: 0.20
@@ -482,15 +487,15 @@ Nodes (53): ae(), be(), bt(), Ce(), Ct(), de(), dt(), _e() (+45 more)
 
 ### Community 32 - "town-loop.ts"
 Cohesion: 0.10
-Nodes (40): appendEvent(), checkEventLog(), EventLogCheck, getEventLogPath(), readEvents(), TownEvent, LOCK_WAIT_BUF, LockOptions (+32 more)
+Nodes (42): checkEventLogHealth(), checkTownLoopState(), appendEvent(), checkEventLog(), EventLogCheck, getEventLogPath(), readEvents(), TownEvent (+34 more)
 
 ### Community 33 - "json"
-Cohesion: 0.13
-Nodes (13): assert_child_probe(), test_native_reviewer_isolation(), trace_directory(), assert_isolated_spawns(), child_traces(), cli(), installed_plugin(), read_trace() (+5 more)
+Cohesion: 0.10
+Nodes (14): main(), do_POST(), tool_call(), main(), assert_isolated_spawns(), child_traces(), cli(), installed_plugin() (+6 more)
 
 ### Community 34 - "el"
-Cohesion: 0.08
-Nodes (52): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+44 more)
+Cohesion: 0.07
+Nodes (54): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+46 more)
 
 ### Community 35 - "scope-advisory"
 Cohesion: 0.09
@@ -513,8 +518,8 @@ Cohesion: 0.09
 Nodes (22): concurrency, cancel-in-progress, group, jobs, report, name, on, schedule (+14 more)
 
 ### Community 40 - "review.md"
-Cohesion: 0.06
-Nodes (29): Bootstrap Orchestrator Persona, Core Directives, Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit) (+21 more)
+Cohesion: 0.05
+Nodes (35): Bootstrap Orchestrator Persona, Core Directives, Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit) (+27 more)
 
 ### Community 41 - "Claude release-branch distribution"
 Cohesion: 0.05
@@ -526,7 +531,7 @@ Nodes (27): Acceptance and release procedure, Failure handling and alternatives,
 
 ### Community 43 - "check-docs.mjs"
 Cohesion: 0.11
-Nodes (21): dependencies, @astrojs/markdown-remark@^7.3.10, @material/web@2.5.0, remark-gfm@^4.0.1, remark-parse@^11.0.0, remark-stringify@^11.0.0, unified@^11.0.5, exported (+13 more)
+Nodes (22): remark-gfm@^4.0.1, remark-parse@^11.0.0, remark-stringify@^11.0.0, unified@^11.0.5, exported, fixtureTree, imageTree, markdownProcessor (+14 more)
 
 ### Community 44 - "report.ts"
 Cohesion: 0.16
@@ -536,13 +541,13 @@ Nodes (18): redact(), DEFAULT_SECRET_PATTERNS, escapeRe(), normalizePath(), patc
 Cohesion: 0.11
 Nodes (9): @astrojs/starlight@^0.43.1, Props, path, footer, sidebar, canonical, ogImage, Props (+1 more)
 
-### Community 46 - "egm/README.md"
-Cohesion: 0.15
-Nodes (12): Antigravity CLI, ChatGPT and Codex desktop, Choose a skill, Claude Code, Codex CLI, Contribute, How it works, Install (+4 more)
+### Community 46 - "setLiveState"
+Cohesion: 0.10
+Nodes (60): applyEditing(), beginNewLiveConfiguration(), cancelEditing(), cancelEditingToPicking(), cancelInsertConfigure(), cleanupAcceptedSession(), clearAnnotations(), clearInsertPicking() (+52 more)
 
-### Community 47 - "check-docs.mjs"
+### Community 47 - "dependencies"
 Cohesion: 0.18
-Nodes (9): astro@^7.4.13, collections, remarkRepositoryLinks(), repositoryLink(), root, transformRepositoryMarkdown(), visit(), GET() (+1 more)
+Nodes (10): dependencies, astro@^7.4.13, @astrojs/markdown-remark@^7.3.10, @material/web@2.5.0, starlight-llms-txt@^0.12.0, collections, astro, @astrojs/markdown-remark (+2 more)
 
 ### Community 48 - "TRIZ Integration in EGM Plugin"
 Cohesion: 0.06
@@ -550,47 +555,47 @@ Nodes (36): 1. `agents/inventive_catalyst.md` (Create), 1. Hallucinating Contrad
 
 ### Community 49 - "README.md"
 Cohesion: 0.06
-Nodes (34): 1.1 The Problem, 1.2 Overview & The "Peanuts and Hay" Metaphor, 1.3 Goals, 1.4 Non-Goals, 1.5 Critical User Journeys (CUJs), 1. Overview & Problem Statement, 2.1 Swarm Architecture & Roles, 2.2.1 Worker Return Interface Schema (+26 more)
+Nodes (32): 1.1 The Problem, 1.2 Overview & The "Peanuts and Hay" Metaphor, 1.3 Goals, 1.4 Non-Goals, 1.5 Critical User Journeys (CUJs), 1. Overview & Problem Statement, 3.1 Single-Agent Flat Crawler, 3.2 Direct Reuse of `growing-peanuts-and-hay` Skill (+24 more)
 
 ### Community 50 - "Any"
+Cohesion: 0.15
+Nodes (6): format_inline_comment_body(), main(), _neutralize_bare_mentions(), parse_fallback_models(), sanitize_comment_body(), _write_github_output()
+
+### Community 51 - "barPaletteForTheme"
 Cohesion: 0.13
-Nodes (5): is_claude_bundled_source_path(), main(), _matches_bundle_glob(), parse_fallback_models(), _write_github_output()
+Nodes (22): agentHasWorkInFlight(), agentStatusText(), barPaletteForTheme(), brandMarkSvg(), buildParamsPanel(), designPanelCss(), detectPageTheme(), ensureAgentPollTooltip() (+14 more)
 
-### Community 51 - "initGlobalBar"
-Cohesion: 0.08
-Nodes (41): agentHasWorkInFlight(), agentStatusText(), applyLiveBarPreference(), barPaletteForTheme(), brandMarkSvg(), buildDesignHeader(), cursorForInsertAxis(), designPanelCss() (+33 more)
-
-### Community 52 - "ai-town-kilo-guardrails.ts"
-Cohesion: 0.23
-Nodes (11): AiTownGuardrailsPlugin(), applyToolExecuteAfter, checkToolExecuteBefore, core, CORE_RELATIVE, detectGitCheckoutKind, isSecretTargetPath, redactSecrets (+3 more)
+### Community 52 - "manifest.ts"
+Cohesion: 0.16
+Nodes (15): checkManagedManifest(), buildManifest(), checkManifest(), getManagedFiles(), hashFile(), loadManifest(), MANAGED_DIRS, MANAGED_ROOT_FILES (+7 more)
 
 ### Community 53 - "README.md"
-Cohesion: 0.10
-Nodes (17): Core Principle, Feature Specification Standard, Requirements (Non-Exhaustive Examples), Risks & Limits, The Alternatives Rule, Core Principle, Implementation Readiness Standard, Phasing & Checkpoints (+9 more)
+Cohesion: 0.06
+Nodes (26): Core Principle, Feature Specification Standard, Requirements (Non-Exhaustive Examples), Risks & Limits, The Alternatives Rule, Core Principle, Heilmeier Catechism Standard, Requirements (The Catechism Questions) (+18 more)
 
 ### Community 54 - "updates"
 Cohesion: 0.11
 Nodes (17): patterns, default-days, actions, site, dependency-name, versions, interval, patterns (+9 more)
 
-### Community 55 - "egm/agents/structural.md"
+### Community 55 - "runpy"
 Cohesion: 0.20
-Nodes (9): Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit), Instructions, Output Format (+1 more)
+Nodes (5): assert_child_probe(), test_native_reviewer_isolation(), trace_directory(), test_relative_reads_resolve_file_uri_working_directory(), test_successful_reads_requires_native_trace_evidence()
 
 ### Community 56 - "new-work.md"
 Cohesion: 0.06
-Nodes (28): Recommended Actions, Craft (deprecated alias), Apply, Live-mode signature params, Set the spatial thesis, Two isolated assessments, Verify, Visitor mode (+20 more)
+Nodes (30): 1. Accessibility (VoiceOver / TalkBack), 2. Performance, 3. Appearance & Theming, 4. Platform Conformance (CRITICAL), 5. Adaptivity, Diagnostic Scan, Recommended Actions, Craft (deprecated alias) (+22 more)
 
 ### Community 57 - "README.md"
-Cohesion: 0.17
-Nodes (5): Declined Directions, EGM Design Specifications, Shared runtime resources, Detect Drift In Designs and Code, Test Plan: EGM Drift Report Skill
+Cohesion: 0.19
+Nodes (4): Declined Directions, EGM Design Specifications, Detect Drift In Designs and Code, Test Plan: EGM Drift Report Skill
 
 ### Community 58 - "EGM workflow router"
 Cohesion: 0.07
 Nodes (28): Action overrides and phase triggers, Alternatives Considered, Always-on activation or host-specific routers, Couple the router to the ChatGPT web release, Critical User Journeys (CUJs), Detailed Implementation Plan, EGM workflow router, Explicit choice or ambiguous state (+20 more)
 
 ### Community 59 - "site/package.json"
-Cohesion: 0.14
-Nodes (16): starlight-llms-txt@^0.12.0, description, devDependencies, @astrojs/check@^0.9.12, puppeteer-core@25.18.1, typescript@^6.0.3, engines, node (+8 more)
+Cohesion: 0.16
+Nodes (14): description, devDependencies, @astrojs/check@^0.9.12, puppeteer-core@25.18.1, typescript@^6.0.3, engines, node, typescript (+6 more)
 
 ### Community 60 - "EGM in Chat: a document-first skill for chat hosts"
 Cohesion: 0.07
@@ -618,7 +623,7 @@ Nodes (10): Props, native, trigger, classes, Props, classes, Props, paths (+2 mo
 
 ### Community 66 - "Responsive Design"
 Cohesion: 0.08
-Nodes (25): Assess Adaptation Challenge, Breakpoints: Content-Driven, Content Adaptation, Desktop Adaptation (Mobile → Desktop), Detect Input Method, Not Just Screen Size, Email Adaptation (Web → Email), Implement Adaptations, Layout Adaptation Patterns (+17 more)
+Nodes (22): Assess Adaptation Challenge, Content Adaptation, Desktop Adaptation (Mobile → Desktop), Email Adaptation (Web → Email), Implement Adaptations, Layout Adaptation Techniques, Mobile Adaptation (Desktop → Mobile), Adaptation Strategies (+14 more)
 
 ### Community 67 - "scenarios"
 Cohesion: 0.12
@@ -645,24 +650,24 @@ Cohesion: 0.08
 Nodes (22): Apply at system scale, Audit before choosing, Choose a strategy, Contrast and perception, Live-mode signature params, Verify, Visitor mode, Cleanup (+14 more)
 
 ### Community 73 - "SKILL.md"
-Cohesion: 0.10
-Nodes (15): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat, Craft floor, Refuse, Verify (+7 more)
+Cohesion: 0.09
+Nodes (17): Craft floor, Refuse, Verify, Extract Flow, Step 1: Discover the Design System, Step 2: Identify Patterns, Step 3: Plan Extraction, Step 4: Extract & Enrich (+9 more)
 
 ### Community 74 - "document.md"
-Cohesion: 0.08
-Nodes (23): Component translation rules, Narrative mapping, Pitfalls, Scan mode (approach C: auto-extract, then confirm descriptive language), Schema, Seed mode, Step 1: Find the design assets, Step 1: Route through new-work's workshop (+15 more)
+Cohesion: 0.15
+Nodes (13): Component translation rules, Narrative mapping, Scan mode (approach C: auto-extract, then confirm descriptive language), Schema, Step 1: Find the design assets, Step 2: Auto-extract what can be auto-extracted, Step 2b: Stage the frontmatter, Step 3: Ask the user for qualitative language (+5 more)
 
-### Community 75 - "mountSvelteComponentVariant"
-Cohesion: 0.08
-Nodes (37): applyOriginalAttrsToSvelteAnchor(), buildSvelteExpressionTextMap(), buildSveltePropValuesFromLiveElement(), buildSveltePropValuesV2(), cloneWithoutElements(), collectTextNodes(), collectVisibleTexts(), commitAcceptedSvelteComponentToDom() (+29 more)
+### Community 75 - "2. Technical Plan"
+Cohesion: 0.14
+Nodes (14): 2.1 Swarm Architecture & Roles, 2.2.1 Worker Return Interface Schema, 2.2 Agent Reporting & Context Contracts, 2.3 Directory Filtering & Classification Rules, 2.4 Document Templates, 2.5 Execution Pipeline, 2.6 Processing Tools, 2.7 Incremental Sentinel-Block Upsert Architecture (+6 more)
 
 ### Community 76 - "plugin.json"
 Cohesion: 0.20
 Nodes (9): author, name, description, homepage, license, name, repository, $schema (+1 more)
 
 ### Community 77 - "handleManualEditActivity"
-Cohesion: 0.16
-Nodes (27): clearStoredManualApplyState(), fetchPendingCount(), handleManualEditActivity(), hasTextRows(), check(), hidePendingApplyDock(), manualApplyLoadingText(), manualApplyStateKey() (+19 more)
+Cohesion: 0.19
+Nodes (24): clearStoredManualApplyState(), fetchPendingCount(), handleManualEditActivity(), hidePendingApplyDock(), manualApplyLoadingText(), manualApplyStateKey(), manualEditEventForCurrentPage(), numberOrNull() (+16 more)
 
 ### Community 78 - "onboard.md"
 Cohesion: 0.09
@@ -777,8 +782,8 @@ Cohesion: 0.17
 Nodes (11): code_review, comment_severity_threshold, disable, max_review_comments, pull_request_opened, have_fun, ignore_patterns, code_review (+3 more)
 
 ### Community 106 - "onAnnotDown"
-Cohesion: 0.12
-Nodes (26): applyPlaceholderDimensions(), beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), buildPlaceholderResizeHandles(), cancelEditingPin(), clampPlaceholderSize(), cursorForPlaceholderEdge() (+18 more)
+Cohesion: 0.15
+Nodes (21): applyPlaceholderDimensions(), beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), cancelEditingPin(), clampPlaceholderSize(), finalizeEditingPin(), initAnnotOverlay() (+13 more)
 
 ### Community 107 - "Tracing"
 Cohesion: 0.12
@@ -788,9 +793,9 @@ Nodes (16): 1. Start Tracing Before the Problem, 2. Clean Up Old Traces, Analyzi
 Cohesion: 0.21
 Nodes (5): classify(), report(), assert, input, { test }
 
-### Community 109 - "doctor.md"
-Cohesion: 0.25
-Nodes (7): Monorepo notes, Opting out of the boot check, Step 1: Run the pass, Step 2: Act by severity, Step 3: Deprecated fields are binding, Step 4: Do not overclaim on truth drift, What this owns, and what it does not
+### Community 109 - "document.md"
+Cohesion: 0.18
+Nodes (10): Pitfalls, Seed mode, Step 1: Route through new-work's workshop, Step 2: Write seed DESIGN.md, Step 3: Confirm, Style guidelines, The frontmatter: token schema, The markdown body: eight sections (canonical order) (+2 more)
 
 ### Community 110 - "ai-town Architectural Evolution: LifeOS + HERDR (Phase 0 Audit)"
 Cohesion: 0.12
@@ -822,7 +827,7 @@ Nodes (16): 1. Read the screenshot (if present), 2. Wrap the element, 3. Load th
 
 ### Community 117 - "force_manual"
 Cohesion: 0.18
-Nodes (11): default, description, required, type, force_manual, pr_number, workflow_dispatch, description (+3 more)
+Nodes (11): default, description, required, type, force_manual, on, pull_request_target, workflow_dispatch (+3 more)
 
 ### Community 118 - "tests.yml"
 Cohesion: 0.18
@@ -993,16 +998,16 @@ Cohesion: 0.20
 Nodes (9): Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit), Instructions, Output Format (+1 more)
 
 ### Community 160 - "implementation_readiness.md"
-Cohesion: 0.17
-Nodes (9): build_clean_handoff_plan(), classify_review_depth(), evaluate_sweep_gate(), GateDecision, _is_bot_actor(), _is_trusted_human_reviewer(), needs_maintainer_assignment(), should_post_findings() (+1 more)
+Cohesion: 0.20
+Nodes (8): build_clean_handoff_plan(), classify_review_depth(), evaluate_sweep_gate(), GateDecision, _is_bot_actor(), _is_trusted_human_reviewer(), needs_maintainer_assignment(), validate_pr_template()
 
 ### Community 161 - "style.md"
 Cohesion: 0.20
 Nodes (9): Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit), Instructions, Output Format (+1 more)
 
 ### Community 162 - "build"
-Cohesion: 0.33
-Nodes (6): outputs, runs-on, timeout-minutes, build, commit, tag
+Cohesion: 0.22
+Nodes (9): outputs, permissions, runs-on, timeout-minutes, build, commit, tag, attestations (+1 more)
 
 ### Community 163 - "EGM Drift Detection Protocol (Living Specifications & Code Synchronization)"
 Cohesion: 0.20
@@ -1113,8 +1118,8 @@ Cohesion: 0.25
 Nodes (7): 1. Pin the fixed point, 2. Identify the spec source, 3. Identify the standards sources, 4. Spawn both sub-agents in parallel, 5. Aggregate, Process, Why two axes
 
 ### Community 190 - "draft"
-Cohesion: 0.40
-Nodes (5): if, needs, runs-on, timeout-minutes, draft
+Cohesion: 0.25
+Nodes (8): if, needs, permissions, runs-on, timeout-minutes, draft, actions, contents
 
 ### Community 191 - "Android platform"
 Cohesion: 0.25
@@ -1128,9 +1133,9 @@ Nodes (8): 1. Impatient Power User: "Alex", 2. Confused First-Timer: "Jordan", 3
 Cohesion: 0.25
 Nodes (8): BUNDLE_PATH, GH_REPO, GH_TOKEN, PREVIOUS_COMMIT, RELEASE_TAG, SOURCE_COMMIT, WORKFLOW_REF, env
 
-### Community 194 - "Extract Flow"
-Cohesion: 0.25
-Nodes (7): Extract Flow, Step 1: Discover the Design System, Step 2: Identify Patterns, Step 3: Plan Extraction, Step 4: Extract & Enrich, Step 5: Migrate, Step 6: Document
+### Community 194 - "Responsive Design"
+Cohesion: 0.20
+Nodes (10): Breakpoints: Content-Driven, Detect Input Method, Not Just Screen Size, Layout Adaptation Patterns, Mobile-First: Write It Right, Picture Element for Art Direction, Responsive Design, Responsive Images: Get It Right, Safe Areas: Handle the Notch (+2 more)
 
 ### Community 195 - "Advanced Mocking with run-code"
 Cohesion: 0.25
@@ -1144,9 +1149,9 @@ Nodes (8): run, ASTRO_TELEMETRY_DISABLED, site-validation, working-directory, de
 Cohesion: 0.25
 Nodes (7): AI-Town Guardrails, Curator Safety, Learning Graph, Loop, Quality Bar, Self-Learning, Tier 3 Memory Rules
 
-### Community 198 - "adapt.native.md"
-Cohesion: 0.25
-Nodes (7): Adaptation Strategies, Assess Adaptation Challenge, Implement & Verify, Orientation & foldables, Phone → Tablet (iPad / large screens), Platform → platform (iOS ↔ Android), Web → native (porting a website or web app)
+### Community 198 - "plan_pr_review"
+Cohesion: 0.32
+Nodes (5): _github_paginate(), _github_request_json(), plan_pr_review(), resolve_pr_number(), should_post_findings()
 
 ### Community 200 - "TELOS"
 Cohesion: 0.29
@@ -1188,17 +1193,13 @@ Nodes (6): globToRegex(), matchesScope(), normalizeIgnoreRule(), normalizeIgnore
 Cohesion: 0.29
 Nodes (6): Phase 0 — Preflight & Context Recall, Phase 1 — Analyze & Plan, Phase 2 — Dispatch & Supervise, Phase 3 — Problem-Loop & Assistance Protocol (`ASSIST`), Phase 4 — Verify, Refresh Graph, Learn & Close, Town Auto (Autonomous Execution Loop)
 
-### Community 210 - "on"
+### Community 210 - "capture.mjs"
 Cohesion: 0.29
-Nodes (7): on, pull_request, push, workflow_dispatch, paths, branches, paths
+Nodes (4): dist, server, site, types
 
 ### Community 211 - "pr-triage-review.yml"
-Cohesion: 0.18
-Nodes (10): concurrency, cancel-in-progress, group, jobs, name, on, pull_request_target, permissions (+2 more)
-
-### Community 212 - "pathlib"
-Cohesion: 0.09
-Nodes (6): discovered_skills(), repo_root(), test_tables_have_no_multiline_continuation_rows(), test_skill_body_fits_antigravity(), test_implementation_readiness_standard_defines_file_boundary_handoff(), test_style_goldfish_defines_defensive_prose_calibration_actions()
+Cohesion: 0.29
+Nodes (6): concurrency, cancel-in-progress, group, jobs, name, permissions
 
 ### Community 213 - "steps"
 Cohesion: 0.33
@@ -1248,9 +1249,9 @@ Nodes (6): interface, brand_color, display_name, icon_large, icon_small, short_d
 Cohesion: 0.29
 Nodes (6): interface, brand_color, display_name, icon_large, icon_small, short_description
 
-### Community 225 - "format_inline_comment_body"
-Cohesion: 0.33
-Nodes (3): format_inline_comment_body(), _neutralize_bare_mentions(), sanitize_comment_body()
+### Community 225 - "load_repo_config"
+Cohesion: 0.40
+Nodes (3): load_repo_config(), _parse_config_stdlib(), RepoReviewConfig
 
 ### Community 226 - "LearningError"
 Cohesion: 0.29
@@ -1266,11 +1267,11 @@ Nodes (3): build_pass1_prompt(), build_pass2_disproof_prompt(), _wrap_untrusted_
 
 ### Community 230 - "plan_pr_review"
 Cohesion: 0.13
-Nodes (10): check_claude_bundle_parity(), effective_blob_sha(), collect_repo_inventory(), _git_blob_sha(), load_claude_bundle_globs(), load_repo_config(), _parse_config_stdlib(), parse_valid_right_lines() (+2 more)
+Nodes (8): check_claude_bundle_parity(), effective_blob_sha(), collect_repo_inventory(), _git_blob_sha(), is_claude_bundled_source_path(), load_claude_bundle_globs(), _matches_bundle_glob(), parse_valid_right_lines()
 
 ### Community 231 - "_urlopen_json_with_retry"
-Cohesion: 0.20
-Nodes (6): call_gemini_json(), _github_paginate(), _github_request_json(), resolve_pr_number(), _retry_delay_seconds(), _urlopen_json_with_retry()
+Cohesion: 0.33
+Nodes (3): call_gemini_json(), _retry_delay_seconds(), _urlopen_json_with_retry()
 
 ### Community 232 - "ci"
 Cohesion: 0.33
@@ -1344,13 +1345,9 @@ Nodes (5): interface, display_name, short_description, policy, allow_implicit_in
 Cohesion: 0.18
 Nodes (6): build_review_payload(), _coerce_positive_line(), _extract_concrete_repo_paths(), filter_false_positive_findings(), _format_fallback_bullet(), normalize_findings()
 
-### Community 250 - "Diagnostic Scan"
+### Community 251 - "bolder.md"
 Cohesion: 0.33
-Nodes (6): 1. Accessibility (VoiceOver / TalkBack), 2. Performance, 3. Appearance & Theming, 4. Platform Conformance (CRITICAL), 5. Adaptivity, Diagnostic Scan
-
-### Community 251 - "permissions"
-Cohesion: 0.33
-Nodes (6): permissions, permissions, actions, attestations, contents, id-token
+Nodes (5): Before you finish, Scope is sovereign, The amplification, The skeleton test, Why it reads flat
 
 ### Community 253 - "Profile / Personalization"
 Cohesion: 0.33
@@ -1372,9 +1369,9 @@ Nodes (5): ACTIONLINT_SHA256, ACTIONLINT_VERSION, NEEDS_JSON, PUBLIC_GA_MEASUREM
 Cohesion: 0.40
 Nodes (5): on, pull_request, push, types, branches
 
-### Community 258 - "Re-Implementation Standard"
+### Community 258 - "Visualize: Direction Comps & Asset Production"
 Cohesion: 0.33
-Nodes (5): Core Principle, Re-Implementation Standard, Requirements (Non-Exhaustive Examples), Scope of Detail, The Zero-Assumption Rule
+Nodes (5): After approval: the comp becomes a spec, Generate three compositional options, One approval point, Plates and provenance, Visualize: Direction Comps & Asset Production
 
 ### Community 259 - "/impeccable hooks"
 Cohesion: 0.33
@@ -1384,17 +1381,29 @@ Nodes (6): Constraints, Failure modes, Flow, /impeccable hooks, Routing, Triage 
 Cohesion: 0.20
 Nodes (9): Audit Vectors:, Core Mandates (Universal Goldfish Context), IF Mode: BRAINSTORM, IF Mode: BRAINSTORM (Upstream Concept Ideation), IF Mode: REVIEW, IF Mode: REVIEW (Document Audit), Instructions, Output Format (+1 more)
 
+### Community 262 - "enableInlineEdit"
+Cohesion: 0.40
+Nodes (5): collectEditableTextRows(), visit(), enableInlineEdit(), onInlineInput(), wrapMixedContentTextNodes()
+
+### Community 263 - "pr_number"
+Cohesion: 0.50
+Nodes (4): pr_number, description, required, type
+
 ### Community 264 - "interface"
 Cohesion: 0.50
 Nodes (3): interface, display_name, short_description
+
+### Community 266 - "Persuade and Experience"
+Cohesion: 0.50
+Nodes (3): Comps, Directions, Persuade and Experience
 
 ### Community 267 - "English Output Guidelines"
 Cohesion: 0.33
 Nodes (3): build_diff_context(), _diff_sort_key(), is_ignored_path()
 
-### Community 268 - "subprocess"
-Cohesion: 0.13
-Nodes (11): concurrency, cancel-in-progress, group, name, permissions, contents, main(), do_POST() (+3 more)
+### Community 268 - "Read"
+Cohesion: 0.50
+Nodes (3): Comps, Directions, Read
 
 ### Community 274 - "Town Memory - Learnings"
 Cohesion: 0.40
@@ -1509,28 +1518,28 @@ Cohesion: 0.50
 Nodes (3): Included shared skills, Shared Skills, Skill locations
 
 ### Community 332 - "createLiveBrowserDomHelpers"
-Cohesion: 0.17
-Nodes (10): createLiveBrowserDomHelpers(), cssId(), liveUiRoot(), makeFrozenAnchor(), own(), pickable(), rectIsUsableAnchor(), uiAppend() (+2 more)
+Cohesion: 0.16
+Nodes (11): createLiveBrowserDomHelpers(), cssId(), liveUiRoot(), makeFrozenAnchor(), own(), pickable(), rectIsUsableAnchor(), uiAppend() (+3 more)
 
 ## Knowledge Gaps
-- **13 isolated node(s):** `agent-memory-mcp`, `MEMORY_DB_PATH`, `cmd.exe`, `../../../skills/egm-bootstrap/assets/icon.svg?url`, `../../../skills/egm-brainstorm/assets/icon.svg?url` (+8 more)
+- **13 isolated node(s):** `agent-memory-mcp`, `MEMORY_DB_PATH`, `playwright-mcp`, `../../../skills/egm-bootstrap/assets/icon.svg?url`, `../../../skills/egm-brainstorm/assets/icon.svg?url` (+8 more)
   These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 2507 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **69 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **73 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `@astrojs/starlight` connect `Base.astro` to `Symbol.astro`, `site/package.json`, `check-docs.mjs`?**
+- **Why does `@astrojs/starlight` connect `Base.astro` to `Symbol.astro`, `site/package.json`, `dependencies`?**
   _High betweenness centrality (0.004) - this node is a cross-community bridge._
-- **What connects `agent-memory-mcp`, `MEMORY_DB_PATH`, `cmd.exe` to the rest of the system?**
+- **What connects `agent-memory-mcp`, `MEMORY_DB_PATH`, `playwright-mcp` to the rest of the system?**
   _13 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `deploy` be split into smaller, more focused modules?**
   _Cohesion score 0.045454545454545456 - nodes in this community are weakly interconnected._
+- **Why does `EGM Setup & Workflow Guide` connect `EGM Setup & Workflow Guide` to `README.md`?**
+  _High betweenness centrality (0.004) - this node is a cross-community bridge._
 - **Should `doctor.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.05314009661835749 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.056025369978858354 - nodes in this community are weakly interconnected._
+- **Why does `Reference Material` connect `Heuristics Scoring Guide` to `Persona-Based Design Testing`, `critique.md`, `Cognitive Load Assessment`?**
+  _High betweenness centrality (0.004) - this node is a cross-community bridge._
 - **Should `project-context.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.09523809523809523 - nodes in this community are weakly interconnected._
-- **Should `live-browser.js` be split into smaller, more focused modules?**
-  _Cohesion score 0.029483282674772036 - nodes in this community are weakly interconnected._
-- **Should `scan-conflicts.ts` be split into smaller, more focused modules?**
-  _Cohesion score 0.09009009009009009 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.09747899159663866 - nodes in this community are weakly interconnected._

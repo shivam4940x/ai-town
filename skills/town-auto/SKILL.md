@@ -21,6 +21,7 @@ When the user gives a task to the configured **`master`**, run end-to-end in aut
 
 1. Allocate a sequential task ID: `bun scripts/town-loop.ts next-id`.
 2. Decompose into waves respecting the **Single-Writer Rule** (separate `git worktree` for parallel writers) and the **Token Economy Fanout Gate**:
+   - **Reuse check first (§4.12):** run `hc ls --table` + `bun scripts/town-status.ts` and map each planned wave to an existing pane. Prefer re-tasking an idle/`done` pane over spawning; record `Reuse: <pane-id>` or `New spawn: <reason>` in the plan. Never plan a second worker for a task that already has one.
    - **Default (Lean):** Run 1 external `hc` harness worker at a time (`pi`/`kilo`/`opencode`) or work directly when small.
    - **Parallel Fanout (Only if requested or user-approved):** Invoke `skills/multi-agent-fanout/SKILL.md` for parallel `scout` / `egm-*` / worktree `builder` waves.
    - **Wave 1 (Recon):** Read-only `scout` pane (or `research` subagent if web/MCP needed) when unknown territory.
@@ -37,7 +38,7 @@ When the user gives a task to the configured **`master`**, run end-to-end in aut
    ```sh
    bun scripts/town-loop.ts start --id <id> --role <role> --harness <harness> --pane <name> --goal "<short goal>" [--worktree <path>]
    ```
-4. Spawn workers via `hc` (use direct argv on Windows where `sh` is absent from PATH, e.g. `pi --tools read,bash,grep,find,ls`, `opencode --auto`, `kilo --auto`; or use `hc` templates where `sh` is available):
+4. Spawn workers via `hc` — **reuse first:** if `hc ls --table` shows a fitting idle/`done` pane (same task, repo, role), hand it the brief with `hc send` and skip the spawn. Only use `hc run` below when no live pane fits, and record the reason in the plan. (Use direct argv on Windows where `sh` is absent from PATH, e.g. `pi --tools read,bash,grep,find,ls`, `opencode --auto`, `kilo --auto`; or use `hc` templates where `sh` is available):
    ```sh
    hc run --bg --name <worker> --cwd <repo-or-worktree> <harness-and-flags...>
    hc wait <worker>
@@ -65,6 +66,6 @@ When Master receives `ASSIST`, or sees `blocked` / `error` in `hc ls`:
 ## Phase 4 — Verify, Refresh Graph, Learn & Close
 
 1. Run final deterministic checks (`test`, `typecheck`, `lint`, `bun scripts/sync-configs.ts --check`, `bun scripts/scan-conflicts.ts --json`).
-2. Dispatch sequential `graph-refresh` scout if repo source/docs changed; record `--graph-refreshed` via `bun scripts/verify-task.ts --id <id> --record --graph-refreshed`.
+2. Dispatch sequential `graph-refresh` scout if repo source/docs changed — reuse an idle refresh pane rather than spawning a new one, and never run two refreshes for the same repo at once; record `--graph-refreshed` via `bun scripts/verify-task.ts --id <id> --record --graph-refreshed`.
 3. Mark tasks complete (`bun scripts/town-loop.ts complete --id <id> --state done`, or `--direct` for trivial direct edits), clean up temporary child panes (`hc kill <t>; hc rm <t>`), and inspect metrics via `bun scripts/town-status.ts`.
 4. Harvest worker learnings (`bun scripts/learning.ts review`), promote verified lessons as `master`/`ops`, and save the final user-facing summary under `temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md`.

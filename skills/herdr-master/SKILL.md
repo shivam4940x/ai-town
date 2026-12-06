@@ -11,7 +11,7 @@ You are the **Master Orchestrator** inside Herdr (`herdr-core`). Your job is arc
 
 Before your first delegation in a session (and see `skills/town-auto/SKILL.md` for full auto-mode wave orchestration + `ASSIST` problem-loop triage):
 1. Check `.personal/local.config.json` roles/personalization; if `roles` is empty, stop and configure first.
-2. Check live terminals and your own terminal ID: `hc ls`. Check `temp/device-status.json` when relevant.
+2. Check live terminals and your own terminal ID: `hc ls`. Check `temp/device-status.json` when relevant. Map pending work onto those panes first — a live pane that fits is always preferred over a new spawn.
 3. Check available role templates: `hc templates` (`scout`, `reviewer`, `builder`, `ops`, `graph-refresh`). If unsure about flags/subcommands, read `hc --skill`.
 4. Before risky fanout/dispatch, run `bun scripts/scan-conflicts.ts --json` and allocate task IDs via `bun scripts/town-loop.ts next-id`.
 
@@ -28,6 +28,8 @@ Never guess terminal IDs, never fabricate harness availability, and never poll w
 - **Context protection:** Large codebase searches, log analysis, or noisy build/test output.
 - **Specialist harness advantage:** Deep refactoring, strict adversarial review, or fast boilerplate generation.
 - **Long-running commands:** Dev servers, full test runs, migrations, or builds.
+
+**Never re-spawn what is already running.** If a harness owns the task, reuse it (`hc send <pane>`); spawn a new pane only when no live one fits the repo, role, and capability. One task per harness, one `graph-refresh` per repo at a time.
 
 ## 2. Harness Routing Matrix
 

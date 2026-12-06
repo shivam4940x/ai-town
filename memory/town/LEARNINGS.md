@@ -1,11 +1,16 @@
 ---
-updated: 2026-12-03
+updated: 2026-12-06
 stale_after_days: 30
 ---
 
 # Town Memory - Learnings
 
 > Durable lessons and improvements shared across all agents. Project memory holds project facts only.
+
+## town
+
+- **2026-12-06 - Editor terminal auto-activation requires the venv to be the *selected* environment** Root cause: the opened workspace root did not contain the venv (e.g. the ALL repo opened the parent `ALL (Account Large Language)` while the venv lives at `backend/api/.venv`, two levels down, and the Python Environments extension searches only `[".venv", "*/.venv"]` by default). The editor then pinned the uv-managed **System** Python (`autoSelectedWorkspacePythonInterpreter-*` / `ms-python.vscode-python-envs:system:WORKSPACE_SELECTED` in `workspaceStorage/<hash>/state.vscdb`); system interpreters have no activation script, so `python-envs.terminal.autoActivationType: "command"` is a silent no-op even with `python.terminal.activateEnvironment: true`. Prevention: put `.vscode/settings.json` in the **folder actually opened**, add `*/*/.venv` to `python-envs.workspaceSearchPaths`, register nested projects in `python-envs.pythonProjects`, set `python.defaultInterpreterPath`/`python.venvPath`, and do a **one-time** `Python: Select Interpreter` because settings cannot override an interpreter pin already stored in workspace state. `python.terminal.activateEnvironment` is legacy and superseded by `python-envs.terminal.autoActivationType`. _(source: live VS Code state inspection, confidence: high)_
+- **2026-12-06 - Trust the graph before manual investigation** Root cause: agents re-derived architecture by grepping and reading files even when a current `graphify-out/graph.json` existed, duplicating work the graph already encoded and burning context. Prevention: treat an existing graph as the source of truth for structure and relationships — answer from `graphify query` / `path` / `explain` / `god-nodes` / `affected` first; read files only for exact line-level content, literal values the graph cannot represent, or when a query returns no match; close genuine gaps by refreshing the graph (subagent-only write) instead of working around them. Codified as `AGENTS.md` guardrail 11. _(source: user directive, confidence: high)_
 
 ## project:gm
 
