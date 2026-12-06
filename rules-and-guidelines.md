@@ -80,6 +80,7 @@ If a task requires permissions outside an agent's assigned role (e.g., a Scout n
     - **Accuracy outranks brevity:** code, file paths, commands, error text, and numbers stay exact; use full sentences where ambiguity or safety requires it — confirmations before destructive/irreversible actions, warnings, and quoted evidence are never compressed into ambiguity. Reports/briefs stay complete and structured; ultra removes repetition, never evidence.
     - **Scope:** agent chat and agent-to-agent handoffs only. Repo code, project documentation, commit messages, and user-requested formats keep their own conventions — ultra never rewrites deliverable style.
     - **Override:** the user may switch a session to normal/full/lite at any time ("normal mode" restores ordinary prose). Caveman voice-plugin sessions persist this same default via `~/.config/caveman/config.json` (`defaultMode: ultra`); the compression layer (`think.mode` = compress/record/pixel) is a separate system and is unaffected. Full contract: `AGENTS.md` guardrail 14, `skills/token-economy/SKILL.md` §1.
+15. **Instruction Size Cap & ASD-STE100:** Write all instruction edits in compact `asd-ste100` style (active voice, short terms, one instruction per sentence; check prose with `skills/asd-ste100/scripts/ste-lint.py`). Hard caps (tighten or split to `skills/`/`references/` before adding): `AGENTS.md` ≤ 100 lines / 20 KB; `rules-and-guidelines.md` ≤ 140 lines / 20 KB; `configs/**` instruction/template files ≤ 25 lines / 2.5 KB; `skills/*/SKILL.md` ≤ 150 lines / 8 KB.
 
 ---
 
@@ -106,7 +107,7 @@ All agents must read and honor the user's configured preferences when present:
    - Master runs `hc ls --table` (plus `bun scripts/town-status.ts` and `temp/device-status.json`) **before** every spawn and reuses a fitting live pane with `hc send`. Never start a second harness for a task that already has one.
    - Record the outcome in the plan and brief: `Reuse: <pane-id>` or `New spawn: <reason>`. A brief without this line is incomplete and must be rejected.
 2. **Structured Plans, Briefs & Reports (`town-dispatch` / `town-auto`):**
-   - All ephemeral plans (`temp/plans/`), task briefs (`temp/tasks/<id>-<role>.md`), reports (`temp/reports/<id>-<role>.md`), and responses (`temp/responses/`) live strictly inside `temp/`—never create top-level `plans/`, `reports/`, or `responses/` folders in the repo root.
+   - All ephemeral artifacts (`plans/`, `tasks/`, `reports/`, `responses/`, `verify/`, etc.) live strictly inside `temp/` and follow `temp/<type>/dd-mm-yyyy/hh-mm-ss-<title>.md` (e.g. `temp/plans/dd-mm-yyyy/hh-mm-ss-<title>.md`, `temp/tasks/dd-mm-yyyy/hh-mm-ss-<id>-<role>.md`, `temp/reports/dd-mm-yyyy/hh-mm-ss-<id>-<role>.md`, `temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md`; hyphens replace `:` for Windows)—never create top-level `plans/`, `reports/`, or `responses/` folders in the repo root.
    - Master writes a numbered task brief to `temp/tasks/<id>-<role>.md` with explicit goal, target paths, constraints, Master pane ID, reuse decision, and acceptance criteria, and tracks active tasks via `bun scripts/town-loop.ts`.
    - Worker writes its findings/changes to `temp/reports/<id>-<role>.md` and signals completion (`hc send <master-pane-id> "DONE <id>-<role>"`) or problem-loop escalation (`ASSIST`).
 3. **Problem-Loop Escalation & Circuit Breaker (`ASSIST`):**
