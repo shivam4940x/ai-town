@@ -11,12 +11,14 @@ import {
   getStatePath,
   heartbeatTask,
   loadState,
+  probeLiveHerdrPanes,
   reconcileTasks,
   recordAssistRequest,
   resolveAssist,
   startTask,
   summarizeState,
 } from '../scripts/town-loop.js';
+import { recordVerifyResult, verifyTask } from '../scripts/verify-task.js';
 
 const tempDirs: string[] = [];
 
@@ -137,5 +139,54 @@ describe('town-loop autonomous state and circuit breaker', () => {
     assert.equal(second.orphaned.length, 1);
     assert.equal(second.orphaned[0]?.id, '002');
     assert.match(second.orphaned[0]?.lastAssistReason || '', /ttl_expired/);
+  });
+
+  it('probes Herdr panes via injected RuntimeAdapter without falsely orphaning when disabled', () => {
+    const root = makeTempRoot();
+    startTask(root, { id: '001', role: 'builder', harness: 'opencode', pane: 'pane-a' });
+    startTask(root, { id: '002', role: 'scout', harness: 'pi', pane: 'pane-b' });
+
+    const disabledAdapter = {
+      probe: () => ({ available: false, runtime: 'shell' }),
+      list: () => [],
+    };
+    assert.equal(probeLiveHerdrPanes(root, disabledAdapter), null);
+    const disabledRes = reconcileTasks(root, { runtimeAdapter: disabledAdapter, nowMs: Date.now() });
+    assert.equal(disabledRes.livePaneProbeOk, false);
+    assert.equal(disabledRes.orphaned.length, 0);
+
+    const liveAdapter = {
+      probe: () => ({ available: true, runtime: 'herdr' }),
+      list: () => [
+        { id: 'pane-a', name: 'builder-1', raw: { state: 'live', address: 'pane-a' } },
+        { id: 'pane-b', name: 'scout-1', raw: { state: 'dead', address: 'pane-b' } },
+      ],
+    };
+    const liveRes = reconcileTasks(root, { runtimeAdapter: liveAdapter, nowMs: Date.now() });
+    assert.equal(liveRes.livePaneProbeOk, true);
+    assert.equal(liveRes.orphaned.length, 1);
+    assert.equal(liveRes.orphaned[0]?.id, '002');
+  });
+
+  it('supports date-nested temp/tasks and temp/reports directories and locked verify records', () => {
+    const root = makeTempRoot();
+    const datedTasks = path.join(root, 'temp', 'tasks', '07-12-2026');
+    const datedReports = path.join(root, 'temp', 'reports', '07-12-2026');
+    fs.mkdirSync(datedTasks, { recursive: true });
+    fs.mkdirSync(datedReports, { recursive: true });
+
+    fs.writeFileSync(path.join(datedTasks, '004-nested-task.md'), '# Brief\n', 'utf8');
+    assert.equal(allocateNextTaskId(root), '005');
+
+    fs.writeFileSync(path.join(datedReports, '004-nested-task.md'), '## Verification\n- ok\n', 'utf8');
+    recordVerifyResult(root, { id: '004', cmd: 'bun test', exitCode: 0, sourceChanged: false });
+    const artifact = recordVerifyResult(root, { id: '004', cmd: 'bunx tsc --noEmit', exitCode: 0 });
+    assert.equal(artifact.commands?.length, 2);
+    assert.equal(artifact.ok, true);
+
+    const check = verifyTask(root, { id: '004' });
+    assert.equal(check.ok, true);
+    assert.ok(check.briefPath?.endsWith(path.join('07-12-2026', '004-nested-task.md')));
+    assert.ok(check.reportPath?.endsWith(path.join('07-12-2026', '004-nested-task.md')));
   });
 });

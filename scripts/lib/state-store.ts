@@ -28,6 +28,8 @@ export function withLock<T>(root: string, key: string, fn: () => T, opts: LockOp
   fs.mkdirSync(locksDir, { recursive: true });
 
   const deadline = Date.now() + timeoutMs;
+  const token = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const ownerFile = path.join(lockDir, 'owner.json');
   let acquired = false;
 
   while (!acquired) {
@@ -36,19 +38,35 @@ export function withLock<T>(root: string, key: string, fn: () => T, opts: LockOp
       acquired = true;
       try {
         fs.writeFileSync(
-          path.join(lockDir, 'owner.json'),
-          JSON.stringify({ pid: process.pid, acquiredAt: Date.now() }),
+          ownerFile,
+          JSON.stringify({ pid: process.pid, acquiredAt: Date.now(), token }),
           'utf8',
         );
       } catch {
         // Metadata write is best-effort; dir creation owns the lock.
       }
     } catch (err: any) {
-      if (err?.code !== 'EEXIST') throw err;
+      const code = err?.code;
+      if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') {
+        if (Date.now() >= deadline) {
+          throw new Error(`Timed out waiting for lock "${key}" (${lockDir}): ${code}`);
+        }
+        sleepSync(10 + Math.floor(Math.random() * 25));
+        continue;
+      }
+      if (code !== 'EEXIST') throw err;
       try {
         const stat = fs.statSync(lockDir);
         if (Date.now() - stat.mtimeMs > staleMs) {
-          fs.rmSync(lockDir, { recursive: true, force: true });
+          // Atomically claim the stale lock directory via rename before deleting so two
+          // waiters cannot both steal and delete a third waiter's newly acquired lock.
+          const tombstone = `${lockDir}.stale.${process.pid}.${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
+          try {
+            fs.renameSync(lockDir, tombstone);
+            fs.rmSync(tombstone, { recursive: true, force: true });
+          } catch {
+            // Another waiter already claimed/removed the stale lock or it is busy; retry.
+          }
           continue;
         }
       } catch {
@@ -66,7 +84,20 @@ export function withLock<T>(root: string, key: string, fn: () => T, opts: LockOp
     return fn();
   } finally {
     try {
-      fs.rmSync(lockDir, { recursive: true, force: true });
+      let owned = true;
+      if (fs.existsSync(ownerFile)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(ownerFile, 'utf8'));
+          if (parsed?.token && parsed.token !== token) {
+            owned = false;
+          }
+        } catch {
+          // If owner.json is unreadable, still clean up our lock dir.
+        }
+      }
+      if (owned) {
+        fs.rmSync(lockDir, { recursive: true, force: true });
+      }
     } catch {
       // Best-effort cleanup.
     }

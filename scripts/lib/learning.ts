@@ -519,9 +519,12 @@ export async function applyLearningProposal(opts: ApplyLearningOptions): Promise
   if (problems.length) throw new LearningError('invalid-proposal', problems.join('; '));
 
   const ledger = readLearningLedger(root);
-  const appliedIds = new Set(
-    ledger.filter((entry) => entry.action === 'apply' && entry.entryId).map((entry) => entry.entryId!),
-  );
+  const appliedIds = new Set<string>();
+  for (const entry of ledger) {
+    if (!entry.entryId) continue;
+    if (entry.action === 'apply') appliedIds.add(entry.entryId);
+    else if (entry.action === 'rollback') appliedIds.delete(entry.entryId);
+  }
   const stamp = now.toISOString().replace(/[:.]/g, '-');
   const applied: AppliedLearning[] = [];
   const skipped: SkippedLearning[] = [];
@@ -699,7 +702,8 @@ export function rollbackLearningEntry(opts: {
       'This ledger entry has no restorable file. For DB-only writes use agent-memory delete with the stored id.',
     );
   }
-  const backupNote = target.note?.startsWith('backup:') ? target.note.slice('backup:'.length) : '';
+  const backupMatch = target.note?.match(/(?:^|\s)backup:(\S+)/);
+  const backupNote = backupMatch?.[1] ?? '';
   const targetPath = path.join(root, target.target);
   const rollbackId = `led-${sha256(`rollback:${opts.ledgerId}:${now.toISOString()}`).slice(0, 12)}`;
 

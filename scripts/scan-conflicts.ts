@@ -2,17 +2,17 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   getHomeDir,
   getRootDir,
   loadLocalConfig,
   normalizePathForCompare,
-  readJsonSafe,
+  stripJsonComments,
 } from './common.js';
-import { checkManifest } from './manifest.js';
-import { findStrayAgentMemoryDbs, scanMemoryFreshness } from './lib/memory.js';
+import { checkManifest, type ManifestCheckReport } from './manifest.js';
+import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, type StrayDbFinding } from './lib/memory.js';
+import { syncConfigs } from './sync-configs.js';
 
 type ConflictType =
   | 'config-parse-error'
@@ -42,7 +42,7 @@ export interface ScanReport {
 
 
 
-function scanConfigParse(conflicts: Conflict[], checks: ScanReport['checks'], home: string) {
+function scanConfigParse(conflicts: Conflict[], checks: ScanReport['checks'], home: string, rawCache: Map<string, string>) {
   const targets = [
     path.join(home, '.config', 'opencode', 'opencode.json'),
     path.join(home, '.config', 'kilo', 'kilo.jsonc'),
@@ -55,16 +55,26 @@ function scanConfigParse(conflicts: Conflict[], checks: ScanReport['checks'], ho
   for (const t of targets) {
     if (!fs.existsSync(t)) continue;
     if (t.endsWith('.yaml') || t.endsWith('.yml')) continue;
-    const r = readJsonSafe(t);
-    if (!r.ok) {
+    try {
+      const raw = fs.readFileSync(t, 'utf8');
+      rawCache.set(t, raw);
+      JSON.parse(stripJsonComments(raw));
+    } catch (err: any) {
       bad++;
-      conflicts.push({ type: 'config-parse-error', target: t, message: `Config parse error: ${t}`, detail: r.error });
+      conflicts.push({ type: 'config-parse-error', target: t, message: `Config parse error: ${t}`, detail: err?.message || String(err) });
     }
   }
   checks.push({ name: 'config-parse', ok: bad === 0, detail: bad === 0 ? 'installed JSON configs parse cleanly' : `${bad} config parse error(s)` });
 }
 
-function scanMemoryDb(conflicts: Conflict[], checks: ScanReport['checks'], root: string, home: string) {
+function scanMemoryDb(
+  conflicts: Conflict[],
+  checks: ScanReport['checks'],
+  root: string,
+  home: string,
+  rawCache: Map<string, string>,
+  precomputedStray?: StrayDbFinding[],
+) {
   const canonical = path.join(root, 'memory', 'agent-memory-db');
   const harnessConfigs = [
     path.join(home, '.config', 'opencode', 'opencode.json'),
@@ -75,8 +85,12 @@ function scanMemoryDb(conflicts: Conflict[], checks: ScanReport['checks'], root:
   ];
   const drifts: string[] = [];
   for (const cfg of harnessConfigs) {
-    if (!fs.existsSync(cfg)) continue;
-    const raw = fs.readFileSync(cfg, 'utf8');
+    let raw = rawCache.get(cfg);
+    if (raw === undefined) {
+      if (!fs.existsSync(cfg)) continue;
+      raw = fs.readFileSync(cfg, 'utf8');
+      rawCache.set(cfg, raw);
+    }
     const match = raw.match(/"MEMORY_DB_PATH"\s*:\s*"([^"]+)"/);
     if (!match?.[1]) continue;
     const configured = match[1].replace(/\\\\/g, '\\');
@@ -91,7 +105,7 @@ function scanMemoryDb(conflicts: Conflict[], checks: ScanReport['checks'], root:
     }
   }
 
-  const stray = findStrayAgentMemoryDbs(root);
+  const stray = precomputedStray ?? findStrayAgentMemoryDbs(root);
   for (const s of stray) {
     conflicts.push({
       type: 'memory-db-stray',
@@ -163,18 +177,34 @@ function scanSkillCaseCollisions(conflicts: Conflict[], checks: ScanReport['chec
   checks.push({ name: 'skill-case-collisions', ok: collisions === 0, detail: collisions === 0 ? 'no case collisions' : `${collisions} collision(s)` });
 }
 
-function scanManagedTargetDrift(conflicts: Conflict[], checks: ScanReport['checks'], root: string) {
-  const scriptPath = path.join(root, 'scripts', 'sync-configs.ts');
-  if (!fs.existsSync(scriptPath)) {
-    checks.push({ name: 'managed-target-drift', ok: true, detail: 'sync-configs.ts missing (skipped)' });
-    return;
+function scanManagedTargetDrift(
+  conflicts: Conflict[],
+  checks: ScanReport['checks'],
+  root: string,
+  home: string,
+  precomputed?: { ok: boolean; errorLines: string[] },
+) {
+  const lines: string[] = precomputed ? [...precomputed.errorLines] : [];
+  let ok = precomputed ? precomputed.ok : true;
+  if (!precomputed) {
+    try {
+      const res = syncConfigs({
+        root,
+        homeDir: home,
+        checkOnly: true,
+        log: () => {},
+        error: (msg: string) => lines.push(String(msg).trim()),
+      });
+      ok = res.ok;
+    } catch (err: any) {
+      ok = false;
+      lines.push(err?.message || String(err));
+    }
   }
-  const res = spawnSync(process.execPath, [scriptPath, '--check'], { encoding: 'utf8', cwd: root });
-  if (res.status === 0) {
+  if (ok) {
     checks.push({ name: 'managed-target-drift', ok: true, detail: 'sync-configs --check reports no drift' });
     return;
   }
-  const lines = `${res.stderr || ''}\n${res.stdout || ''}`.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const driftLines = lines.filter((l) => l.startsWith('DRIFT:') || l.startsWith('MISSING DIR:'));
   for (const line of driftLines) {
     const target = line.replace(/^(DRIFT:|MISSING DIR:)\s*/, '');
@@ -185,14 +215,18 @@ function scanManagedTargetDrift(conflicts: Conflict[], checks: ScanReport['check
     });
   }
   if (driftLines.length === 0) {
-    conflicts.push({ type: 'managed-target-drift', target: scriptPath, message: `sync-configs --check failed: ${lines.slice(-1)[0] || 'unknown error'}` });
+    conflicts.push({ type: 'managed-target-drift', target: path.join(root, 'scripts', 'sync-configs.ts'), message: `sync-configs --check failed: ${lines.slice(-1)[0] || 'unknown error'}` });
   }
   checks.push({ name: 'managed-target-drift', ok: false, detail: `${driftLines.length || 1} drift/conflict signal(s) from sync-configs --check` });
 }
 
-function scanMemoryFreshnessConflicts(conflicts: Conflict[], checks: ScanReport['checks'], root: string) {
-  const localCfg = loadLocalConfig(root);
-  const stale = scanMemoryFreshness(root, localCfg.userPrefsDir);
+function scanMemoryFreshnessConflicts(
+  conflicts: Conflict[],
+  checks: ScanReport['checks'],
+  root: string,
+  precomputedStale?: FreshnessResult[],
+) {
+  const stale = precomputedStale ?? scanMemoryFreshness(root, loadLocalConfig(root).userPrefsDir);
   for (const r of stale) {
     const kind = normalizePathForCompare(r.path).includes(`${path.sep}preferences${path.sep}`) ? 'preference' : 'project';
     conflicts.push({
@@ -209,9 +243,14 @@ function scanMemoryFreshnessConflicts(conflicts: Conflict[], checks: ScanReport[
   });
 }
 
-function scanManagedManifest(conflicts: Conflict[], checks: ScanReport['checks'], root: string) {
+function scanManagedManifest(
+  conflicts: Conflict[],
+  checks: ScanReport['checks'],
+  root: string,
+  precomputedReport?: ManifestCheckReport,
+) {
   const manifestPath = path.join(root, 'temp', 'manifest.system.json');
-  const report = checkManifest(root, manifestPath);
+  const report = precomputedReport ?? checkManifest(root, manifestPath);
   if (!report.manifestFound) {
     checks.push({ name: 'managed-manifest', ok: true, detail: `no manifest at ${manifestPath} (not-run/warn in doctor; run manifest --write to enable attestation)` });
     return;
@@ -234,19 +273,31 @@ function scanManagedManifest(conflicts: Conflict[], checks: ScanReport['checks']
   checks.push({ name: 'managed-manifest', ok: false, detail: `${report.drifts.length} manifest drift(s)` });
 }
 
-export function scanConflicts(opts: { root?: string; homeDir?: string } = {}): ScanReport {
+export interface ScanConflictsOptions {
+  root?: string;
+  homeDir?: string;
+  precomputed?: {
+    syncResult?: { ok: boolean; errorLines: string[] };
+    strayDbs?: StrayDbFinding[];
+    staleMemory?: FreshnessResult[];
+    manifestReport?: ManifestCheckReport;
+  };
+}
+
+export function scanConflicts(opts: ScanConflictsOptions = {}): ScanReport {
   const root = opts.root ? path.resolve(opts.root) : getRootDir(import.meta.url);
   const home = opts.homeDir ? path.resolve(opts.homeDir) : getHomeDir();
   const conflicts: Conflict[] = [];
   const checks: ScanReport['checks'] = [];
+  const rawCache = new Map<string, string>();
 
-  scanConfigParse(conflicts, checks, home);
-  scanMemoryDb(conflicts, checks, root, home);
-  scanMemoryFreshnessConflicts(conflicts, checks, root);
+  scanConfigParse(conflicts, checks, home, rawCache);
+  scanMemoryDb(conflicts, checks, root, home, rawCache, opts.precomputed?.strayDbs);
+  scanMemoryFreshnessConflicts(conflicts, checks, root, opts.precomputed?.staleMemory);
   scanSkillsJunction(conflicts, checks, root);
   scanSkillCaseCollisions(conflicts, checks, root);
-  scanManagedTargetDrift(conflicts, checks, root);
-  scanManagedManifest(conflicts, checks, root);
+  scanManagedTargetDrift(conflicts, checks, root, home, opts.precomputed?.syncResult);
+  scanManagedManifest(conflicts, checks, root, opts.precomputed?.manifestReport);
 
   return {
     ok: conflicts.length === 0,

@@ -35,9 +35,29 @@ function initTempGitRepo() {
   return repo;
 }
 
+function rmDirSafe(dir: string) {
+  try {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  } catch {
+    // Git on Windows creates read-only pack/object files; clear read-only bits and retry.
+    const clearReadOnly = (p: string) => {
+      try {
+        const st = fs.lstatSync(p);
+        if (st.isDirectory()) {
+          for (const entry of fs.readdirSync(p)) clearReadOnly(path.join(p, entry));
+        } else {
+          fs.chmodSync(p, 0o666);
+        }
+      } catch {}
+    };
+    clearReadOnly(dir);
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  }
+}
+
 afterEach(() => {
   while (tempDirs.length) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    rmDirSafe(tempDirs.pop()!);
   }
 });
 
@@ -256,5 +276,14 @@ describe('W3 checkpoint completeness and safety', () => {
     assert.equal(restored.ok, true);
     assert.equal(fs.readFileSync(path.join(repo, 'app.txt'), 'utf8'), 'v2-changed\n');
     assert.equal(fs.existsSync(path.join(repo, 'post.txt')), true, 'paths restore does not clean post-snapshot files');
+  });
+
+  it('rejects path traversal in verify-task and sanitizes checkpoint ledger ids', async () => {
+    const { getCheckpointLedgerPath } = await import('../scripts/lib/checkpoint.js');
+    const root = makeTempDir();
+    assert.throws(() => recordVerifyResult(root, { id: '../escape', cmd: 'echo ok', exitCode: 0 }), /Invalid task id/);
+    const ledgerPath = getCheckpointLedgerPath(root, '../escape');
+    assert.equal(ledgerPath.startsWith(path.join(root, 'temp', 'checkpoints')), true);
+    assert.equal(ledgerPath.includes('..'), false);
   });
 });

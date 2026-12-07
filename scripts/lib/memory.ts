@@ -40,34 +40,47 @@ export function parseSimpleFrontmatter(text: string): MemoryFrontmatter {
   return out;
 }
 
-export function checkFreshness(filePath: string, defaultStaleAfterDays?: number): FreshnessResult {
+export function checkFreshnessFromFrontmatter(
+  filePath: string,
+  fm: MemoryFrontmatter,
+  defaultStaleAfterDays?: number,
+  nowMs = Date.now(),
+): FreshnessResult {
+  const updated = typeof fm.updated === 'string' && fm.updated.trim() ? fm.updated.trim() : null;
+  const staleAfterDays =
+    typeof fm.stale_after_days === 'number' && Number.isFinite(fm.stale_after_days)
+      ? fm.stale_after_days
+      : defaultStaleAfterDays ?? null;
+  if (!updated || staleAfterDays == null) {
+    return { path: filePath, exists: true, updated, staleAfterDays, daysSinceUpdate: null, stale: false };
+  }
+  const updatedMs = Date.parse(updated);
+  if (!Number.isFinite(updatedMs)) {
+    return { path: filePath, exists: true, updated, staleAfterDays, daysSinceUpdate: null, stale: false, error: 'invalid updated date' };
+  }
+  const daysSinceUpdate = Math.floor((nowMs - updatedMs) / (24 * 3600 * 1000));
+  return {
+    path: filePath,
+    exists: true,
+    updated,
+    staleAfterDays,
+    daysSinceUpdate,
+    stale: daysSinceUpdate > staleAfterDays,
+  };
+}
+
+export function checkFreshness(
+  filePath: string,
+  defaultStaleAfterDays?: number,
+  now: Date = new Date(),
+): FreshnessResult {
   if (!fs.existsSync(filePath)) {
     return { path: filePath, exists: false, updated: null, staleAfterDays: null, daysSinceUpdate: null, stale: false };
   }
   try {
     const text = fs.readFileSync(filePath, 'utf8');
     const fm = parseSimpleFrontmatter(text);
-    const updated = typeof fm.updated === 'string' && fm.updated.trim() ? fm.updated.trim() : null;
-    const staleAfterDays =
-      typeof fm.stale_after_days === 'number' && Number.isFinite(fm.stale_after_days)
-        ? fm.stale_after_days
-        : defaultStaleAfterDays ?? null;
-    if (!updated || staleAfterDays == null) {
-      return { path: filePath, exists: true, updated, staleAfterDays, daysSinceUpdate: null, stale: false };
-    }
-    const updatedMs = Date.parse(updated);
-    if (!Number.isFinite(updatedMs)) {
-      return { path: filePath, exists: true, updated, staleAfterDays, daysSinceUpdate: null, stale: false, error: 'invalid updated date' };
-    }
-    const daysSinceUpdate = Math.floor((Date.now() - updatedMs) / (24 * 3600 * 1000));
-    return {
-      path: filePath,
-      exists: true,
-      updated,
-      staleAfterDays,
-      daysSinceUpdate,
-      stale: daysSinceUpdate > staleAfterDays,
-    };
+    return checkFreshnessFromFrontmatter(filePath, fm, defaultStaleAfterDays, now.getTime());
   } catch (err: any) {
     return { path: filePath, exists: true, updated: null, staleAfterDays: null, daysSinceUpdate: null, stale: false, error: err?.message || String(err) };
   }

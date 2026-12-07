@@ -14,13 +14,14 @@ import guardrailsPlugin, {
   setupGuardrails,
 } from '../plugins/ai-town-guardrails.js';
 import { getRootDir } from '../scripts/common.js';
-import { syncConfigs } from '../scripts/sync-configs.js';
+import { normalizeMcpServersForPlatform, syncConfigs } from '../scripts/sync-configs.js';
 import { buildClaudeHooks, isAiTownGuardHook, mergeClaudeSettings } from '../scripts/lib/harness-hooks.js';
 import {
   evaluatePostToolHook,
   evaluatePreToolHook,
   evaluateStopHook,
   mapHookToolName,
+  parseGuardCliArgs,
 } from '../scripts/guard.js';
 
 const REPO_ROOT = getRootDir();
@@ -1314,5 +1315,156 @@ describe('W2 Claude PreCompact and fresh install', () => {
     // Malformed user settings file must be left untouched (not merged/written).
     const stillMalformed = fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8');
     assert.equal(stillMalformed, malformed);
+  });
+});
+
+describe('Reliability & security hardening (Round 1)', () => {
+  it('blocks nested bare secret filenames, patch Move-to, git -C destructive ops, and rm -r -f', () => {
+    const root = makeTempDir();
+    const home = makeTempDir();
+
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'multiedit', args: { edits: [{ file_path: '.env' }] }, rootDir: root, homeDir: home }),
+      /\.env/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'apply_patch', args: { patchText: '*** Update File: safe.txt\n*** Move to: .env\n' }, rootDir: root, homeDir: home }),
+      /\.env/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'git -C /tmp/repo reset --hard' }, rootDir: root, homeDir: home }),
+      /git reset --hard/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'git -C /tmp/repo push --force' }, rootDir: root, homeDir: home }),
+      /git push --force/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'rm -r -f ~' }, rootDir: root, homeDir: home }),
+      /destructive recursive deletion/,
+    );
+    assert.equal(redactSecrets('token=xoxb-1234567890-abcdef123456'), 'token=[REDACTED]');
+  });
+
+  it('rejects path traversal in guard.ts evaluateStopHook taskId', async () => {
+    const root = makeTempDir();
+    const res = evaluateStopHook({}, { rootDir: root, taskId: '../escape' });
+    assert.equal(res.exitCode, 2);
+    assert.match(res.reason || '', /Invalid task id/);
+  });
+});
+
+describe('Harness interoperability: role propagation, Kilo context, and POSIX MCP normalization', () => {
+  it('parseGuardCliArgs extracts --role, --root, and --format hermes', () => {
+    assert.deepEqual(
+      parseGuardCliArgs(['--format', 'hermes', '--role', 'master,ops', '--root=/tmp/town']),
+      { hermesFormat: true, role: 'master,ops', rootDir: '/tmp/town' },
+    );
+    assert.deepEqual(parseGuardCliArgs(['--format=hermes', '--role=builder']), {
+      hermesFormat: true,
+      role: 'builder',
+    });
+  });
+
+  it('guard.ts CLI enforces Memory Write-Gate using --role flag and prioritizes AI_TOWN_ROLE env', () => {
+    const root = makeTempDir();
+    const memoryTarget = path.join(root, 'memory', 'town', 'LEARNINGS.md');
+    const payload = JSON.stringify({
+      tool_name: 'Write',
+      tool_input: { file_path: memoryTarget },
+      cwd: root,
+    });
+    const guardPath = path.join(REPO_ROOT, 'scripts', 'guard.ts');
+
+    const blocked = Bun.spawnSync([process.execPath, guardPath, 'pre-tool', '--format', 'hermes', '--role', 'builder', '--root', root], {
+      stdin: Buffer.from(payload),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(blocked.exitCode, 0);
+    const blockedJson = JSON.parse(blocked.stdout.toString('utf8'));
+    assert.equal(blockedJson.decision, 'block');
+    assert.match(blockedJson.reason, /Memory Write-Gate/);
+
+    // Env AI_TOWN_ROLE=builder must override CLI --role master to prevent privilege escalation
+    const escalated = Bun.spawnSync([process.execPath, guardPath, 'pre-tool', '--format', 'hermes', '--role', 'master', '--root', root], {
+      stdin: Buffer.from(payload),
+      env: { ...process.env, AI_TOWN_ROLE: 'builder' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(escalated.exitCode, 0);
+    const escalatedJson = JSON.parse(escalated.stdout.toString('utf8'));
+    assert.equal(escalatedJson.decision, 'block');
+    assert.match(escalatedJson.reason, /Memory Write-Gate/);
+
+    const allowed = Bun.spawnSync([process.execPath, guardPath, 'pre-tool', '--format', 'hermes', '--role', 'ops', '--root', root], {
+      stdin: Buffer.from(payload),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(allowed.exitCode, 0);
+    assert.deepEqual(JSON.parse(allowed.stdout.toString('utf8')), {});
+  });
+
+  it('buildClaudeHooks and syncConfigs propagate configured roles to Claude and Hermes and wire Kilo personal context', () => {
+    const rootDir = path.win32.join('C:', 'Users', 'tester', 'ai-town');
+    const hooks = buildClaudeHooks(rootDir, { role: ['master', 'ops'] });
+    assert.match(hooks.PreToolUse![0]!.hooks![0]!.command, /--role "master,ops"/);
+    assert.ok(isAiTownGuardHook(hooks.PreToolUse![0]!.hooks![0]!.command));
+
+    const root = makeTempDir();
+    const home = makeTempDir();
+    const userDir = makeTempDir();
+    for (const dir of ['configs/claude-code', 'configs/opencode', 'configs/kilo', 'configs/pi', 'configs/hermes', 'configs/herdr', 'mcp']) {
+      fs.mkdirSync(path.join(root, dir), { recursive: true });
+    }
+    for (const file of [
+      'configs/claude-code/settings.json',
+      'configs/claude-code/CLAUDE.md',
+      'configs/opencode/opencode.json',
+      'configs/kilo/kilo.jsonc',
+      'configs/pi/settings.json',
+      'configs/hermes/config.yaml',
+      'configs/herdr/settings.json',
+      'configs/herdr/keys.json',
+      'mcp/mcp.json',
+    ]) {
+      fs.copyFileSync(path.join(REPO_ROOT, file), path.join(root, file));
+    }
+    fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.hermes'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: root, roles: { claude: 'builder', hermes: ['ops', 'scout'] } }),
+      'utf8',
+    );
+
+    const res = syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
+    assert.equal(res.ok, true);
+
+    const claudeSettings = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
+    assert.match(claudeSettings.hooks.PreToolUse[0].hooks[0].command, /--role "builder"/);
+
+    const hermesConfig = fs.readFileSync(path.join(home, '.hermes', 'config.yaml'), 'utf8');
+    assert.match(hermesConfig, /--format hermes --role "ops,scout"/);
+
+    const kiloCfg = JSON.parse(fs.readFileSync(path.join(home, '.config', 'kilo', 'kilo.jsonc'), 'utf8'));
+    assert.ok(kiloCfg.instructions.includes(path.join(root, '.personal', 'context', 'personal-context.md')));
+  });
+
+  it('normalizeMcpServersForPlatform unwraps cmd.exe /c on non-Windows and preserves it on Windows', () => {
+    const servers = {
+      playwright: { command: 'cmd.exe', args: ['/c', 'npx', '-y', '@playwright/mcp@0.0.69'] },
+      caveman: { command: 'cmd.exe', args: ['/c', '/home/user\\.caveman\\bin\\caveman-mcp'] },
+    };
+    const linux = normalizeMcpServersForPlatform(servers, 'linux');
+    assert.equal(linux.playwright.command, 'npx');
+    assert.deepEqual(linux.playwright.args, ['-y', '@playwright/mcp@0.0.69']);
+    assert.equal(linux.caveman.command, '/home/user/.caveman/bin/caveman-mcp');
+    assert.deepEqual(linux.caveman.args, []);
+
+    const win = normalizeMcpServersForPlatform(servers, 'win32');
+    assert.equal(win.playwright.command, 'cmd.exe');
   });
 });

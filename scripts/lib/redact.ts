@@ -107,10 +107,14 @@ export function patchLeaks(patch: string, ctx: RedactContext = {}): string[] {
     const probe = new RegExp(re.source, re.flags);
     if (probe.test(patch)) out.push(`${kind} pattern`);
   }
+  const normalizedPatch = patch.replace(/\\/g, '/');
+  const patchCmp = process.platform === 'win32' ? normalizedPatch.toLowerCase() : normalizedPatch;
   const home = normalizePath(ctx.home || process.env.HOME || process.env.USERPROFILE || '');
-  if (home && patch.replace(/\\/g, '/').includes(home)) out.push('home path');
+  const homeCmp = process.platform === 'win32' ? home.toLowerCase() : home;
+  if (homeCmp && patchCmp.includes(homeCmp)) out.push('home path');
   const root = normalizePath(ctx.root || '');
-  if (root && patch.replace(/\\/g, '/').includes(root)) out.push('repo root path');
+  const rootCmp = process.platform === 'win32' ? root.toLowerCase() : root;
+  if (rootCmp && patchCmp.includes(rootCmp)) out.push('repo root path');
 
   const added = patch.split(/\r?\n/).filter((l) => l.startsWith('+') && !l.startsWith('+++')).map((l) => l.slice(1));
   for (const line of added) {

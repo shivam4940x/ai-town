@@ -31,23 +31,30 @@ function clone<T>(value: T): T {
 }
 
 /** Build the Claude Code hook payload that routes tool activity through `scripts/guard.ts`. */
-export function buildClaudeHooks(rootDir: string): ClaudeHooksPayload {
+export function buildClaudeHooks(rootDir: string, opts: { role?: string | string[] } = {}): ClaudeHooksPayload {
   const guardScript = path.join(rootDir, 'scripts', 'guard.ts');
   const guard = `bun "${guardScript}"`;
+  const rawRole = Array.isArray(opts.role) ? opts.role.join(',') : (opts.role ?? '');
+  const roleStr = rawRole
+    .split(',')
+    .map((r) => r.trim().toLowerCase())
+    .filter(Boolean)
+    .join(',');
+  const roleFlag = roleStr ? ` --role "${roleStr}"` : '';
   return {
     PreToolUse: [
       {
         matcher: '^(Bash|Write|Edit|MultiEdit|Read)$',
-        hooks: [{ type: 'command', command: `${guard} pre-tool` }],
+        hooks: [{ type: 'command', command: `${guard} pre-tool${roleFlag}` }],
       },
     ],
     PostToolUse: [
       {
         matcher: '^(Bash|Write|Edit|MultiEdit)$',
-        hooks: [{ type: 'command', command: `${guard} post-tool` }],
+        hooks: [{ type: 'command', command: `${guard} post-tool${roleFlag}` }],
       },
     ],
-    Stop: [{ hooks: [{ type: 'command', command: `${guard} stop` }] }],
+    Stop: [{ hooks: [{ type: 'command', command: `${guard} stop${roleFlag}` }] }],
     PreCompact: [
       {
         hooks: [{ type: 'command', command: `${guard} pre-compact` }],

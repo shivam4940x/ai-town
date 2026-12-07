@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { checkFreshness, parseSimpleFrontmatter } from './memory.js';
+import { checkFreshnessFromFrontmatter, parseSimpleFrontmatter } from './memory.js';
 
 /**
  * Native learning graph for ai-town memory.
@@ -223,7 +223,7 @@ function readSkillNodes(root: string, now: Date, warnings: string[]): LearningNo
           timestamp: readTimestamp(file, fm.updated, now),
           tags,
           related: [...parseList(fm.related_skills), ...parseList(fm.related)],
-          stale: checkFreshness(file, 365).stale,
+          stale: checkFreshnessFromFrontmatter(file, fm, 365, now.getTime()).stale,
           meta: {
             dir: entry.name,
             pinned: fm.pinned === 'true' || fm.pinned === 'yes',
@@ -268,7 +268,7 @@ function readProjectNodes(
             timestamp: readTimestamp(file, fm.updated, now),
             tags,
             related: parseList(fm.related),
-            stale: checkFreshness(file, 30).stale,
+            stale: checkFreshnessFromFrontmatter(file, fm, 30, now.getTime()).stale,
             meta: { project: entry.name, file: fileName },
           }),
         );
@@ -303,7 +303,7 @@ function readTownNodes(root: string, now: Date, warnings: string[]): LearningNod
           timestamp: readTimestamp(file, fm.updated, now),
           tags,
           related: parseList(fm.related),
-          stale: checkFreshness(file, 30).stale,
+          stale: checkFreshnessFromFrontmatter(file, fm, 30, now.getTime()).stale,
           meta: { file: entry.name },
         }),
       );
@@ -342,7 +342,7 @@ function readPreferenceNodes(
           timestamp: readTimestamp(file, fm.updated, now),
           tags,
           related: parseList(fm.related),
-          stale: checkFreshness(file, 90).stale,
+          stale: checkFreshnessFromFrontmatter(file, fm, 90, now.getTime()).stale,
           meta: { file: entry.name },
         }),
       );
@@ -412,6 +412,42 @@ function addEdge(
   edges.set(key, { from, to, kind, weight });
 }
 
+interface NodeLookupIndex {
+  nodes: LearningNode[];
+  byLowerId: Map<string, LearningNode>;
+  byLowerTitle: Map<string, LearningNode>;
+  bySlugTitle: Map<string, LearningNode>;
+}
+
+function createNodeLookupIndex(nodes: LearningNode[]): NodeLookupIndex {
+  const byLowerId = new Map<string, LearningNode>();
+  const byLowerTitle = new Map<string, LearningNode>();
+  const bySlugTitle = new Map<string, LearningNode>();
+  for (const node of nodes) {
+    const idLower = node.id.toLowerCase();
+    if (!byLowerId.has(idLower)) byLowerId.set(idLower, node);
+    const titleLower = node.title.toLowerCase();
+    if (!byLowerTitle.has(titleLower)) byLowerTitle.set(titleLower, node);
+    const slug = titleLower.replace(/\s+/g, '-');
+    if (!bySlugTitle.has(slug)) bySlugTitle.set(slug, node);
+  }
+  return { nodes, byLowerId, byLowerTitle, bySlugTitle };
+}
+
+function resolveNodeReferenceIndexed(index: NodeLookupIndex, reference: string): LearningNode | null {
+  const needle = reference.trim().toLowerCase();
+  if (!needle) return null;
+  const direct = index.byLowerId.get(needle);
+  if (direct) return direct;
+  const byTitle = index.byLowerTitle.get(needle) ?? index.bySlugTitle.get(needle);
+  if (byTitle) return byTitle;
+  return (
+    index.nodes.find((node) => node.title.toLowerCase().includes(needle)) ??
+    index.nodes.find((node) => node.id.toLowerCase().includes(needle)) ??
+    null
+  );
+}
+
 function resolveNodeReference(nodes: LearningNode[], reference: string): LearningNode | null {
   const needle = reference.trim().toLowerCase();
   if (!needle) return null;
@@ -433,40 +469,74 @@ function resolveNodeReference(nodes: LearningNode[], reference: string): Learnin
 function buildEdges(nodes: LearningNode[]): LearningEdge[] {
   const edges = new Map<string, LearningEdge>();
   const byId = new Map(nodes.map((node) => [node.id, node]));
+  const lookup = createNodeLookupIndex(nodes);
 
   for (const node of nodes) {
     for (const reference of node.related) {
-      const target = resolveNodeReference(nodes, reference);
+      const target = resolveNodeReferenceIndexed(lookup, reference);
       if (target) addEdge(edges, node.id, target.id, 'explicit', 10);
     }
     for (const match of node.body.matchAll(/\[\[([^\]]{2,120})\]\]/g)) {
-      const target = resolveNodeReference(nodes, match[1] ?? '');
+      const target = resolveNodeReferenceIndexed(lookup, match[1] ?? '');
       if (target) addEdge(edges, node.id, target.id, 'explicit', 8);
     }
   }
 
-  const tokens = new Map<string, Set<string>>();
-  for (const node of nodes) {
-    tokens.set(node.id, tokenizeLearningText(`${node.title}\n${node.body}\n${node.tags.join(' ')}`));
+  const n = nodes.length;
+  const nodeTokens: Set<string>[] = new Array(n);
+  const lowerTitles: string[] = new Array(n);
+  const lowerBodies: string[] = new Array(n);
+  const posting = new Map<string, number[]>();
+
+  for (let i = 0; i < n; i += 1) {
+    const node = nodes[i]!;
+    lowerTitles[i] = node.title.toLowerCase();
+    lowerBodies[i] = node.body.toLowerCase();
+    const toks = tokenizeLearningText(`${node.title}\n${node.body}\n${node.tags.join(' ')}`);
+    nodeTokens[i] = toks;
+    for (const token of toks) {
+      let list = posting.get(token);
+      if (!list) {
+        list = [];
+        posting.set(token, list);
+      }
+      list.push(i);
+    }
   }
 
   const candidates: Array<{ from: string; to: string; overlap: number; boost: number }> = [];
-  for (let i = 0; i < nodes.length; i += 1) {
-    for (let j = i + 1; j < nodes.length; j += 1) {
-      const from = nodes[i]!;
+  const counts = new Int32Array(n);
+  const touched: number[] = [];
+
+  for (let i = 0; i < n; i += 1) {
+    const from = nodes[i]!;
+    const fromTokens = nodeTokens[i]!;
+    touched.length = 0;
+
+    for (const token of fromTokens) {
+      const list = posting.get(token);
+      if (!list || list.length < 2) continue;
+      for (let k = 0; k < list.length; k += 1) {
+        const j = list[k]!;
+        if (j <= i) continue;
+        if (counts[j] === 0) touched.push(j);
+        counts[j] = counts[j]! + 1;
+      }
+    }
+
+    const fromName = lowerTitles[i]!;
+    const fromBody = lowerBodies[i]!;
+    for (let t = 0; t < touched.length; t += 1) {
+      const j = touched[t]!;
+      const overlap = counts[j]!;
+      counts[j] = 0;
+      if (overlap < MIN_LEXICAL_OVERLAP) continue;
       const to = nodes[j]!;
       if (edges.has(edgeKey(from.id, to.id))) continue;
-      const fromTokens = tokens.get(from.id)!;
-      const toTokens = tokens.get(to.id)!;
-      let overlap = 0;
-      for (const token of fromTokens) if (toTokens.has(token)) overlap += 1;
-      if (overlap < MIN_LEXICAL_OVERLAP) continue;
-      const fromName = from.title.toLowerCase();
-      const toName = to.title.toLowerCase();
       const boost =
-        from.kind !== 'agent-memory' && to.body.toLowerCase().includes(fromName)
+        from.kind !== 'agent-memory' && lowerBodies[j]!.includes(fromName)
           ? 6
-          : to.kind !== 'agent-memory' && from.body.toLowerCase().includes(toName)
+          : to.kind !== 'agent-memory' && fromBody.includes(lowerTitles[j]!)
             ? 6
             : 0;
       candidates.push({ from: from.id, to: to.id, overlap, boost });
@@ -680,14 +750,25 @@ export function findLearningPath(
 
   const adjacency = new Map<string, string[]>();
   for (const edge of graph.edges) {
-    adjacency.set(edge.from, [...(adjacency.get(edge.from) ?? []), edge.to]);
-    adjacency.set(edge.to, [...(adjacency.get(edge.to) ?? []), edge.from]);
+    let fromList = adjacency.get(edge.from);
+    if (!fromList) {
+      fromList = [];
+      adjacency.set(edge.from, fromList);
+    }
+    fromList.push(edge.to);
+    let toList = adjacency.get(edge.to);
+    if (!toList) {
+      toList = [];
+      adjacency.set(edge.to, toList);
+    }
+    toList.push(edge.from);
   }
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   const queue: Array<{ id: string; path: string[] }> = [{ id: from.id, path: [from.id] }];
   const seen = new Set<string>([from.id]);
-  while (queue.length) {
-    const current = queue.shift()!;
+  let head = 0;
+  while (head < queue.length) {
+    const current = queue[head++]!;
     if (current.path.length > maxDepth) continue;
     for (const next of adjacency.get(current.id) ?? []) {
       if (seen.has(next)) continue;

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { checkFreshness, type FreshnessResult } from './memory.js';
+import { checkFreshnessFromFrontmatter, parseSimpleFrontmatter, type FreshnessResult } from './memory.js';
 
 /** Default cap for the rendered Markdown projection. */
 export const DEFAULT_PROJECT_CONTEXT_MAX_CHARS = 6000;
@@ -155,7 +155,7 @@ function inspectFile(
   if (!realStat.isFile()) return { file: missing, warning: null };
 
   const { text, truncated } = readTextBounded(fileReal);
-  const freshness = checkFreshness(fileReal, staleAfterDays);
+  const freshness = checkFreshnessFromFrontmatter(fileReal, parseSimpleFrontmatter(text), staleAfterDays);
 
   let warning: ProjectContextWarning | null = null;
   if (freshness.stale) {

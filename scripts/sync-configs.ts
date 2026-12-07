@@ -85,6 +85,36 @@ function ensureBackupOnce(targetPath: any) {
   }
 }
 
+export function normalizeMcpServersForPlatform(
+  mcpServers: Record<string, any>,
+  platform: NodeJS.Platform = process.platform,
+): Record<string, any> {
+  if (platform === 'win32') return mcpServers;
+  const normalized: Record<string, any> = {};
+  for (const [name, def] of Object.entries(mcpServers || {})) {
+    if (
+      def &&
+      typeof def === 'object' &&
+      !def.url &&
+      typeof def.command === 'string' &&
+      def.command.toLowerCase() === 'cmd.exe' &&
+      Array.isArray(def.args) &&
+      def.args.length >= 2 &&
+      String(def.args[0]).toLowerCase() === '/c'
+    ) {
+      const [, nextCmd, ...restArgs] = def.args;
+      normalized[name] = {
+        ...def,
+        command: String(nextCmd).replace(/\\/g, '/'),
+        args: restArgs,
+      };
+    } else {
+      normalized[name] = def;
+    }
+  }
+  return normalized;
+}
+
 const toMcpMap = (mcpServers: any, envKey: any) => {
   const result: Record<string, any> = {};
   for (const [name, def] of Object.entries(mcpServers) as Array<[string, any]>) {
@@ -160,17 +190,25 @@ export const applyOpenCodeRole = (cfg: any, role: any, rootDir: any, projectsDir
   const roles = parseRoles(role);
   if (roles.length === 0 || !Array.isArray(cfg.permissions)) return;
   const hasMaster = roles.some((r) => isMasterRole(r));
+  const hasOps = roles.includes('ops');
   const hasWriter = hasMaster || roles.includes('builder') || roles.includes('co-lead');
   const hasScout = roles.includes('scout') || roles.includes('reviewer');
 
-  if (hasMaster) {
+  if (hasMaster || hasOps) {
     const memoryResource = path.join(rootDir, 'memory', '**');
     cfg.permissions = cfg.permissions.filter(
       (rule: any) => !(rule.action === 'edit' && rule.resource === memoryResource && rule.effect === 'deny'),
     );
+  }
+  if (hasMaster) {
     cfg.permissions.push(
       { action: 'edit', resource: path.join(rootDir, '**'), effect: 'allow' },
       { action: 'shell', resource: '*', effect: 'allow' },
+    );
+  } else if (hasOps) {
+    cfg.permissions.push(
+      { action: 'edit', resource: path.join(rootDir, 'memory', '**'), effect: 'allow' },
+      { action: 'edit', resource: path.join(rootDir, 'skills', '**'), effect: 'allow' },
     );
   }
   if (hasScout) {
@@ -198,6 +236,11 @@ export const applyKiloRole = (cfg: any, role: any, rootDir: any, projectsDir: an
     setKiloPermissionRule(cfg.permission.edit, path.join(rootDir, '**'), 'allow');
     setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**'), 'allow');
     cfg.permission.bash = { '*': 'allow' };
+  }
+  if (roles.includes('ops')) {
+    cfg.permission.edit ??= {};
+    setKiloPermissionRule(cfg.permission.edit, path.join(rootDir, 'memory', '**'), 'allow');
+    setKiloPermissionRule(cfg.permission.edit, path.join(rootDir, 'skills', '**'), 'allow');
   }
   if (roles.includes('builder') || roles.includes('co-lead')) {
     cfg.permission.edit ??= {};
@@ -384,7 +427,11 @@ export function syncConfigs(opts: any = {}) {
     }
   }
 
-  const canonicalMcp = readJsonTemplate(path.join(root, 'mcp', 'mcp.json'), vars);
+  const rawCanonicalMcp = readJsonTemplate(path.join(root, 'mcp', 'mcp.json'), vars);
+  const canonicalMcp = {
+    ...rawCanonicalMcp,
+    mcpServers: normalizeMcpServersForPlatform(rawCanonicalMcp.mcpServers ?? {}),
+  };
   const openCodeCfg = readJsonTemplate(path.join(root, 'configs', 'opencode', 'opencode.json'), vars);
   const kiloCfg = readJsonTemplate(path.join(root, 'configs', 'kilo', 'kilo.jsonc'), vars);
   const piCfg = readJsonTemplate(path.join(root, 'configs', 'pi', 'settings.json'), vars);
@@ -411,6 +458,11 @@ export function syncConfigs(opts: any = {}) {
   applyOpenCodeRole(openCodeCfg, roles.opencode, root, projectsRoot);
 
   kiloCfg.mcp = toMcpMap(canonicalMcp.mcpServers, 'environment');
+  if (fs.existsSync(personalContextPath) && Array.isArray(kiloCfg.instructions)) {
+    if (!kiloCfg.instructions.includes(personalContextPath)) {
+      kiloCfg.instructions.push(personalContextPath);
+    }
+  }
   addKiloExtraPaths(kiloCfg, extraAllowedPaths);
   applyKiloRole(kiloCfg, roles.kilo, root, projectsRoot);
 
@@ -426,7 +478,12 @@ export function syncConfigs(opts: any = {}) {
     }
   }
 
-  const hermesCfgRendered = `${renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars).trimEnd()}\n${renderHermesMcpServers(canonicalMcp.mcpServers)}`;
+  const hermesRole = parseRoles(roles.hermes).join(',');
+  let hermesBaseRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars).trimEnd();
+  if (hermesRole) {
+    hermesBaseRendered = hermesBaseRendered.replace(/--format hermes/g, `--format hermes --role "${hermesRole}"`);
+  }
+  const hermesCfgRendered = `${hermesBaseRendered}\n${renderHermesMcpServers(canonicalMcp.mcpServers)}`;
   const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
   const kiroMdRendered = fs.existsSync(kiroMdPath)
     ? renderTemplate(fs.readFileSync(kiroMdPath, 'utf8'), vars)
@@ -494,7 +551,8 @@ export function syncConfigs(opts: any = {}) {
     }
     if (!claudeMalformed) {
       const base = claudeSettingsExisted ? existing : seed;
-      const merged = mergeClaudeSettings(base, buildClaudeHooks(root));
+      const claudeRole = parseRoles(roles.claude).join(',');
+      const merged = mergeClaudeSettings(base, buildClaudeHooks(root, claudeRole ? { role: claudeRole } : undefined));
       claudeSettingsMerged = `${JSON.stringify(merged, null, 2)}\n`;
     }
   }

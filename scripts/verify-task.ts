@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getRootDir, normalizePathForCompare } from './common.js';
 import { appendEvent } from './event-log.js';
-import { readJsonQuarantine, writeJson } from './lib/state-store.js';
+import { readJsonQuarantine, withLock, writeJson } from './lib/state-store.js';
 
 export interface VerifyCommandResult {
   cmd: string;
@@ -31,17 +31,41 @@ export interface VerifyTaskResult {
   verifyPath?: string;
 }
 
+function sanitizeTaskId(id: string): string {
+  const trimmed = String(id || '').trim();
+  if (!trimmed || trimmed.includes('..') || /[\\/]/.test(trimmed)) {
+    throw new Error(`Invalid task id "${id}": must be a single path-safe identifier`);
+  }
+  return trimmed;
+}
+
 export function getVerifyPath(root: string, id: string): string {
-  return path.join(root, 'temp', 'verify', `${id}.json`);
+  return path.join(root, 'temp', 'verify', `${sanitizeTaskId(id)}.json`);
 }
 
 function findMatchingTaskFile(dir: string, id: string): string | null {
   if (!fs.existsSync(dir)) return null;
   const prefix = `${id}-`;
-  const match = fs
-    .readdirSync(dir, { withFileTypes: true })
-    .find((e) => e.isFile() && (e.name === `${id}.md` || e.name.startsWith(prefix)) && e.name.endsWith('.md'));
-  return match ? path.join(dir, match.name) : null;
+  const isMatch = (name: string) =>
+    (name === `${id}.md` || name.startsWith(prefix)) && name.endsWith('.md');
+  const entries = fs.readdirSync(dir, { withFileTypes: true });
+  const direct = entries.find((e) => e.isFile() && isMatch(e.name));
+  if (direct) return path.join(dir, direct.name);
+
+  // Also search 1-level date subdirectories (e.g., temp/tasks/dd-mm-yyyy/<id>-*.md).
+  const subdirs = entries
+    .filter((e) => e.isDirectory())
+    .map((e) => e.name)
+    .sort()
+    .reverse();
+  for (const sub of subdirs) {
+    const subPath = path.join(dir, sub);
+    const nested = fs
+      .readdirSync(subPath, { withFileTypes: true })
+      .find((e) => e.isFile() && isMatch(e.name));
+    if (nested) return path.join(subPath, nested.name);
+  }
+  return null;
 }
 
 /** Record or append a verification command result for task `<id>` under `temp/verify/<id>.json`. */
@@ -56,30 +80,33 @@ export function recordVerifyResult(
     graphSkippedReason?: string;
   },
 ): VerifyArtifact {
-  const verifyPath = getVerifyPath(root, opts.id);
-  const { data } = readJsonQuarantine<Partial<VerifyArtifact>>(verifyPath, {});
-  const commands: VerifyCommandResult[] = Array.isArray(data?.commands) ? [...data.commands] : [];
-  if (opts.cmd !== undefined && opts.exitCode !== undefined) {
-    commands.push({ cmd: opts.cmd, exitCode: opts.exitCode });
-  }
-  const sourceChanged = opts.sourceChanged ?? data?.sourceChanged ?? false;
-  const graphRefreshed = opts.graphRefreshed ?? data?.graphRefreshed ?? false;
-  const graphSkippedReason = opts.graphSkippedReason ?? data?.graphSkippedReason;
+  const safeId = sanitizeTaskId(opts.id);
+  const verifyPath = getVerifyPath(root, safeId);
+  return withLock(root, `verify-${safeId}`, () => {
+    const { data } = readJsonQuarantine<Partial<VerifyArtifact>>(verifyPath, {});
+    const commands: VerifyCommandResult[] = Array.isArray(data?.commands) ? [...data.commands] : [];
+    if (opts.cmd !== undefined && opts.exitCode !== undefined) {
+      commands.push({ cmd: opts.cmd, exitCode: opts.exitCode });
+    }
+    const sourceChanged = opts.sourceChanged ?? data?.sourceChanged ?? false;
+    const graphRefreshed = opts.graphRefreshed ?? data?.graphRefreshed ?? false;
+    const graphSkippedReason = opts.graphSkippedReason ?? data?.graphSkippedReason;
 
-  const allCommandsOk = commands.length === 0 || commands.every((c) => c.exitCode === 0);
-  const graphOk = !sourceChanged || graphRefreshed || Boolean(graphSkippedReason);
+    const allCommandsOk = commands.length === 0 || commands.every((c) => c.exitCode === 0);
+    const graphOk = !sourceChanged || graphRefreshed || Boolean(graphSkippedReason);
 
-  const artifact: VerifyArtifact = {
-    id: opts.id,
-    ok: allCommandsOk && graphOk,
-    commands,
-    sourceChanged,
-    graphRefreshed,
-    ...(graphSkippedReason ? { graphSkippedReason } : {}),
-    recordedAt: new Date().toISOString(),
-  };
-  writeJson(verifyPath, artifact);
-  return artifact;
+    const artifact: VerifyArtifact = {
+      id: safeId,
+      ok: allCommandsOk && graphOk,
+      commands,
+      sourceChanged,
+      graphRefreshed,
+      ...(graphSkippedReason ? { graphSkippedReason } : {}),
+      recordedAt: new Date().toISOString(),
+    };
+    writeJson(verifyPath, artifact);
+    return artifact;
+  });
 }
 
 /** Validate that brief, report, verification artifact, and post-change graph refresh exist. */
@@ -87,26 +114,27 @@ export function verifyTask(
   root: string,
   opts: { id: string; direct?: boolean; directReason?: string },
 ): VerifyTaskResult {
+  const safeId = sanitizeTaskId(opts.id);
   if (opts.direct) {
     appendEvent(root, {
       type: 'task_verify_direct',
       actor: 'master',
       state: 'info',
-      detail: `Task ${opts.id} verified via --direct${opts.directReason ? `: ${opts.directReason}` : ''}`,
+      detail: `Task ${safeId} verified via --direct${opts.directReason ? `: ${opts.directReason}` : ''}`,
       source: 'verify-task',
     });
-    return { ok: true, id: opts.id, mode: 'direct', reasons: [] };
+    return { ok: true, id: safeId, mode: 'direct', reasons: [] };
   }
 
   const reasons: string[] = [];
-  const briefPath = findMatchingTaskFile(path.join(root, 'temp', 'tasks'), opts.id);
+  const briefPath = findMatchingTaskFile(path.join(root, 'temp', 'tasks'), safeId);
   if (!briefPath) {
-    reasons.push(`Missing brief matching temp/tasks/${opts.id}-*.md`);
+    reasons.push(`Missing brief matching temp/tasks/${safeId}-*.md`);
   }
 
-  const reportPath = findMatchingTaskFile(path.join(root, 'temp', 'reports'), opts.id);
+  const reportPath = findMatchingTaskFile(path.join(root, 'temp', 'reports'), safeId);
   if (!reportPath) {
-    reasons.push(`Missing report matching temp/reports/${opts.id}-*.md`);
+    reasons.push(`Missing report matching temp/reports/${safeId}-*.md`);
   } else {
     const reportText = fs.readFileSync(reportPath, 'utf8').trim();
     if (!reportText) {
@@ -121,7 +149,7 @@ export function verifyTask(
     }
   }
 
-  const verifyPath = getVerifyPath(root, opts.id);
+  const verifyPath = getVerifyPath(root, safeId);
   if (!fs.existsSync(verifyPath)) {
     reasons.push(`Missing verification artifact: ${verifyPath}`);
   } else {
@@ -146,7 +174,7 @@ export function verifyTask(
 
   return {
     ok: reasons.length === 0,
-    id: opts.id,
+    id: safeId,
     mode: 'artifact',
     reasons,
     ...(briefPath ? { briefPath } : {}),

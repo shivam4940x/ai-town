@@ -131,7 +131,6 @@ export function checkManifest(
   root: string,
   manifestPath = path.join(root, DEFAULT_MANIFEST_PATH),
 ): ManifestCheckReport {
-  const current = buildManifest(root);
   const manifest = loadManifest(manifestPath);
   if (!manifest) {
     return {
@@ -143,13 +142,14 @@ export function checkManifest(
       drifts: [],
       summary: {
         manifestFiles: 0,
-        currentFiles: current.files.length,
+        currentFiles: getManagedFiles(root).length,
         missing: 0,
         extra: 0,
         modified: 0,
       },
     };
   }
+  const current = buildManifest(root);
 
   const expected = new Map(manifest.files.map((f) => [f.path, f.sha256]));
   const actual = new Map(current.files.map((f) => [f.path, f.sha256]));

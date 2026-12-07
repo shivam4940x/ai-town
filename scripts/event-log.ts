@@ -74,6 +74,57 @@ export function readEvents(root: string, limit = 50): { events: TownEvent[]; cor
   return { events: events.slice(-limit), corruptLines };
 }
 
+export interface EventFilter {
+  type?: string;
+  actor?: string;
+  state?: TownEvent['state'];
+  taskId?: string;
+  since?: string;
+  until?: string;
+  limit?: number;
+}
+
+export function queryEvents(
+  root: string,
+  filter: EventFilter = {},
+): { events: TownEvent[]; corruptLines: number } {
+  const { events, corruptLines } = readEvents(root, Number.MAX_SAFE_INTEGER);
+  const sinceMs = filter.since ? Date.parse(filter.since) : NaN;
+  const untilMs = filter.until ? Date.parse(filter.until) : NaN;
+
+  const filtered = events.filter((ev) => {
+    if (filter.type && ev.type !== filter.type) return false;
+    if (filter.actor && ev.actor !== filter.actor) return false;
+    if (filter.state && ev.state !== filter.state) return false;
+    if (filter.taskId && ev.meta?.taskId !== filter.taskId) return false;
+    if (Number.isFinite(sinceMs)) {
+      const ts = Date.parse(ev.ts);
+      if (!Number.isFinite(ts) || ts < sinceMs) return false;
+    }
+    if (Number.isFinite(untilMs)) {
+      const ts = Date.parse(ev.ts);
+      if (!Number.isFinite(ts) || ts > untilMs) return false;
+    }
+    return true;
+  });
+
+  const limit = filter.limit ?? filtered.length;
+  return { events: limit > 0 ? filtered.slice(-limit) : [], corruptLines };
+}
+
+export function rotateEventLog(root: string): string | null {
+  const logPath = getEventLogPath(root);
+  return withLock(root, 'event-log', () => {
+    if (!fs.existsSync(logPath)) return null;
+    let rotated = `${logPath}.${Date.now()}.bak`;
+    if (fs.existsSync(rotated)) {
+      rotated = `${logPath}.${Date.now()}-${Math.random().toString(16).slice(2, 6)}.bak`;
+    }
+    fs.renameSync(logPath, rotated);
+    return rotated;
+  });
+}
+
 export function checkEventLog(root: string): EventLogCheck {
   const logPath = getEventLogPath(root);
   if (!fs.existsSync(logPath)) {
@@ -123,9 +174,8 @@ if (isCli) {
       console.error('[event-log] Refusing rotate without --yes');
       process.exit(2);
     }
-    if (fs.existsSync(logPath)) {
-      const rotated = `${logPath}.${Date.now()}.bak`;
-      fs.renameSync(logPath, rotated);
+    const rotated = rotateEventLog(root);
+    if (rotated) {
       console.log(`[event-log] Rotated to ${rotated}`);
     } else {
       console.log('[event-log] No log to rotate');

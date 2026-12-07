@@ -191,8 +191,16 @@ function verificationFailure(artifact: any): string {
 export function evaluateStopHook(input: any = {}, opts: any = {}): StopDecision {
   const { cwd } = readHookInput(input);
   const root = resolveRoot(opts, cwd);
-  const taskId = String(opts.taskId ?? process.env.AI_TOWN_TASK_ID ?? '').trim();
-  if (!taskId) return { exitCode: 0 };
+  const rawTaskId = String(opts.taskId ?? process.env.AI_TOWN_TASK_ID ?? '').trim();
+  if (!rawTaskId) return { exitCode: 0 };
+  if (rawTaskId.includes('..') || /[\\/]/.test(rawTaskId)) {
+    return {
+      exitCode: 2,
+      reason: `Invalid task id "${rawTaskId}": path separators and ".." are prohibited.`,
+      taskId: rawTaskId,
+    };
+  }
+  const taskId = rawTaskId;
 
   const candidates = [
     path.join(root, 'temp', 'verify', `${taskId}.json`),
@@ -228,13 +236,34 @@ async function readStdin(): Promise<string> {
   }
 }
 
-function isHermesFormat(argv: string[]): boolean {
+/** Parse `--format`, `--role`, and `--root` flags from guard CLI arguments. */
+export function parseGuardCliArgs(argv: string[]): { hermesFormat: boolean; role?: string; rootDir?: string } {
+  let hermesFormat = false;
+  let role: string | undefined;
+  let rootDir: string | undefined;
+
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--format') return argv[i + 1] === 'hermes';
-    if (a?.startsWith('--format=')) return a.slice('--format='.length) === 'hermes';
+    if (a === '--format' && argv[i + 1]) {
+      hermesFormat = argv[++i] === 'hermes';
+    } else if (a?.startsWith('--format=')) {
+      hermesFormat = a.slice('--format='.length) === 'hermes';
+    } else if (a === '--role' && argv[i + 1]) {
+      role = argv[++i];
+    } else if (a?.startsWith('--role=')) {
+      role = a.slice('--role='.length);
+    } else if (a === '--root' && argv[i + 1]) {
+      rootDir = argv[++i];
+    } else if (a?.startsWith('--root=')) {
+      rootDir = a.slice('--root='.length);
+    }
   }
-  return false;
+
+  return {
+    hermesFormat,
+    ...(role ? { role } : {}),
+    ...(rootDir ? { rootDir } : {}),
+  };
 }
 
 function printHermesDecision(decision: HookDecision): void {
@@ -263,11 +292,16 @@ function isCliEntry() {
 
 if (isCliEntry()) {
   const subcommand = process.argv[2] ?? '';
+  const cliOpts = parseGuardCliArgs(process.argv.slice(3));
+  // Env AI_TOWN_ROLE always takes precedence over CLI --role to prevent privilege escalation.
+  if (process.env.AI_TOWN_ROLE) {
+    cliOpts.role = process.env.AI_TOWN_ROLE;
+  }
   const input = parseHookJson(await readStdin());
 
   if (subcommand === 'pre-tool') {
-    const decision = evaluatePreToolHook(input);
-    if (isHermesFormat(process.argv)) {
+    const decision = evaluatePreToolHook(input, cliOpts);
+    if (cliOpts.hermesFormat) {
       printHermesDecision(decision);
       process.exit(0);
     }
@@ -279,8 +313,8 @@ if (isCliEntry()) {
   }
 
   if (subcommand === 'post-tool') {
-    const decision = evaluatePostToolHook(input);
-    if (isHermesFormat(process.argv)) {
+    const decision = evaluatePostToolHook(input, cliOpts);
+    if (cliOpts.hermesFormat) {
       console.log('{}');
       process.exit(0);
     }
@@ -292,15 +326,15 @@ if (isCliEntry()) {
 
   if (subcommand === 'pre-compact') {
     const { cwd } = readHookInput(input);
-    const root = resolveRoot({}, cwd);
+    const root = resolveRoot(cliOpts, cwd);
     const lines = readTownCompactionLines(root);
     process.stdout.write(lines.join('\n') + (lines.length ? '\n' : ''));
     process.exit(0);
   }
 
   if (subcommand === 'stop') {
-    const decision = evaluateStopHook(input);
-    if (isHermesFormat(process.argv)) {
+    const decision = evaluateStopHook(input, cliOpts);
+    if (cliOpts.hermesFormat) {
       printHermesDecision(decision);
       process.exit(0);
     }

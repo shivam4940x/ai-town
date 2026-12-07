@@ -1,7 +1,6 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 type AnyRecord = Record<string, any>;
@@ -89,16 +88,55 @@ export const DEFAULT_INTEGRATIONS = {
 const isPlainObject = (val: unknown): val is AnyRecord =>
   val !== null && typeof val === 'object' && !Array.isArray(val);
 
-/** Resolve a CLI executable path in PATH using `where.exe` on Windows or `which` on POSIX. */
+function isExecutableFile(filePath: string): boolean {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) return false;
+    if (process.platform !== 'win32') {
+      fs.accessSync(filePath, fs.constants.X_OK);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Resolve a CLI executable path in PATH without spawning a subprocess. */
 export function resolveCommand(cmd: string): string | null {
-  const locator = process.platform === 'win32' ? 'where.exe' : 'which';
-  const res = spawnSync(locator, [cmd], { encoding: 'utf8' });
-  if (res.status !== 0 || !res.stdout) return null;
-  const firstLine = res.stdout
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find(Boolean);
-  return firstLine || null;
+  const trimmed = cmd.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.includes('/') || trimmed.includes('\\')) {
+    return isExecutableFile(trimmed) ? path.resolve(trimmed) : null;
+  }
+
+  const pathEnv = process.env.PATH || process.env.Path || '';
+  if (!pathEnv) return null;
+  const dirs = pathEnv
+    .split(path.delimiter)
+    .map((d) => d.trim().replace(/^"+|"+$/g, ''))
+    .filter(Boolean);
+
+  if (process.platform === 'win32') {
+    const pathextRaw = process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD;.VBS;.VBE;.JS;.JSE;.WSF;.WSH;.MSC';
+    const exts = pathextRaw.split(';').map((e) => e.trim()).filter(Boolean);
+    const hasExt = path.extname(trimmed).length > 0;
+    for (const dir of dirs) {
+      const base = path.join(dir, trimmed);
+      if (hasExt && isExecutableFile(base)) return base;
+      for (const ext of exts) {
+        const candidate = `${base}${ext}`;
+        if (isExecutableFile(candidate)) return candidate;
+      }
+    }
+    return null;
+  }
+
+  for (const dir of dirs) {
+    const candidate = path.join(dir, trimmed);
+    if (isExecutableFile(candidate)) return candidate;
+  }
+  return null;
 }
 
 /** Resolve a harness executable path in PATH, with Windows LocalAppData fallback for Kiro CLI. */
@@ -434,6 +472,23 @@ export function getHomeDir(): string {
   return os.homedir();
 }
 
+const RENAME_WAIT_BUF = new Int32Array(new SharedArrayBuffer(4));
+
+function renameWithRetry(tmp: string, filePath: string): void {
+  const maxAttempts = process.platform === 'win32' ? 6 : 1;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      fs.renameSync(tmp, filePath);
+      return;
+    } catch (err: any) {
+      const code = err?.code;
+      const retryable = code === 'EPERM' || code === 'EACCES' || code === 'EBUSY';
+      if (!retryable || attempt === maxAttempts - 1) throw err;
+      Atomics.wait(RENAME_WAIT_BUF, 0, 0, 10 * (attempt + 1));
+    }
+  }
+}
+
 /** Atomic text write: write temp sibling then rename. Preserves existing mode unless explicit. */
 export function atomicWriteText(filePath: string, content: string, mode?: number): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -452,7 +507,7 @@ export function atomicWriteText(filePath: string, content: string, mode?: number
       content,
       effective === undefined ? { encoding: 'utf8' } : { encoding: 'utf8', mode: effective },
     );
-    fs.renameSync(tmp, filePath);
+    renameWithRetry(tmp, filePath);
   } catch (err) {
     try {
       fs.rmSync(tmp, { force: true });

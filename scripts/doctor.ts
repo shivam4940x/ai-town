@@ -17,10 +17,12 @@ import {
 } from './common.js';
 import { createRuntimeAdapter } from './adapters/runtime-adapter.js';
 import { createContextProvider } from './adapters/context-provider.js';
-import { checkManifest } from './manifest.js';
+import { checkManifest, type ManifestCheckReport } from './manifest.js';
 import { checkEventLog } from './event-log.js';
 import { summarizeState } from './town-loop.js';
-import { findStrayAgentMemoryDbs, scanMemoryFreshness } from './lib/memory.js';
+import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, type StrayDbFinding } from './lib/memory.js';
+import { syncConfigs } from './sync-configs.js';
+import { scanConflicts } from './scan-conflicts.js';
 
 const ROOT = getRootDir(import.meta.url);
 
@@ -220,29 +222,52 @@ function checkSkillsJunction(): Check {
   }
 }
 
-function checkSyncConfigs(): Check {
-  const scriptPath = path.join(ROOT, 'scripts', 'sync-configs.ts');
-  const res = spawnSync(process.execPath, [scriptPath, '--check'], { encoding: 'utf8' });
-  if (res.status === 0) return { name: 'sync-configs --check', state: 'pass', detail: 'all installed harness configs in sync' };
-  const issues = `${res.stderr || ''}\n${res.stdout || ''}`.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  return { name: 'sync-configs --check', state: 'fail', detail: issues.length ? issues.join('; ') : 'config drift detected' };
+function checkSyncConfigs(): { check: Check; syncResult: { ok: boolean; errorLines: string[] } } {
+  const issues: string[] = [];
+  let ok = false;
+  try {
+    const res = syncConfigs({
+      root: ROOT,
+      homeDir: os.homedir(),
+      checkOnly: true,
+      log: () => {},
+      error: (msg: string) => {
+        const trimmed = String(msg).trim();
+        if (trimmed) issues.push(trimmed);
+      },
+    });
+    ok = res.ok;
+  } catch (err: any) {
+    ok = false;
+    issues.push(err?.message || String(err));
+  }
+  const check: Check = ok
+    ? { name: 'sync-configs --check', state: 'pass', detail: 'all installed harness configs in sync' }
+    : { name: 'sync-configs --check', state: 'fail', detail: issues.length ? issues.join('; ') : 'config drift detected' };
+  return { check, syncResult: { ok, errorLines: issues } };
 }
 
-function checkMemoryDb(): Check {
+function checkMemoryDb(): { check: Check; strayDbs: StrayDbFinding[] } {
   const canonical = path.join(ROOT, 'memory', 'agent-memory-db');
-  if (!fs.existsSync(canonical)) return { name: 'memory/agent-memory-db', state: 'fail', detail: `${canonical} not found` };
+  if (!fs.existsSync(canonical)) {
+    return { check: { name: 'memory/agent-memory-db', state: 'fail', detail: `${canonical} not found` }, strayDbs: [] };
+  }
   const harnessConfigs = [
     path.join(os.homedir(), '.config', 'opencode', 'opencode.json'),
     path.join(os.homedir(), '.config', 'kilo', 'kilo.jsonc'),
     path.join(os.homedir(), '.pi', 'agent', 'mcp.json'),
     path.join(os.homedir(), '.hermes', 'mcp.json'),
+    path.join(os.homedir(), '.hermes', 'config.yaml'),
     path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json'),
     path.join(os.homedir(), '.kiro', 'settings', 'mcp.json'),
   ];
   const drifts: string[] = [];
   for (const cfg of harnessConfigs) {
     if (!fs.existsSync(cfg)) continue;
-    const match = fs.readFileSync(cfg, 'utf8').match(/"MEMORY_DB_PATH"\s*:\s*"([^"]+)"/);
+    const raw = fs.readFileSync(cfg, 'utf8');
+    const match =
+      raw.match(/"MEMORY_DB_PATH"\s*:\s*"([^"]+)"/) ??
+      raw.match(/^\s*MEMORY_DB_PATH\s*:\s*"([^"]+)"/m);
     if (!match?.[1]) continue;
     const configured = match[1].replace(/\\\\/g, '\\');
     if (normalizePathForCompare(configured) !== normalizePathForCompare(canonical)) drifts.push(`${cfg} -> ${configured}`);
@@ -252,38 +277,46 @@ function checkMemoryDb(): Check {
     const parts: string[] = [];
     if (drifts.length) parts.push(`harness memory DB drift: ${drifts.join('; ')}`);
     if (stray.length) parts.push(`stray agent-memory-db: ${stray.map((s) => s.path).join('; ')}`);
-    return { name: 'memory/agent-memory-db', state: 'fail', detail: parts.join(' | ') };
+    return { check: { name: 'memory/agent-memory-db', state: 'fail', detail: parts.join(' | ') }, strayDbs: stray };
   }
-  return { name: 'memory/agent-memory-db', state: 'pass', detail: canonical };
+  return { check: { name: 'memory/agent-memory-db', state: 'pass', detail: canonical }, strayDbs: stray };
 }
 
-function checkPreflightConflicts(declined: string[]): Check {
+function checkPreflightConflicts(
+  declined: string[],
+  precomputed: {
+    syncResult: { ok: boolean; errorLines: string[] };
+    strayDbs: StrayDbFinding[];
+    staleMemory?: FreshnessResult[];
+    manifestReport?: ManifestCheckReport;
+  },
+): Check {
   if (declined.includes('preflight conflicts')) return { name: 'preflight conflicts', state: 'not-run', detail: 'preflight conflicts check declined by user' };
-  const scriptPath = path.join(ROOT, 'scripts', 'scan-conflicts.ts');
-  if (!fs.existsSync(scriptPath)) return { name: 'preflight conflicts', state: 'not-run', detail: 'scripts/scan-conflicts.ts not found' };
-  const res = spawnSync(process.execPath, [scriptPath, '--json'], { encoding: 'utf8' });
   try {
-    const report = JSON.parse(res.stdout || '{}');
-    const conflicts = Array.isArray(report.conflicts) ? report.conflicts : [];
-    if (res.status === 0) return { name: 'preflight conflicts', state: 'pass', detail: 'no conflicts detected' };
-    const preview = conflicts.slice(0, 3).map((c: any) => c.message || c.type || 'conflict').join('; ');
-    return { name: 'preflight conflicts', state: 'warn', detail: `${conflicts.length} conflict(s)${preview ? `: ${preview}` : ''}` };
-  } catch {
-    const detail = `${res.stderr || res.stdout || 'scan-conflicts failed'}`.trim().slice(0, 300);
+    const report = scanConflicts({
+      root: ROOT,
+      homeDir: os.homedir(),
+      precomputed,
+    });
+    if (report.ok) return { name: 'preflight conflicts', state: 'pass', detail: 'no conflicts detected' };
+    const preview = report.conflicts.slice(0, 3).map((c) => c.message || c.type || 'conflict').join('; ');
+    return { name: 'preflight conflicts', state: 'warn', detail: `${report.conflicts.length} conflict(s)${preview ? `: ${preview}` : ''}` };
+  } catch (err: any) {
+    const detail = String(err?.message || err || 'scan-conflicts failed').trim().slice(0, 300);
     return { name: 'preflight conflicts', state: 'warn', detail: detail || 'scan-conflicts failed' };
   }
 }
 
-function checkManagedManifest(declined: string[]): Check {
-  if (declined.includes('managed manifest')) return { name: 'managed manifest', state: 'not-run', detail: 'managed manifest check declined by user' };
+function checkManagedManifest(declined: string[]): { check: Check; manifestReport?: ManifestCheckReport } {
+  if (declined.includes('managed manifest')) return { check: { name: 'managed manifest', state: 'not-run', detail: 'managed manifest check declined by user' } };
   const manifestPath = path.join(ROOT, 'temp', 'manifest.system.json');
   const report = checkManifest(ROOT, manifestPath);
   if (!report.manifestFound) {
-    return { name: 'managed manifest', state: 'warn', detail: `no manifest at ${manifestPath} (run: bun scripts/manifest.ts --write temp/manifest.system.json)` };
+    return { check: { name: 'managed manifest', state: 'warn', detail: `no manifest at ${manifestPath} (run: bun scripts/manifest.ts --write temp/manifest.system.json)` }, manifestReport: report };
   }
-  if (report.ok) return { name: 'managed manifest', state: 'pass', detail: `${report.summary.manifestFiles} managed files match manifest` };
+  if (report.ok) return { check: { name: 'managed manifest', state: 'pass', detail: `${report.summary.manifestFiles} managed files match manifest` }, manifestReport: report };
   const preview = report.drifts.slice(0, 3).map((d) => `${d.type}:${d.path}`).join('; ');
-  return { name: 'managed manifest', state: 'warn', detail: `${report.drifts.length} drift(s)${preview ? `: ${preview}` : ''}` };
+  return { check: { name: 'managed manifest', state: 'warn', detail: `${report.drifts.length} drift(s)${preview ? `: ${preview}` : ''}` }, manifestReport: report };
 }
 
 function checkEventLogHealth(declined: string[]): Check {
@@ -295,14 +328,14 @@ function checkEventLogHealth(declined: string[]): Check {
   return { name: 'event log', state: 'pass', detail: report.detail };
 }
 
-function checkMemoryFreshness(declined: string[]): Check {
-  if (declined.includes('memory freshness')) return { name: 'memory freshness', state: 'not-run', detail: 'memory freshness check declined by user' };
+function checkMemoryFreshness(declined: string[]): { check: Check; staleMemory?: FreshnessResult[] } {
+  if (declined.includes('memory freshness')) return { check: { name: 'memory freshness', state: 'not-run', detail: 'memory freshness check declined by user' } };
   const stale = scanMemoryFreshness(ROOT, localCfg.userPrefsDir);
   if (stale.length) {
     const preview = stale.slice(0, 3).map((r) => `${path.relative(ROOT, r.path)} (${r.daysSinceUpdate}d>${r.staleAfterDays}d)`);
-    return { name: 'memory freshness', state: 'warn', detail: `${stale.length} stale: ${preview.join('; ')}${stale.length > 3 ? `; +${stale.length - 3} more` : ''}` };
+    return { check: { name: 'memory freshness', state: 'warn', detail: `${stale.length} stale: ${preview.join('; ')}${stale.length > 3 ? `; +${stale.length - 3} more` : ''}` }, staleMemory: stale };
   }
-  return { name: 'memory freshness', state: 'pass', detail: 'no stale memory files' };
+  return { check: { name: 'memory freshness', state: 'pass', detail: 'no stale memory files' }, staleMemory: stale };
 }
 
 function checkTownLoopState(): Check {
@@ -405,10 +438,15 @@ const harnesses = checkHarnesses(SUPPORTED_HARNESSES, localCfg.roles, declined);
 const availableAgents = Object.entries(harnesses).filter(([, i]) => i.state === 'pass').map(([n]) => n);
 const unavailableAgents = Object.entries(harnesses).filter(([, i]) => i.state !== 'pass').map(([n]) => n);
 
-const herdrAdapter = createRuntimeAdapter({ integrations: localCfg.integrations });
+const herdrAdapter = createRuntimeAdapter({ root: ROOT, config: localCfg });
 const herdrProbe = await herdrAdapter.probe();
 const contextProvider = createContextProvider({ root: ROOT });
 const prefsDetect: any = contextProvider.detect ? contextProvider.detect() : { rootPath: null, provider: 'native', filesFound: [] };
+
+const syncCheck = checkSyncConfigs();
+const memoryDbCheck = checkMemoryDb();
+const freshnessCheck = checkMemoryFreshness(declined);
+const manifestCheck = checkManagedManifest(declined);
 
 const setup: Record<string, Check> = {
   '.env (AI_TOWN_ROOT)': checkDotEnv(dotEnv),
@@ -416,11 +454,16 @@ const setup: Record<string, Check> = {
   'installed harnesses': checkInstalledHarnesses(availableAgents),
   'master & roles': checkRolesConfig(localCfg, harnesses),
   '.agents/skills junction': checkSkillsJunction(),
-  'sync-configs --check': checkSyncConfigs(),
-  'memory/agent-memory-db': checkMemoryDb(),
-  'memory freshness': checkMemoryFreshness(declined),
-  'preflight conflicts': checkPreflightConflicts(declined),
-  'managed manifest': checkManagedManifest(declined),
+  'sync-configs --check': syncCheck.check,
+  'memory/agent-memory-db': memoryDbCheck.check,
+  'memory freshness': freshnessCheck.check,
+  'preflight conflicts': checkPreflightConflicts(declined, {
+    syncResult: syncCheck.syncResult,
+    strayDbs: memoryDbCheck.strayDbs,
+    ...(freshnessCheck.staleMemory !== undefined ? { staleMemory: freshnessCheck.staleMemory } : {}),
+    ...(manifestCheck.manifestReport !== undefined ? { manifestReport: manifestCheck.manifestReport } : {}),
+  }),
+  'managed manifest': manifestCheck.check,
   'event log': checkEventLogHealth(declined),
   'town loop state': checkTownLoopState(),
 };

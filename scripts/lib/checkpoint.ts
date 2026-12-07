@@ -23,7 +23,9 @@ function runGit(repoDir: string, args: string[], env?: NodeJS.ProcessEnv) {
 }
 
 export function getCheckpointLedgerPath(root: string, id: string): string {
-  return path.join(root, 'temp', 'checkpoints', `${id}.json`);
+  const safeId = String(id || '').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^\.+/, '');
+  if (!safeId) throw new Error(`Invalid checkpoint id: ${JSON.stringify(id)}`);
+  return path.join(root, 'temp', 'checkpoints', `${safeId}.json`);
 }
 
 export function listCheckpoints(root: string, id: string): CheckpointEntry[] {
@@ -86,9 +88,15 @@ export function snapshotCheckpoint(
   }
 
   const ts = Date.now();
-  const safeId = id.replace(/[^a-zA-Z0-9._-]+/g, '-');
-  const ref = `refs/town/checkpoints/${safeId}/${ts}`;
-  const treeRef = `refs/town/checkpoints/tree/${safeId}/${ts}`;
+  const safeId = id.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^\.+/, '');
+  let suffix = `${ts}`;
+  let seq = 0;
+  while (runGit(resolvedRepo, ['show-ref', '--verify', '--quiet', `refs/town/checkpoints/${safeId}/${suffix}`]).ok) {
+    seq += 1;
+    suffix = `${ts}-${process.pid}-${seq}`;
+  }
+  const ref = `refs/town/checkpoints/${safeId}/${suffix}`;
+  const treeRef = `refs/town/checkpoints/tree/${safeId}/${suffix}`;
   const upd = runGit(resolvedRepo, ['update-ref', ref, sha]);
   if (!upd.ok) {
     throw new Error(`git update-ref failed for ${ref}: ${upd.stderr}`);

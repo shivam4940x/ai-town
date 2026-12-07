@@ -98,7 +98,7 @@ export function resolveCandidatePath(rawPath: any, rootDir: any, homeDir: any) {
 function extractPatchPaths(patchText: any) {
   const paths: string[] = [];
   if (typeof patchText !== 'string') return paths;
-  for (const match of patchText.matchAll(/^\*\*\*\s+(?:Update|Add|Delete)\s+File:\s+(.+)$/gm)) {
+  for (const match of patchText.matchAll(/^\*\*\*\s+(?:(?:Update|Add|Delete)\s+File|Move\s+to):\s+(.+)$/gm)) {
     const rawPath = match[1];
     if (rawPath) paths.push(rawPath.trim());
   }
@@ -120,7 +120,7 @@ export function extractToolPaths(args: any) {
     ...extractPatchPaths(args.patchText ?? args.patch_text),
   ];
   // Bounded fallback: scan other string args for path-like values (skip shell command args).
-  const known = new Set([
+  const pathArgKeys = new Set([
     'filePath',
     'file_path',
     'path',
@@ -129,6 +129,9 @@ export function extractToolPaths(args: any) {
     'target_file',
     'filename',
     'notebook_path',
+  ]);
+  const known = new Set([
+    ...pathArgKeys,
     'patchText',
     'patch_text',
     'command',
@@ -145,7 +148,7 @@ export function extractToolPaths(args: any) {
     if (depth > 2 || !obj || typeof obj !== 'object') return;
     for (const [k, v] of Object.entries(obj)) {
       if (depth === 0 && known.has(k)) continue;
-      if (typeof v === 'string' && looksLikePath(v)) candidates.push(v);
+      if (typeof v === 'string' && (pathArgKeys.has(k) || looksLikePath(v))) candidates.push(v);
       else if (v && typeof v === 'object') walk(v, depth + 1);
     }
   };
@@ -219,7 +222,7 @@ function hasObviousShellWrite(cmd: any) {
 
 function isDangerousShellDelete(cmd: any, { homeDir, rootDir }: any) {
   const isRmRf =
-    /\brm\s+(?:-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*|--recursive\b[^\n]*--force\b)\s+([^\n;|&]+)/i.exec(
+    /\brm\s+(?:-[a-z]*r[a-z]*f[a-z]*|-[a-z]*f[a-z]*r[a-z]*|-r\s+-f|-f\s+-r|--recursive\b[^\n]*--force\b)\s+([^\n;|&]+)/i.exec(
       cmd,
     );
   const isPsRemove =
@@ -251,25 +254,27 @@ function isDangerousShellDelete(cmd: any, { homeDir, rootDir }: any) {
   return false;
 }
 
+const GIT_PREFIX = '\\bgit(?:\\s+(?:-C|-c|--git-dir|--work-tree)(?:=\\S+|\\s+\\S+))*\\s+';
+
 /** Cheap, unambiguous bypasses that would silently destroy uncommitted work. */
 function findDestructiveGitCommand(cmd: string) {
-  if (/\bgit\s+clean\b[^\n;|&]*(?:^|\s)-[a-z]*f/i.test(cmd)) {
+  if (new RegExp(`${GIT_PREFIX}clean\\b[^\\n;|&]*(?:^|\\s)-[a-z]*f`, 'i').test(cmd)) {
     return 'git clean -f';
   }
-  if (/\bgit\s+clean\b[^\n;|&]*(?:^|\s)--force\b/i.test(cmd)) {
+  if (new RegExp(`${GIT_PREFIX}clean\\b[^\\n;|&]*(?:^|\\s)--force\\b`, 'i').test(cmd)) {
     return 'git clean --force';
   }
   if (
-    /\bgit\s+branch\b[^\n;|&]*\s-D(?=$|\s)/.test(cmd) ||
-    /\bgit\s+branch\b[^\n;|&]*\s--delete\b[^\n;|&]*\s--force\b/i.test(cmd) ||
-    /\bgit\s+branch\b[^\n;|&]*\s--force\b[^\n;|&]*--delete\b/i.test(cmd)
+    new RegExp(`${GIT_PREFIX}branch\\b[^\\n;|&]*\\s-D(?=$|\\s)`).test(cmd) ||
+    new RegExp(`${GIT_PREFIX}branch\\b[^\\n;|&]*\\s--delete\\b[^\\n;|&]*\\s--force\\b`, 'i').test(cmd) ||
+    new RegExp(`${GIT_PREFIX}branch\\b[^\\n;|&]*\\s--force\\b[^\\n;|&]*--delete\\b`, 'i').test(cmd)
   ) {
     return 'git branch -D';
   }
-  if (/\bgit\s+checkout\b[^\n;|&]*\s--(?=$|\s)/i.test(cmd)) {
+  if (new RegExp(`${GIT_PREFIX}checkout\\b[^\\n;|&]*\\s--(?=$|\\s)`, 'i').test(cmd)) {
     return 'git checkout -- <paths>';
   }
-  if (/\bgit\s+restore\b/i.test(cmd) && !/(?:\s--staged\b|\s-S(?=$|\s))/i.test(cmd)) {
+  if (new RegExp(`${GIT_PREFIX}restore\\b`, 'i').test(cmd) && !/(?:\s--staged\b|\s-S(?=$|\s))/i.test(cmd)) {
     return 'git restore';
   }
   return '';
@@ -279,10 +284,10 @@ function checkShellCommand(command: any, ctx: any) {
   const cmd = String(command || '');
   if (!cmd.trim()) return;
 
-  if (/\bgit\s+reset\b[^\n;|&]*--hard\b/i.test(cmd)) {
+  if (new RegExp(`${GIT_PREFIX}reset\\b[^\\n;|&]*--hard\\b`, 'i').test(cmd)) {
     throw new Error('Blocked by ai-town guardrails: destructive command "git reset --hard" is prohibited.');
   }
-  if (/\bgit\s+push\b[^\n;|&]*(?:\s--force(?=$|\s)|\s-f(?=$|\s))/i.test(cmd)) {
+  if (new RegExp(`${GIT_PREFIX}push\\b[^\\n;|&]*(?:\\s--force(?=$|\\s)|\\s-f(?=$|\\s))`, 'i').test(cmd)) {
     throw new Error('Blocked by ai-town guardrails: destructive command "git push --force/-f" is prohibited.');
   }
   const destructiveGit = findDestructiveGitCommand(cmd);
@@ -435,8 +440,9 @@ export function redactSecrets(text: any) {
   return text
     .replace(/-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g, '[REDACTED]')
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED]')
-    .replace(/\bsk-(?:proj-|ant-[A-Za-z0-9-]+-)?[A-Za-z0-9_-]{16,}\b/g, '[REDACTED]')
+    .replace(/\b(?:sk|rk|pk)-(?:proj-|live-|test-|ant-[A-Za-z0-9-]+-)?[A-Za-z0-9_-]{16,}\b/g, '[REDACTED]')
     .replace(/\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, '[REDACTED]')
+    .replace(/\bxox[abprs]-[A-Za-z0-9-]{10,}\b/g, '[REDACTED]')
     .replace(/\bAIza[0-9A-Za-z_-]{20,}\b/g, '[REDACTED]')
     .replace(/\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, '[REDACTED]')
     .replace(/(aws_secret_access_key\s*[:=]\s*['"]?)[A-Za-z0-9/+=]{20,}(['"]?)/gi, '$1[REDACTED]$2');
