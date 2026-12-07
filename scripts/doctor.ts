@@ -41,7 +41,30 @@ interface Check {
   name: string;
   state: CheckState;
   detail: string;
+  installHint?: string;
   [k: string]: unknown;
+}
+
+const INSTALL_HINTS: Record<string, { win32: string; posix: string }> = {
+  bun: { win32: 'powershell -c "irm bun.sh/install.ps1 | iex"', posix: 'curl -fsSL https://bun.com/install | bash' },
+  git: { win32: 'winget install Git.Git', posix: 'brew install git (or apt install git)' },
+  node: { win32: 'winget install OpenJS.NodeJS.LTS', posix: 'brew install node (or nvm install --lts)' },
+  npx: { win32: 'winget install OpenJS.NodeJS.LTS', posix: 'brew install node (includes npx)' },
+  hc: { win32: 'Install Herdr from https://herdr.dev', posix: 'Install Herdr from https://herdr.dev' },
+  rtk: { win32: 'winget install rtk-ai.rtk', posix: 'brew install rtk' },
+  claude: { win32: 'irm https://claude.ai/install.ps1 | iex', posix: 'curl -fsSL https://claude.ai/install.sh | bash' },
+  opencode: { win32: 'npm i -g opencode-ai (or https://opencode.ai/docs)', posix: 'curl -fsSL https://opencode.ai/v2/install | bash' },
+  pi: { win32: 'npm install -g @earendil-works/pi-coding-agent', posix: 'npm install -g @earendil-works/pi-coding-agent' },
+  kilo: { win32: 'npm install -g @kilocode/cli', posix: 'npm install -g @kilocode/cli' },
+  hermes: { win32: 'iex (irm https://hermes-agent.nousresearch.com/install.ps1)', posix: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash' },
+  kiro: { win32: 'See https://kiro.dev/docs/getting-started/installation/', posix: 'See https://kiro.dev/docs/getting-started/installation/' },
+  agy: { win32: 'Install Google Antigravity desktop/CLI', posix: 'Install Google Antigravity desktop/CLI' },
+};
+
+function getInstallHint(name: string): string | undefined {
+  const entry = INSTALL_HINTS[name];
+  if (!entry) return undefined;
+  return process.platform === 'win32' ? entry.win32 : entry.posix;
 }
 
 function legacyStatus(c: Check): string {
@@ -69,11 +92,13 @@ function checkCoreClis(names: string[]): Record<string, Check> {
   const results: Record<string, Check> = {};
   for (const name of names) {
     const resolvedPath = resolveHarnessCommand(name);
+    const installHint = resolvedPath ? undefined : getInstallHint(name);
     results[name] = {
       name,
       state: resolvedPath ? 'pass' : 'fail',
       path: resolvedPath,
       detail: resolvedPath ? `${resolvedPath} (required)` : 'not found in PATH (required)',
+      ...(installHint ? { installHint } : {}),
     };
   }
   return results;
@@ -87,6 +112,7 @@ function checkOptionalClis(names: string[], declined: string[]): Record<string, 
       continue;
     }
     const resolvedPath = resolveHarnessCommand(name);
+    const installHint = resolvedPath ? undefined : getInstallHint(name);
     results[name] = {
       name,
       state: resolvedPath ? 'pass' : 'warn',
@@ -94,6 +120,7 @@ function checkOptionalClis(names: string[], declined: string[]): Record<string, 
       detail: resolvedPath
         ? `${resolvedPath} (optional / harness-dependent)`
         : `${name} not found in PATH (optional - required if opencode or npm-based MCPs are enabled)`,
+      ...(installHint ? { installHint } : {}),
     };
   }
   return results;
@@ -113,9 +140,11 @@ function checkRtkIntegration(rtkCfg: any, declined: string[]): Check {
 
   const rtkPath = resolveCommand('rtk');
   if (!rtkPath) {
+    const installHint = getInstallHint('rtk');
     return {
       name: 'rtk', state: 'warn', enabled: true, detected: false, integrationState: 'MISSING', path: null,
       detail: 'not found in PATH (optional; native commands used)',
+      ...(installHint ? { installHint } : {}),
     };
   }
 
@@ -144,6 +173,7 @@ function checkHarnesses(names: string[], roles: any, declined: string[]): Record
     const resolvedPath = resolveHarnessCommand(name);
     const assignedRoles = normalizeRoles(roles[name]);
     const roleTag = assignedRoles.length ? `role=${assignedRoles.join('+')}` : 'unassigned';
+    const installHint = resolvedPath ? undefined : getInstallHint(name);
     results[name] = {
       name,
       state: resolvedPath ? 'pass' : 'warn',
@@ -151,6 +181,7 @@ function checkHarnesses(names: string[], roles: any, declined: string[]): Record
       role: assignedRoles[0] ?? null,
       roles: assignedRoles,
       detail: resolvedPath ? `${resolvedPath} (${roleTag})` : `not found in PATH (${roleTag})`,
+      ...(installHint ? { installHint } : {}),
     };
   }
   return results;
@@ -468,6 +499,7 @@ const setup: Record<string, Check> = {
   'town loop state': checkTownLoopState(),
 };
 
+const hcInstallHint = herdrProbe.state === 'MISSING' ? getInstallHint('hc') : undefined;
 const hcCheck: Check = {
   name: 'hc',
   state: herdrProbe.state === 'READY' ? 'pass' : 'warn',
@@ -477,6 +509,7 @@ const hcCheck: Check = {
     : herdrProbe.state === 'READY'
       ? `hc READY (${herdrProbe.runtime})`
       : `hc ${herdrProbe.state} - falling back to manual/shell mode`,
+  ...(hcInstallHint ? { installHint: hcInstallHint } : {}),
 };
 
 const rtkCheck = checkRtkIntegration(localCfg.integrations?.rtk, declined);
@@ -556,6 +589,13 @@ if (jsonOutput) {
   console.log(`  [${legacyStatus(hcCheck).padEnd(8)}] ${'hc'.padEnd(24)} ${hcCheck.detail}`);
   console.log(`  [${legacyStatus(rtkCheck).padEnd(8)}] ${'rtk'.padEnd(24)} ${rtkCheck.detail}`);
   printSection('Setup', setup);
+  const missingHints = checks.filter((c) => typeof c.installHint === 'string' && c.installHint.length > 0);
+  if (missingHints.length > 0) {
+    console.log('\nInstall Missing Tools (see docs/INSTALLATION.md):');
+    for (const item of missingHints) {
+      console.log(`  - ${item.name}: ${item.installHint}`);
+    }
+  }
   if (declined.length > 0) {
     console.log(`\nDeclined checks: ${declined.join(', ')} (run "bun scripts/doctor.ts --undecline <name>" to restore)`);
   }

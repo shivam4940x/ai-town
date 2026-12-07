@@ -5,8 +5,9 @@ Portable multi-agent orchestration hub unifying configs, skills, MCP servers, pl
 ## Requirements
 
 - **Core Infrastructure:** `bun`, `hc` (Herdr), `git`, `node`, and `npx`
-- **Supported Harnesses (Pick Any):** `agy` (Antigravity), `opencode` (OpenCode), `kilo` (Kilo), `pi` (Pi), `hermes` (Hermes), and `claude` (Claude Code)
+- **Supported Harnesses (Pick Any):** `agy` (Antigravity), `opencode` (OpenCode), `kilo` (Kilo), `pi` (Pi), `hermes` (Hermes), `claude` (Claude Code), and `kiro` (Kiro)
 - **Zero Lock-In:** No single harness is mandatory — choose **any installed harness** as your `master` (Coordinator/Lead), such as `claude`, `opencode`, `agy`, `kilo`, `pi`, or `hermes`.
+- **Missing Tools?** See the [Installation Guide](./docs/INSTALLATION.md) (or run `bun scripts/doctor.ts` for per-tool install commands).
 
 ## Quickstart
 
