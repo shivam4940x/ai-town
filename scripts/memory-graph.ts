@@ -4,13 +4,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { atomicWriteJson, atomicWriteText, getRootDir, getUserPrefsDir } from './common.js';
 import { AgentMemoryClient } from './lib/agent-memory-client.js';
+import { withLock } from './lib/state-store.js';
 import {
   buildLearningGraph,
+  computeLearningGraphFingerprint,
   explainLearningNode,
   findLearningPath,
   searchLearningNodes,
   type LearningGraph,
   type LearningNode,
+  type LearningNodeKind,
 } from './lib/learning-graph.js';
 
 const USAGE = `Usage: bun scripts/memory-graph.ts [command] [options]
@@ -62,7 +65,7 @@ function graphFile(root: string, outDir: string): string {
   return path.join(outDir === path.join(root, 'memory', 'graph') ? outDir : path.resolve(outDir), 'graph.json');
 }
 
-function readPersistedGraph(file: string): LearningGraph | null {
+export function readPersistedGraph(file: string): LearningGraph | null {
   if (!fs.existsSync(file)) return null;
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as LearningGraph;
@@ -73,9 +76,26 @@ function readPersistedGraph(file: string): LearningGraph | null {
   }
 }
 
-async function loadGraph(root: string, argv: string[], outDir: string): Promise<LearningGraph> {
+export function isPersistedGraphStale(graph: LearningGraph, root: string, userPrefsDir?: string): boolean {
+  if (!graph.sourceFingerprint) return true;
+  const agentMemoryCount = graph.nodes.filter((node) => node.kind === 'agent-memory').length;
+  const currentFingerprint = computeLearningGraphFingerprint({
+    root,
+    userPrefsDir: userPrefsDir ?? getUserPrefsDir(root),
+    agentMemoryCount,
+  });
+  return graph.sourceFingerprint !== currentFingerprint;
+}
+
+export async function loadGraph(root: string, argv: string[], outDir: string): Promise<LearningGraph> {
   const persisted = readPersistedGraph(graphFile(root, outDir));
-  if (persisted) return persisted;
+  if (persisted) {
+    const userDir = readOption(argv, '--user-dir');
+    const userPrefsDir = userDir ? path.resolve(userDir) : getUserPrefsDir(root);
+    if (!isPersistedGraphStale(persisted, root, userPrefsDir)) {
+      return persisted;
+    }
+  }
   return buildGraph(root, argv);
 }
 
@@ -205,14 +225,16 @@ function renderReport(graph: LearningGraph): string {
   return lines.join('\n');
 }
 
-function writeGraph(root: string, outDir: string, graph: LearningGraph): { json: string; report: string } {
-  const dir = outDir === path.join(root, 'memory', 'graph') ? outDir : path.resolve(outDir);
-  fs.mkdirSync(dir, { recursive: true });
-  const json = path.join(dir, 'graph.json');
-  const report = path.join(dir, 'GRAPH_REPORT.md');
-  atomicWriteJson(json, graph);
-  atomicWriteText(report, renderReport(graph));
-  return { json, report };
+export function writeGraph(root: string, outDir: string, graph: LearningGraph): { json: string; report: string } {
+  return withLock(root, 'memory-graph', () => {
+    const dir = outDir === path.join(root, 'memory', 'graph') ? outDir : path.resolve(outDir);
+    fs.mkdirSync(dir, { recursive: true });
+    const json = path.join(dir, 'graph.json');
+    const report = path.join(dir, 'GRAPH_REPORT.md');
+    atomicWriteJson(json, graph);
+    atomicWriteText(report, renderReport(graph));
+    return { json, report };
+  });
 }
 
 function printStats(graph: LearningGraph): void {
@@ -315,10 +337,16 @@ async function main(argv: string[]): Promise<number> {
           return 1;
         }
         const limit = readPositiveIntOption(argv, '--limit');
-        const hits = searchLearningNodes(graph, query, limit ?? 20);
+        const kindRaw = readOption(argv, '--kind');
+        const kind = kindRaw ? (kindRaw as LearningNodeKind) : undefined;
+        const project = readOption(argv, '--project') ?? undefined;
+        const hits = searchLearningNodes(graph, query, limit ?? 20, {
+          ...(kind ? { kind } : {}),
+          ...(project ? { project } : {}),
+        });
         if (argv.includes('--json')) console.log(JSON.stringify(hits, null, 2));
         else if (hits.length === 0) console.log('No matches.');
-        else for (const hit of hits) console.log(`${String(hit.score).padStart(2)}  ${hit.node.kind.padEnd(13)} ${hit.node.title}`);
+        else for (const hit of hits) console.log(`${hit.score.toFixed(4).padStart(7)}  ${hit.node.kind.padEnd(13)} ${hit.node.title}`);
         return 0;
       }
       case 'explain': {

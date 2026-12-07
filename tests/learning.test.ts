@@ -201,7 +201,7 @@ describe('learning curator', () => {
     assert.equal(result.applied.length, 1);
     assert.equal(result.applied[0]!.memoryId, 'mem-123');
     assert.equal(result.applied[0]!.target, 'memory/town/LEARNINGS.md');
-    assert.deepEqual(stored[0]!.tags, ['project:demo', 'type:learning']);
+    assert.deepEqual(stored[0]!.tags, ['project:demo', 'scope:town', 'type:learning', 'tier:3']);
     assert.doesNotMatch(stored[0]!.content, /abcd1234efgh/);
     assert.doesNotMatch(fs.readFileSync(path.join(root, 'memory/town/LEARNINGS.md'), 'utf8'), /abcd1234efgh/);
 
@@ -254,5 +254,263 @@ describe('learning curator', () => {
       () => rejectLearningProposal(root, 'temp/reports/010-demo.md'),
       (err: unknown) => err instanceof LearningError && err.code === 'invalid-proposal',
     );
+  });
+
+  it('scopes duplicate symptom checks to the matching project section', async () => {
+    const root = makeRoot();
+    const baseProposal = (id: string, project: string): LearningProposal => ({
+      version: 1,
+      createdAt: '2026-12-02T10:00:00Z',
+      source: 'test',
+      skipped: [],
+      entries: [
+        {
+          id,
+          project,
+          tier: 2,
+          trigger: 'failure',
+          symptom: 'Build failed on stale asset manifest.',
+          rootCause: 'Asset manifest was not regenerated.',
+          prevention: 'Regenerate manifest before build.',
+          verification: 'pnpm build',
+          confidence: 'high',
+          source: `temp/reports/${project}.md`,
+          tags: [`project:${project}`, 'type:learning'],
+          content: `[project:${project}] Build failed on stale asset manifest.`,
+        },
+      ],
+    });
+
+    const firstA = await applyLearningProposal({
+      root,
+      proposal: baseProposal('learn-alpha-1', 'alpha'),
+      role: 'master',
+      now: new Date('2026-12-02T10:00:00Z'),
+    });
+    assert.equal(firstA.applied.length, 1);
+
+    // Same symptom in project beta must NOT be blocked by project alpha.
+    const firstB = await applyLearningProposal({
+      root,
+      proposal: baseProposal('learn-beta-1', 'beta'),
+      role: 'master',
+      now: new Date('2026-12-02T10:01:00Z'),
+    });
+    assert.equal(firstB.applied.length, 1);
+    assert.equal(firstB.skipped.length, 0);
+
+    // Different entry id but same symptom in project alpha MUST still be skipped.
+    const secondA = await applyLearningProposal({
+      root,
+      proposal: baseProposal('learn-alpha-2', 'alpha'),
+      role: 'master',
+      now: new Date('2026-12-02T10:02:00Z'),
+    });
+    assert.equal(secondA.applied.length, 0);
+    assert.equal(secondA.skipped[0]!.reason, 'already present in town memory');
+  });
+
+  it('scans 1-level date subdirectories and re-surfaces rolled-back entries in reviewLearningReports', async () => {
+    const root = makeRoot();
+    write(root, 'temp/reports/02-12-2026/010-demo.md', REPORT);
+
+    const firstReview = reviewLearningReports({
+      root,
+      all: true,
+      now: new Date('2026-12-02T10:00:00Z'),
+    });
+    assert.equal(firstReview.entries.length, 1);
+    assert.equal(firstReview.entries[0]!.source, 'temp/reports/02-12-2026/010-demo.md');
+
+    await applyLearningProposal({
+      root,
+      proposal: firstReview,
+      role: 'master',
+      now: new Date('2026-12-02T10:01:00Z'),
+    });
+
+    const whileApplied = reviewLearningReports({ root, all: true });
+    assert.equal(whileApplied.entries.length, 0);
+    assert.match(whileApplied.skipped[0]!.reason, /already applied/);
+
+    const ledger = readLearningLedger(root);
+    rollbackLearningEntry({ root, ledgerId: ledger[0]!.id, now: new Date('2026-12-02T10:02:00Z') });
+
+    const afterRollback = reviewLearningReports({ root, all: true });
+    assert.equal(afterRollback.entries.length, 1);
+    assert.equal(afterRollback.entries[0]!.id, firstReview.entries[0]!.id);
+  });
+
+  it('passes redacted canonical tags to agentMemoryStore and redacts trigger, source, and ledger note', async () => {
+    const root = makeRoot();
+    const proposal: LearningProposal = {
+      version: 1,
+      createdAt: '2026-12-02T10:00:00Z',
+      source: 'test',
+      skipped: [],
+      entries: [
+        {
+          id: 'learn-redact-all',
+          project: 'demo',
+          tier: 3,
+          trigger: 'failure API_KEY=abcd1234efgh',
+          symptom: 'Secret leaked in metadata.',
+          rootCause: 'Raw fields were persisted.',
+          prevention: 'Redact all fields.',
+          verification: 'bun test',
+          confidence: 'high',
+          source: `${root}/temp/reports/API_KEY=abcd1234efgh.md`,
+          tags: ['custom:API_KEY=abcd1234efgh'],
+          content: 'Secret leaked in metadata.',
+          valid_at: '2026-12-02T10:00:00Z',
+          episode_id: 'ep-001',
+        },
+      ],
+    };
+
+    const stored: Array<{ content: string; category: string; tags: string[] }> = [];
+    const result = await applyLearningProposal({
+      root,
+      proposal,
+      role: 'master',
+      agentMemoryStore: async (req) => {
+        stored.push(req);
+        return { id: 'mem-redact-1' };
+      },
+    });
+
+    assert.equal(result.applied.length, 1);
+    assert.ok(stored[0]!.tags.includes('project:demo'));
+    assert.ok(stored[0]!.tags.includes('scope:town'));
+    assert.ok(stored[0]!.tags.includes('type:learning'));
+    assert.ok(stored[0]!.tags.includes('tier:3'));
+    for (const tag of stored[0]!.tags) {
+      assert.doesNotMatch(tag, /abcd1234efgh/);
+    }
+
+    const townText = fs.readFileSync(path.join(root, 'memory/town/LEARNINGS.md'), 'utf8');
+    assert.doesNotMatch(townText, /abcd1234efgh/);
+
+    const ledger = readLearningLedger(root);
+    assert.doesNotMatch(ledger[0]!.source ?? '', /abcd1234efgh/);
+    assert.doesNotMatch(ledger[0]!.note ?? '', /abcd1234efgh/);
+
+    // Also verify failing agentMemoryStore error message in ledger note is redacted.
+    const failProposal: LearningProposal = {
+      ...proposal,
+      entries: [
+        {
+          ...proposal.entries[0]!,
+          id: 'learn-redact-err',
+          symptom: 'Another symptom for error redaction.',
+          content: 'Another symptom for error redaction.',
+        },
+      ],
+    };
+    await applyLearningProposal({
+      root,
+      proposal: failProposal,
+      role: 'master',
+      agentMemoryStore: async () => {
+        throw new Error('store failed with API_KEY=abcd1234efgh');
+      },
+    });
+    const ledgerAfterErr = readLearningLedger(root);
+    assert.doesNotMatch(ledgerAfterErr[1]!.note ?? '', /abcd1234efgh/);
+    assert.match(ledgerAfterErr[1]!.note ?? '', /tier3-store-failed:/);
+  });
+
+  it('records Tier 3 rollback compensation via agentMemoryDelete callback and outbox.jsonl fallback', async () => {
+    const root = makeRoot();
+    const makeProposal = (id: string, symptom: string): LearningProposal => ({
+      version: 1,
+      createdAt: '2026-12-02T10:00:00Z',
+      source: 'test',
+      skipped: [],
+      entries: [
+        {
+          id,
+          project: 'demo',
+          tier: 3,
+          trigger: 'failure',
+          symptom,
+          rootCause: 'Cause.',
+          prevention: 'Prevention.',
+          verification: 'bun test',
+          confidence: 'high',
+          source: 'temp/reports/010-demo.md',
+          tags: ['project:demo'],
+          content: symptom,
+        },
+      ],
+    });
+
+    // Case 1: no callback -> writes memory/learning/outbox.jsonl synchronously
+    await applyLearningProposal({
+      root,
+      proposal: makeProposal('learn-t3-outbox', 'Outbox fallback symptom'),
+      role: 'master',
+      now: new Date('2026-12-02T10:00:00Z'),
+      agentMemoryStore: async () => ({ id: 'mem-outbox-1' }),
+    });
+    const ledger1 = readLearningLedger(root);
+    rollbackLearningEntry({
+      root,
+      ledgerId: ledger1[0]!.id,
+      now: new Date('2026-12-02T10:01:00Z'),
+    });
+    const outboxFile = path.join(root, 'memory/learning/outbox.jsonl');
+    assert.equal(fs.existsSync(outboxFile), true);
+    const outboxLines1 = fs.readFileSync(outboxFile, 'utf8').trim().split(/\r?\n/);
+    assert.equal(outboxLines1.length, 1);
+    const rec1 = JSON.parse(outboxLines1[0]!) as { action: string; memoryId: string };
+    assert.equal(rec1.action, 'delete');
+    assert.equal(rec1.memoryId, 'mem-outbox-1');
+
+    // Case 2: callback returns true -> invoked and does NOT append to outbox.jsonl
+    await applyLearningProposal({
+      root,
+      proposal: makeProposal('learn-t3-cb', 'Callback delete symptom'),
+      role: 'master',
+      now: new Date('2026-12-02T10:02:00Z'),
+      agentMemoryStore: async () => ({ id: 'mem-cb-2' }),
+    });
+    const ledger2 = readLearningLedger(root);
+    const applyEntry2 = ledger2.find((e) => e.entryId === 'learn-t3-cb' && e.action === 'apply')!;
+    const deletedIds: string[] = [];
+    rollbackLearningEntry({
+      root,
+      ledgerId: applyEntry2.id,
+      now: new Date('2026-12-02T10:03:00Z'),
+      agentMemoryDelete: async (memoryId) => {
+        deletedIds.push(memoryId);
+        return true;
+      },
+    });
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(deletedIds, ['mem-cb-2']);
+    assert.equal(fs.readFileSync(outboxFile, 'utf8').trim().split(/\r?\n/).length, 1);
+  });
+
+  it('handles concurrent/nested applyLearningProposal and archiveLearningProposal without deadlock', async () => {
+    const root = makeRoot();
+    write(root, 'temp/reports/010-demo.md', REPORT);
+    const proposal = reviewLearningReports({ root, all: true });
+    const saved = writeLearningProposal(root, proposal);
+    assert.ok(saved);
+
+    const [res1, res2] = await Promise.all([
+      applyLearningProposal({ root, proposal, role: 'master', now: new Date('2026-12-02T10:00:00Z') }),
+      applyLearningProposal({ root, proposal, role: 'master', now: new Date('2026-12-02T10:00:00Z') }),
+    ]);
+
+    const totalApplied = res1.applied.length + res2.applied.length;
+    const totalSkipped = res1.skipped.length + res2.skipped.length;
+    assert.equal(totalApplied, 1);
+    assert.equal(totalSkipped, 1);
+
+    const archived = archiveLearningProposal(root, saved);
+    assert.match(archived ?? '', /memory\/learning\/applied\//);
+    assert.equal(fs.existsSync(path.join(root, saved)), false);
   });
 });

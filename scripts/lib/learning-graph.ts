@@ -64,6 +64,7 @@ export interface LearningTimelineDay {
 export interface LearningGraph {
   version: 1;
   generatedAt: string;
+  sourceFingerprint?: string;
   nodes: LearningNode[];
   edges: LearningEdge[];
   clusters: LearningCluster[];
@@ -280,6 +281,28 @@ function readProjectNodes(
   return nodes;
 }
 
+function splitTownSections(body: string): Array<{ heading: string; body: string }> {
+  const lines = body.split(/\r?\n/);
+  const sections: Array<{ heading: string; lines: string[] }> = [];
+  let current: { heading: string; lines: string[] } | null = null;
+
+  for (const line of lines) {
+    const match = line.match(/^##\s+(.+)$/);
+    if (match) {
+      if (current) sections.push(current);
+      current = { heading: match[1]!.trim(), lines: [] };
+    } else if (current) {
+      current.lines.push(line);
+    }
+  }
+  if (current) sections.push(current);
+
+  return sections.map((section) => ({
+    heading: section.heading,
+    body: section.lines.join('\n').trim(),
+  }));
+}
+
 function readTownNodes(root: string, now: Date, warnings: string[]): LearningNode[] {
   const townDir = path.join(root, 'memory', 'town');
   if (!fs.existsSync(townDir)) return [];
@@ -291,22 +314,64 @@ function readTownNodes(root: string, now: Date, warnings: string[]): LearningNod
       const text = fs.readFileSync(file, 'utf8');
       const fm = parseSimpleFrontmatter(text);
       const body = stripFrontmatter(text);
-      const tags = ['tier:town', 'scope:town', ...parseList(fm.tags)];
-      nodes.push(
-        makeNode({
-          id: nodeId('town', entry.name.replace(/\.md$/i, '')),
-          kind: 'town',
-          title: `town/${entry.name}`,
-          category: 'town',
-          body,
-          relativePath: relativePath(root, file),
-          timestamp: readTimestamp(file, fm.updated, now),
-          tags,
-          related: parseList(fm.related),
-          stale: checkFreshnessFromFrontmatter(file, fm, 30, now.getTime()).stale,
-          meta: { file: entry.name },
-        }),
-      );
+      const baseTags = ['tier:town', 'scope:town', ...parseList(fm.tags)];
+      const relPath = relativePath(root, file);
+      const timestamp = readTimestamp(file, fm.updated, now);
+      const related = parseList(fm.related);
+      const stale = checkFreshnessFromFrontmatter(file, fm, 30, now.getTime()).stale;
+      const baseName = entry.name.replace(/\.md$/i, '');
+      const sections = splitTownSections(body);
+
+      if (sections.length === 0) {
+        nodes.push(
+          makeNode({
+            id: nodeId('town', baseName),
+            kind: 'town',
+            title: `town/${entry.name}`,
+            category: 'town',
+            body,
+            relativePath: relPath,
+            timestamp,
+            tags: baseTags,
+            related,
+            stale,
+            meta: { file: entry.name },
+          }),
+        );
+        continue;
+      }
+
+      const seenIds = new Map<string, number>();
+      for (const section of sections) {
+        const projectMatch = section.heading.match(/^project:\s*([^\s#]+)/i);
+        const projectName = projectMatch?.[1]?.trim() || null;
+        const tags = [...baseTags];
+        if (projectName) tags.push(`project:${projectName}`);
+        const baseId = nodeId('town', `${baseName}-${section.heading}`);
+        const count = (seenIds.get(baseId) ?? 0) + 1;
+        seenIds.set(baseId, count);
+        const id = count === 1 ? baseId : `${baseId}-${count}`;
+
+        nodes.push(
+          makeNode({
+            id,
+            kind: 'town',
+            title: `town/${entry.name} — ${section.heading}`,
+            category: 'town',
+            body: section.body || section.heading,
+            relativePath: relPath,
+            timestamp,
+            tags,
+            related,
+            stale,
+            meta: {
+              file: entry.name,
+              section: section.heading,
+              ...(projectName ? { project: projectName } : {}),
+            },
+          }),
+        );
+      }
     } catch (err) {
       warnings.push(`town ${entry.name}: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -376,14 +441,16 @@ function readAgentMemoryNodes(entries: AgentMemoryInput[], now: Date): LearningN
   });
 }
 
+function tokenizeTerms(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((token) => token.length >= 3 && !STOPWORDS.has(token));
+}
+
 /** Tokenize learning text for lexical edges and search. */
 export function tokenizeLearningText(text: string): Set<string> {
-  return new Set(
-    text
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((token) => token.length >= 3 && !STOPWORDS.has(token)),
-  );
+  return new Set(tokenizeTerms(text));
 }
 
 function edgeKey(a: string, b: string): string {
@@ -632,18 +699,98 @@ function buildTimeline(nodes: LearningNode[], now: Date): LearningTimelineDay[] 
   return [...days.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
+function collectInputFiles(root: string, userPrefsDir: string, excludeExampleProject: boolean): string[] {
+  const files: string[] = [];
+
+  const skillsDir = path.join(root, 'skills');
+  if (fs.existsSync(skillsDir)) {
+    for (const entry of fs.readdirSync(skillsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const file = path.join(skillsDir, entry.name, 'SKILL.md');
+      if (fs.existsSync(file)) files.push(file);
+    }
+  }
+
+  const projectsDir = path.join(root, 'memory', 'projects');
+  if (fs.existsSync(projectsDir)) {
+    for (const entry of fs.readdirSync(projectsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (excludeExampleProject && entry.name === '_example') continue;
+      for (const fileName of ['README.md', 'notes.md']) {
+        const file = path.join(projectsDir, entry.name, fileName);
+        if (fs.existsSync(file)) files.push(file);
+      }
+    }
+  }
+
+  const townDir = path.join(root, 'memory', 'town');
+  if (fs.existsSync(townDir)) {
+    for (const entry of fs.readdirSync(townDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+        files.push(path.join(townDir, entry.name));
+      }
+    }
+  }
+
+  const prefsDir = path.join(userPrefsDir, 'preferences');
+  if (fs.existsSync(prefsDir)) {
+    for (const entry of fs.readdirSync(prefsDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+        files.push(path.join(prefsDir, entry.name));
+      }
+    }
+  }
+
+  return files;
+}
+
+/** Compute a deterministic fingerprint from sorted input paths, mtimes/sizes, and agent-memory count. */
+export function computeLearningGraphFingerprint(opts: {
+  root: string;
+  userPrefsDir?: string;
+  excludeExampleProject?: boolean;
+  agentMemoryCount?: number;
+}): string {
+  const root = path.resolve(opts.root);
+  const userPrefsDir = opts.userPrefsDir ?? path.join(root, '.personal');
+  const excludeExampleProject = opts.excludeExampleProject !== false;
+  const files = collectInputFiles(root, userPrefsDir, excludeExampleProject);
+  const records: string[] = [];
+
+  for (const file of files) {
+    try {
+      const stat = fs.statSync(file);
+      records.push(`${relativePath(root, file)}:${stat.mtimeMs}:${stat.size}`);
+    } catch {
+      records.push(`${relativePath(root, file)}:missing`);
+    }
+  }
+
+  records.sort();
+  records.push(`agent-memory:${opts.agentMemoryCount ?? 0}`);
+  return createHash('sha256').update(records.join('\n')).digest('hex').slice(0, 16);
+}
+
 /** Build the learning graph from files under `root` plus optional Tier 3 entries. */
 export function buildLearningGraph(opts: BuildLearningGraphOptions): LearningGraph {
   const root = path.resolve(opts.root);
   const now = opts.now ?? new Date();
   const warnings: string[] = [];
   const userPrefsDir = opts.userPrefsDir ?? path.join(root, '.personal');
+  const agentMemory = opts.agentMemory ?? [];
+  const excludeExampleProject = opts.excludeExampleProject !== false;
+  const sourceFingerprint = computeLearningGraphFingerprint({
+    root,
+    userPrefsDir,
+    excludeExampleProject,
+    agentMemoryCount: agentMemory.length,
+  });
   const nodes = [
     ...readSkillNodes(root, now, warnings),
-    ...readProjectNodes(root, now, opts.excludeExampleProject !== false, warnings),
+    ...readProjectNodes(root, now, excludeExampleProject, warnings),
     ...readTownNodes(root, now, warnings),
     ...readPreferenceNodes(root, userPrefsDir, now, warnings),
-    ...readAgentMemoryNodes(opts.agentMemory ?? [], now),
+    ...readAgentMemoryNodes(agentMemory, now),
   ].sort((a, b) => a.kind.localeCompare(b.kind) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 
   const edges = buildEdges(nodes);
@@ -669,6 +816,7 @@ export function buildLearningGraph(opts: BuildLearningGraphOptions): LearningGra
   return {
     version: 1,
     generatedAt: now.toISOString(),
+    sourceFingerprint,
     nodes,
     edges,
     clusters: buildClusters(nodes),
@@ -693,24 +841,161 @@ export interface LearningSearchHit {
   score: number;
 }
 
-/** Rank nodes by token overlap with a free-text query. */
+export interface SearchLearningOptions {
+  kind?: LearningNodeKind;
+  project?: string;
+  includeStale?: boolean;
+}
+
+const RRF_K = 60;
+const BM25_K1 = 1.2;
+const BM25_B = 0.75;
+
+/** Rank nodes using Reciprocal Rank Fusion over BM25, exact title/tag/project matches, and freshness. */
 export function searchLearningNodes(
   graph: LearningGraph,
   query: string,
-  limit = 10,
+  limit = 20,
+  opts?: SearchLearningOptions,
 ): LearningSearchHit[] {
+  const queryLower = query.trim().toLowerCase();
   const terms = [...tokenizeLearningText(query)];
-  if (terms.length === 0) return [];
-  const hits: LearningSearchHit[] = [];
-  for (const node of graph.nodes) {
-    const haystack = tokenizeLearningText(`${node.title}\n${node.body}\n${node.tags.join(' ')}`);
-    let score = 0;
-    for (const term of terms) if (haystack.has(term)) score += 1;
-    if (score === 0) continue;
-    if (node.title.toLowerCase().includes(query.trim().toLowerCase())) score += 5;
-    hits.push({ node, score });
+  if (terms.length === 0 && !queryLower) return [];
+
+  const candidates = graph.nodes.filter((node) => {
+    if (opts?.kind && node.kind !== opts.kind) return false;
+    if (opts?.project && !node.tags.includes(`project:${opts.project}`)) return false;
+    if (opts?.includeStale === false && node.stale) return false;
+    return true;
+  });
+  if (candidates.length === 0) return [];
+
+  const n = candidates.length;
+  const docTokens: string[][] = new Array(n);
+  const termFreqs: Map<string, number>[] = new Array(n);
+  const df = new Map<string, number>();
+  let totalLen = 0;
+
+  for (let i = 0; i < n; i += 1) {
+    const node = candidates[i]!;
+    const tokens = tokenizeTerms(`${node.title}\n${node.body}\n${node.tags.join(' ')}`);
+    docTokens[i] = tokens;
+    totalLen += tokens.length;
+
+    const tf = new Map<string, number>();
+    for (const token of tokens) {
+      tf.set(token, (tf.get(token) ?? 0) + 1);
+    }
+    termFreqs[i] = tf;
+    for (const token of tf.keys()) {
+      df.set(token, (df.get(token) ?? 0) + 1);
+    }
   }
-  return hits.sort((a, b) => b.score - a.score || a.node.title.localeCompare(b.node.title)).slice(0, limit);
+
+  const avgdl = totalLen > 0 ? totalLen / n : 1;
+
+  interface ScoredCandidate {
+    node: LearningNode;
+    bm25: number;
+    exact: number;
+    timestampMs: number;
+  }
+
+  const matched: ScoredCandidate[] = [];
+  for (let i = 0; i < n; i += 1) {
+    const node = candidates[i]!;
+    const tf = termFreqs[i]!;
+    const dl = docTokens[i]!.length;
+
+    let bm25 = 0;
+    for (const term of terms) {
+      const freq = tf.get(term) ?? 0;
+      if (freq === 0) continue;
+      const docFreq = df.get(term) ?? 0;
+      const idf = Math.log((n - docFreq + 0.5) / (docFreq + 0.5) + 1);
+      const denom = freq + BM25_K1 * (1 - BM25_B + BM25_B * (dl / avgdl));
+      bm25 += idf * ((freq * (BM25_K1 + 1)) / denom);
+    }
+
+    let exact = 0;
+    if (queryLower) {
+      const titleLower = node.title.toLowerCase();
+      const idLower = node.id.toLowerCase();
+      if (titleLower === queryLower) exact += 10;
+      else if (titleLower.includes(queryLower)) exact += 5;
+
+      if (idLower === queryLower || idLower.endsWith(`:${queryLower}`)) exact += 8;
+
+      const projectTag = `project:${queryLower}`;
+      for (const tag of node.tags) {
+        const tagLower = tag.toLowerCase();
+        if (tagLower === queryLower || tagLower === projectTag) exact += 6;
+      }
+
+      if (typeof node.meta.project === 'string' && node.meta.project.toLowerCase() === queryLower) {
+        exact += 4;
+      }
+
+      const titleTokenSet = new Set(tokenizeTerms(node.title));
+      const tagTokenSet = new Set(tokenizeTerms(node.tags.join(' ')));
+      for (const term of terms) {
+        if (titleTokenSet.has(term)) exact += 2;
+        if (tagTokenSet.has(term)) exact += 2;
+      }
+    }
+
+    if (bm25 === 0 && exact === 0) continue;
+    const parsedTs = Date.parse(node.timestamp);
+    matched.push({
+      node,
+      bm25,
+      exact,
+      timestampMs: Number.isFinite(parsedTs) ? parsedTs : 0,
+    });
+  }
+
+  if (matched.length === 0) return [];
+
+  const bm25Ranks = new Map<string, number>();
+  [...matched]
+    .filter((entry) => entry.bm25 > 0)
+    .sort((a, b) => b.bm25 - a.bm25 || a.node.id.localeCompare(b.node.id))
+    .forEach((entry, idx) => bm25Ranks.set(entry.node.id, idx + 1));
+
+  const exactRanks = new Map<string, number>();
+  [...matched]
+    .filter((entry) => entry.exact > 0)
+    .sort((a, b) => b.exact - a.exact || a.node.id.localeCompare(b.node.id))
+    .forEach((entry, idx) => exactRanks.set(entry.node.id, idx + 1));
+
+  const freshRanks = new Map<string, number>();
+  [...matched]
+    .sort((a, b) => {
+      if (a.node.stale !== b.node.stale) return a.node.stale ? 1 : -1;
+      return b.timestampMs - a.timestampMs || a.node.id.localeCompare(b.node.id);
+    })
+    .forEach((entry, idx) => freshRanks.set(entry.node.id, idx + 1));
+
+  const hits: LearningSearchHit[] = matched.map((entry) => {
+    const rBm25 = bm25Ranks.get(entry.node.id);
+    const rExact = exactRanks.get(entry.node.id);
+    const rFresh = freshRanks.get(entry.node.id)!;
+
+    const rrfBm25 = rBm25 ? 1 / (RRF_K + rBm25) : 0;
+    const rrfExact = rExact ? 1 / (RRF_K + rExact) : 0;
+    const rrfFresh = entry.node.stale ? 0 : 1 / (RRF_K + rFresh);
+    const score = Number((rrfBm25 + rrfExact + rrfFresh).toFixed(6));
+    return { node: entry.node, score };
+  });
+
+  return hits
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        (a.node.stale === b.node.stale ? 0 : a.node.stale ? 1 : -1) ||
+        a.node.title.localeCompare(b.node.title),
+    )
+    .slice(0, limit);
 }
 
 /** Resolve a node by id, title, or unique substring. */

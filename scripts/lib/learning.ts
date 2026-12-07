@@ -6,6 +6,7 @@ import { atomicWriteJson, atomicWriteText, getRootDir } from '../common.js';
 import { checkFreshness } from './memory.js';
 import { validateProjectName } from './project-context.js';
 import { redactText } from './redact.js';
+import { withLock } from './state-store.js';
 import type { AgentMemoryStoreRequest } from './agent-memory-client.js';
 
 /**
@@ -33,6 +34,10 @@ export interface LearningProposalEntry {
   source: string;
   tags: string[];
   content: string;
+  valid_at?: string;
+  invalid_at?: string;
+  superseded_by?: string;
+  episode_id?: string;
 }
 
 export interface LearningReviewSkip {
@@ -113,12 +118,88 @@ export interface PruneSuggestion {
 
 export const LEARNING_WRITE_ROLES = new Set(['master', 'ops', 'coordinator', 'lead']);
 
+async function sleep(ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Async `withLock`: hold the shared learning lock across awaits. */
+async function withLockAsync<T>(root: string, key: string, fn: () => Promise<T>): Promise<T> {
+  const locksDir = path.join(root, 'temp', '.locks');
+  const lockDir = path.join(locksDir, `${key}.lock`);
+  await fs.promises.mkdir(locksDir, { recursive: true });
+
+  const staleMs = 30_000;
+  const timeoutMs = 5_000;
+  const deadline = Date.now() + timeoutMs;
+  const token = `${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const ownerFile = path.join(lockDir, 'owner.json');
+  let acquired = false;
+
+  while (!acquired) {
+    try {
+      await fs.promises.mkdir(lockDir);
+      acquired = true;
+      try {
+        await fs.promises.writeFile(ownerFile, JSON.stringify({ pid: process.pid, acquiredAt: Date.now(), token }), 'utf8');
+      } catch {
+        // Metadata is best-effort; directory creation owns the lock.
+      }
+    } catch (err: any) {
+      const code = err?.code;
+      if (code === 'EPERM' || code === 'EACCES' || code === 'EBUSY') {
+        if (Date.now() >= deadline) throw new Error(`Timed out waiting for lock "${key}" (${lockDir}): ${code}`);
+        await sleep(10 + Math.floor(Math.random() * 25));
+        continue;
+      }
+      if (code !== 'EEXIST') throw err;
+      try {
+        const stat = await fs.promises.stat(lockDir);
+        if (Date.now() - stat.mtimeMs > staleMs) {
+          const tombstone = `${lockDir}.stale.${process.pid}.${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
+          try {
+            await fs.promises.rename(lockDir, tombstone);
+            await fs.promises.rm(tombstone, { recursive: true, force: true });
+          } catch {
+            // Another waiter already claimed/removed the stale lock; retry.
+          }
+          continue;
+        }
+      } catch {
+        continue;
+      }
+      if (Date.now() >= deadline) throw new Error(`Timed out waiting for lock "${key}" (${lockDir})`);
+      await sleep(10 + Math.floor(Math.random() * 25));
+    }
+  }
+
+  try {
+    return await fn();
+  } finally {
+    try {
+      let owned = true;
+      if (fs.existsSync(ownerFile)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(ownerFile, 'utf8'));
+          if (parsed?.token && parsed.token !== token) owned = false;
+        } catch {
+          // If owner.json is unreadable, still clean up our lock dir.
+        }
+      }
+      if (owned) fs.rmSync(lockDir, { recursive: true, force: true });
+    } catch {
+      // Best-effort cleanup.
+    }
+  }
+}
+
 const LEARNING_DIR = path.join('memory', 'learning');
+const LEARNING_LOCK_KEY = 'learning';
 const PENDING_DIR = path.join(LEARNING_DIR, 'pending');
 const APPLIED_DIR = path.join(LEARNING_DIR, 'applied');
 const REJECTED_DIR = path.join(LEARNING_DIR, 'rejected');
 const BACKUP_DIR = path.join(LEARNING_DIR, 'backups');
 const LEDGER_FILE = path.join(LEARNING_DIR, 'ledger.jsonl');
+const OUTBOX_FILE = path.join(LEARNING_DIR, 'outbox.jsonl');
 const TOWN_DIR = path.join('memory', 'town');
 /** The single shared home for durable lessons and improvements. */
 const TOWN_LEARNINGS_FILE = path.join(TOWN_DIR, 'LEARNINGS.md');
@@ -349,26 +430,48 @@ export interface ReviewLearningOptions {
   all?: boolean;
 }
 
-/** Scan `temp/reports/` for explicit learning proposals. Never writes memory. */
+let backupSeq = 0;
+
+function getActiveAppliedIds(root: string): Set<string> {
+  const applied = new Set<string>();
+  for (const entry of readLearningLedger(root)) {
+    if (!entry.entryId) continue;
+    if (entry.action === 'apply') applied.add(entry.entryId);
+    else if (entry.action === 'rollback') applied.delete(entry.entryId);
+  }
+  return applied;
+}
+
+/** Scan `temp/reports/` (and 1-level `<dd-mm-yyyy>` subdirs) for explicit learning proposals. Never writes memory. */
 export function reviewLearningReports(opts: ReviewLearningOptions = {}): LearningProposal {
   const root = path.resolve(opts.root ?? getRootDir());
+  return withLock(root, LEARNING_LOCK_KEY, () => reviewLearningReportsUnlocked(root, opts));
+}
+
+function reviewLearningReportsUnlocked(root: string, opts: ReviewLearningOptions): LearningProposal {
   const now = opts.now ?? new Date();
   const reportsDir = path.join(root, 'temp', 'reports');
   const entries: LearningProposalEntry[] = [];
   const skipped: LearningReviewSkip[] = [];
   const seen = new Set<string>();
-  const applied = new Set(
-    readLearningLedger(root)
-      .filter((entry) => entry.action === 'apply' && entry.entryId)
-      .map((entry) => entry.entryId!),
-  );
+  const applied = getActiveAppliedIds(root);
 
   if (fs.existsSync(reportsDir)) {
-    for (const file of fs
-      .readdirSync(reportsDir, { withFileTypes: true })
-      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.md'))
-      .map((entry) => path.join(reportsDir, entry.name))
-      .sort()) {
+    const reportFiles: string[] = [];
+    for (const entry of fs.readdirSync(reportsDir, { withFileTypes: true })) {
+      const fullPath = path.join(reportsDir, entry.name);
+      if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+        reportFiles.push(fullPath);
+      } else if (entry.isDirectory() && /^\d{2}-\d{2}-\d{4}$/.test(entry.name)) {
+        for (const subEntry of fs.readdirSync(fullPath, { withFileTypes: true })) {
+          if (subEntry.isFile() && subEntry.name.toLowerCase().endsWith('.md')) {
+            reportFiles.push(path.join(fullPath, subEntry.name));
+          }
+        }
+      }
+    }
+
+    for (const file of reportFiles.sort()) {
       if (!opts.all && opts.since) {
         const mtime = fs.statSync(file).mtime;
         if (mtime < opts.since) continue;
@@ -411,9 +514,20 @@ function townSection(project: string): string {
   return project === 'town' ? 'town' : `project:${project}`;
 }
 
+function extractTownSectionBody(text: string, project: string): string {
+  const section = townSection(project);
+  const heading = new RegExp(`^##[ \\t]+${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*\\r?$`, 'm');
+  const match = heading.exec(text);
+  if (!match) return '';
+  const afterHeading = match.index + match[0].length;
+  const rest = text.slice(afterHeading);
+  const nextHeading = /\r?\n##[ \t]+\S/.exec(rest);
+  return nextHeading ? rest.slice(0, nextHeading.index) : rest;
+}
+
 function addTownLearningBullet(text: string, bullet: string, project: string): string {
   const section = townSection(project);
-  const heading = new RegExp(`^##[ \\t]+${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*$`, 'm');
+  const heading = new RegExp(`^##[ \\t]+${section.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*\\r?$`, 'm');
   const match = heading.exec(text);
   if (!match) {
     return `${text.trimEnd()}\n\n## ${section}\n${bullet}\n`;
@@ -472,10 +586,35 @@ export function readLearningLedger(root: string): LearningLedgerEntry[] {
   return entries;
 }
 
+function appendOutbox(root: string, entry: Record<string, unknown>): void {
+  const file = path.join(root, OUTBOX_FILE);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, `${JSON.stringify(entry)}\n`, 'utf8');
+}
+
+function redactTags(rawTags: string[] | undefined, project: string, tier: LearningTier, root: string): string[] {
+  const canonical = new Set<string>([
+    `project:${project}`,
+    'scope:town',
+    'type:learning',
+    `tier:${tier}`,
+  ]);
+  for (const tag of rawTags ?? []) {
+    const cleaned = redact(tag, root).trim();
+    if (cleaned) canonical.add(cleaned);
+  }
+  return [...canonical];
+}
+
 function appendLedger(root: string, entry: LearningLedgerEntry): void {
   const file = ledgerPath(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${JSON.stringify(entry)}\n`, 'utf8');
+  const clean: LearningLedgerEntry = {
+    ...entry,
+    source: entry.source ? redact(entry.source, root) : entry.source,
+    ...(entry.note !== undefined ? { note: entry.note ? redact(entry.note, root) : '' } : {}),
+  };
+  fs.appendFileSync(file, `${JSON.stringify(clean)}\n`, 'utf8');
 }
 
 function redact(value: string, root: string): string {
@@ -510,76 +649,91 @@ export function validateLearningProposal(proposal: LearningProposal): string[] {
 
 /** Apply a reviewed proposal to town memory (and Tier 3 when requested). Refuses without a writing role. */
 export async function applyLearningProposal(opts: ApplyLearningOptions): Promise<ApplyLearningResult> {
-  assertLearningRole(opts.role);
   const root = path.resolve(opts.root);
+  return withLockAsync(root, LEARNING_LOCK_KEY, () => applyLearningProposalUnlocked(opts, root));
+}
+
+async function applyLearningProposalUnlocked(opts: ApplyLearningOptions, root: string): Promise<ApplyLearningResult> {
+  assertLearningRole(opts.role);
   const now = opts.now ?? new Date();
   const date = today(now);
   const dryRun = opts.dryRun === true;
   const problems = validateLearningProposal(opts.proposal);
   if (problems.length) throw new LearningError('invalid-proposal', problems.join('; '));
 
-  const ledger = readLearningLedger(root);
-  const appliedIds = new Set<string>();
-  for (const entry of ledger) {
-    if (!entry.entryId) continue;
-    if (entry.action === 'apply') appliedIds.add(entry.entryId);
-    else if (entry.action === 'rollback') appliedIds.delete(entry.entryId);
-  }
   const stamp = now.toISOString().replace(/[:.]/g, '-');
   const applied: AppliedLearning[] = [];
   const skipped: SkippedLearning[] = [];
 
   for (const entry of opts.proposal.entries) {
-    if (appliedIds.has(entry.id)) {
-      skipped.push({ entryId: entry.id, reason: 'already applied (ledger)' });
-      continue;
-    }
-    const project = validateProjectName(entry.project);
-    const symptom = redact(entry.symptom, root);
-    const rootCause = redact(entry.rootCause, root);
-    const prevention = redact(entry.prevention, root);
-    const verification = redact(entry.verification, root);
-    const source = redact(entry.source, root);
-    const clean: LearningProposalEntry = {
-      ...entry,
-      symptom,
-      rootCause,
-      prevention,
-      verification,
-      source,
-      content: redact(entry.content, root),
-    };
+    const prep = (() => {
+      const appliedIds = getActiveAppliedIds(root);
+      if (appliedIds.has(entry.id)) {
+        return { skipReason: 'already applied (ledger)' as const };
+      }
+      const project = validateProjectName(entry.project);
+      const trigger = redact(entry.trigger ?? '', root);
+      const symptom = redact(entry.symptom, root);
+      const rootCause = redact(entry.rootCause, root);
+      const prevention = redact(entry.prevention, root);
+      const verification = redact(entry.verification, root);
+      const source = redact(entry.source, root);
+      const tags = redactTags(entry.tags, project, entry.tier, root);
+      const clean: LearningProposalEntry = {
+        ...entry,
+        trigger,
+        symptom,
+        rootCause,
+        prevention,
+        verification,
+        source,
+        tags,
+        content: redact(entry.content, root),
+      };
 
-    const townTarget = path.join(root, TOWN_LEARNINGS_FILE);
-    const townBefore = fs.existsSync(townTarget)
-      ? fs.readFileSync(townTarget, 'utf8')
-      : newTownLearningsFile(date);
-    if (normalizeForCompare(townBefore).includes(normalizeForCompare(symptom))) {
-      skipped.push({ entryId: entry.id, reason: 'already present in town memory' });
-      continue;
-    }
-    const townNext = bumpUpdated(
-      addTownLearningBullet(townBefore, learningBullet(clean, date), project),
-      date,
-    );
-    const townRelative = toPosix(path.relative(root, townTarget));
+      const townTarget = path.join(root, TOWN_LEARNINGS_FILE);
+      const townBefore = fs.existsSync(townTarget)
+        ? fs.readFileSync(townTarget, 'utf8')
+        : newTownLearningsFile(date);
+      const sectionBody = extractTownSectionBody(townBefore, project);
+      if (sectionBody && normalizeForCompare(sectionBody).includes(normalizeForCompare(symptom))) {
+        return { skipReason: 'already present in town memory' as const };
+      }
+      const townNext = bumpUpdated(
+        addTownLearningBullet(townBefore, learningBullet(clean, date), project),
+        date,
+      );
+      const townRelative = toPosix(path.relative(root, townTarget));
 
-    if (dryRun) {
-      applied.push({
-        entryId: entry.id,
-        tier: entry.tier,
+      if (dryRun) {
+        return { dryRunResult: { entryId: entry.id, tier: entry.tier, project, target: townRelative, memoryId: null, duplicate: false } };
+      }
+
+      const backupKey = `${stamp}-${process.pid}-${++backupSeq}`;
+      const backup = backupFile(root, townTarget, backupKey);
+      fs.mkdirSync(path.join(root, TOWN_DIR), { recursive: true });
+      atomicWriteText(townTarget, townNext);
+
+      return {
+        clean,
         project,
-        target: townRelative,
-        memoryId: null,
-        duplicate: false,
-      });
+        townBefore,
+        townNext,
+        townRelative,
+        backup,
+      };
+    })();
+
+    if ('skipReason' in prep && prep.skipReason) {
+      skipped.push({ entryId: entry.id, reason: prep.skipReason });
+      continue;
+    }
+    if ('dryRunResult' in prep && prep.dryRunResult) {
+      applied.push(prep.dryRunResult);
       continue;
     }
 
-    const backup = backupFile(root, townTarget, stamp);
-    fs.mkdirSync(path.join(root, TOWN_DIR), { recursive: true });
-    atomicWriteText(townTarget, townNext);
-
+    const { clean, project, townBefore, townNext, townRelative, backup } = prep;
     let memoryId: string | null = null;
     let note = backup ? `backup:${backup}` : '';
     if (entry.tier === 3) {
@@ -602,6 +756,7 @@ export async function applyLearningProposal(opts: ApplyLearningOptions): Promise
       }
     }
 
+    const redactedNote = note ? redact(note, root) : '';
     appendLedger(root, {
       id: `led-${sha256(`${entry.id}:${now.toISOString()}`).slice(0, 12)}`,
       at: now.toISOString(),
@@ -613,10 +768,11 @@ export async function applyLearningProposal(opts: ApplyLearningOptions): Promise
       beforeHash: backup ? sha256(townBefore) : null,
       afterHash: sha256(townNext),
       memoryId,
-      source: entry.source,
+      source: clean.source,
       confidence: entry.confidence,
-      ...(note ? { note } : {}),
+      ...(redactedNote ? { note: redactedNote } : {}),
     });
+
     applied.push({
       entryId: entry.id,
       tier: entry.tier,
@@ -625,7 +781,6 @@ export async function applyLearningProposal(opts: ApplyLearningOptions): Promise
       memoryId,
       duplicate: false,
     });
-    appliedIds.add(entry.id);
   }
 
   return { dryRun, applied, skipped };
@@ -633,6 +788,11 @@ export async function applyLearningProposal(opts: ApplyLearningOptions): Promise
 
 /** Persist a reviewed proposal under `memory/learning/pending/`; returns null when nothing new. */
 export function writeLearningProposal(root: string, proposal: LearningProposal): string | null {
+  const resolvedRoot = path.resolve(root);
+  return withLock(resolvedRoot, LEARNING_LOCK_KEY, () => writeLearningProposalUnlocked(resolvedRoot, proposal));
+}
+
+function writeLearningProposalUnlocked(root: string, proposal: LearningProposal): string | null {
   const pendingDir = path.join(root, PENDING_DIR);
   const known = new Set<string>();
   if (fs.existsSync(pendingDir)) {
@@ -657,6 +817,11 @@ export function writeLearningProposal(root: string, proposal: LearningProposal):
 
 /** Move a fully applied proposal out of `pending/` so status stops listing it. */
 export function archiveLearningProposal(root: string, file: string): string | null {
+  const resolvedRoot = path.resolve(root);
+  return withLock(resolvedRoot, LEARNING_LOCK_KEY, () => archiveLearningProposalUnlocked(resolvedRoot, file));
+}
+
+function archiveLearningProposalUnlocked(root: string, file: string): string | null {
   const absolute = path.resolve(root, file);
   if (!fs.existsSync(absolute)) return null;
   const dir = path.join(root, APPLIED_DIR);
@@ -668,6 +833,11 @@ export function archiveLearningProposal(root: string, file: string): string | nu
 
 /** Move a proposal out of `pending/` without applying it. Kept for audit under `rejected/`. */
 export function rejectLearningProposal(root: string, file: string, reason?: string): string {
+  const resolvedRoot = path.resolve(root);
+  return withLock(resolvedRoot, LEARNING_LOCK_KEY, () => rejectLearningProposalUnlocked(resolvedRoot, file, reason));
+}
+
+function rejectLearningProposalUnlocked(root: string, file: string, reason?: string): string {
   const absolute = path.resolve(root, file);
   const pendingDir = path.resolve(root, PENDING_DIR);
   if (absolute !== pendingDir && !absolute.startsWith(`${pendingDir}${path.sep}`)) {
@@ -680,9 +850,45 @@ export function rejectLearningProposal(root: string, file: string, reason?: stri
   fs.renameSync(absolute, target);
   const trimmed = reason?.trim();
   if (trimmed) {
-    fs.writeFileSync(target.replace(/\.json$/i, '.reason.txt'), `${trimmed}\n`, 'utf8');
+    const redactedReason = redact(trimmed, root);
+    fs.writeFileSync(target.replace(/\.json$/i, '.reason.txt'), `${redactedReason}\n`, 'utf8');
   }
   return toPosix(path.relative(root, target));
+}
+
+function compensateTier3Rollback(
+  root: string,
+  target: LearningLedgerEntry,
+  rollbackId: string,
+  now: Date,
+  agentMemoryDelete?: (memoryId: string) => Promise<boolean>,
+): void {
+  if (!target.memoryId) return;
+  const outboxEntry = {
+    id: `out-${sha256(`${rollbackId}:${target.memoryId}:${now.toISOString()}`).slice(0, 12)}`,
+    at: now.toISOString(),
+    action: 'delete' as const,
+    memoryId: target.memoryId,
+    ledgerId: target.id,
+    rollbackId,
+    entryId: target.entryId,
+    project: target.project,
+  };
+  if (!agentMemoryDelete) {
+    appendOutbox(root, outboxEntry);
+    return;
+  }
+  try {
+    void Promise.resolve(agentMemoryDelete(target.memoryId))
+      .then((deleted) => {
+        if (!deleted) return withLockAsync(root, LEARNING_LOCK_KEY, async () => appendOutbox(root, outboxEntry));
+      })
+      .catch(() =>
+        withLockAsync(root, LEARNING_LOCK_KEY, async () => appendOutbox(root, outboxEntry)),
+      );
+  } catch {
+    appendOutbox(root, outboxEntry);
+  }
 }
 
 /** Restore a town-memory file from its pre-apply backup. */
@@ -690,8 +896,21 @@ export function rollbackLearningEntry(opts: {
   root: string;
   ledgerId: string;
   now?: Date;
+  agentMemoryDelete?: (memoryId: string) => Promise<boolean>;
 }): { restored: string; ledgerId: string; rollbackId: string } {
   const root = path.resolve(opts.root);
+  return withLock(root, LEARNING_LOCK_KEY, () => rollbackLearningEntryUnlocked(root, opts));
+}
+
+function rollbackLearningEntryUnlocked(
+  root: string,
+  opts: {
+    root: string;
+    ledgerId: string;
+    now?: Date;
+    agentMemoryDelete?: (memoryId: string) => Promise<boolean>;
+  },
+): { restored: string; ledgerId: string; rollbackId: string } {
   const now = opts.now ?? new Date();
   const ledger = readLearningLedger(root);
   const target = ledger.find((entry) => entry.id === opts.ledgerId && entry.action === 'apply');
@@ -731,10 +950,11 @@ export function rollbackLearningEntry(opts: {
       beforeHash: target.afterHash,
       afterHash: sha256(''),
       memoryId: null,
-      source: target.source,
+      source: target.source ? redact(target.source, root) : null,
       confidence: null,
-      note: `rollback-of:${target.id} created-file-removed`,
+      note: redact(`rollback-of:${target.id} created-file-removed`, root),
     });
+    compensateTier3Rollback(root, target, rollbackId, now, opts.agentMemoryDelete);
     return { restored: target.target, ledgerId: opts.ledgerId, rollbackId };
   }
 
@@ -761,10 +981,11 @@ export function rollbackLearningEntry(opts: {
     beforeHash: target.afterHash,
     afterHash: sha256(fs.readFileSync(targetPath, 'utf8')),
     memoryId: null,
-    source: target.source,
+    source: target.source ? redact(target.source, root) : null,
     confidence: null,
-    note: `rollback-of:${target.id}`,
+    note: redact(`rollback-of:${target.id}`, root),
   });
+  compensateTier3Rollback(root, target, rollbackId, now, opts.agentMemoryDelete);
   return { restored: target.target, ledgerId: opts.ledgerId, rollbackId };
 }
 

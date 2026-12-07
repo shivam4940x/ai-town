@@ -25,6 +25,9 @@ export interface AgentMemoryClientOptions {
 }
 
 const MCP_PROTOCOL_VERSION = '2024-11-05';
+const MAX_STDOUT_BUFFER_BYTES = 16 * 1024 * 1024;
+const MAX_STDERR_LINES = 20;
+const MAX_STDERR_BYTES = 4096;
 
 type JsonRpcResponse = {
   jsonrpc?: string;
@@ -87,10 +90,34 @@ function parseToolPayload(result: unknown): unknown {
   }
 }
 
+function extractEntries(payload: unknown): AgentMemoryInput[] {
+  const record = asRecord(payload);
+  const rawEntries: unknown[] = Array.isArray(payload)
+    ? payload
+    : Array.isArray(record.memories)
+      ? record.memories
+      : Array.isArray(record.results)
+        ? record.results
+        : record.topics && typeof record.topics === 'object' && !Array.isArray(record.topics)
+          ? [
+              ...Object.values(asRecord(record.topics)).flatMap((v) => (Array.isArray(v) ? v : [])),
+              ...(Array.isArray(record.recent) ? record.recent : []),
+            ]
+          : Array.isArray(record.recent)
+            ? record.recent
+            : [];
+  return rawEntries
+    .map((raw: unknown, index: number) => normalizeEntry(raw, index))
+    .filter((entry): entry is AgentMemoryInput => entry !== null);
+}
+
 export class AgentMemoryClient {
   private readonly child: ChildProcessWithoutNullStreams;
   private readonly timeoutMs: number;
   private buffer = '';
+  private stderrLines: string[] = [];
+  private stderrBytes = 0;
+  private stderrPartial = '';
   private nextId = 1;
   private readonly pending = new Map<
     number,
@@ -118,9 +145,7 @@ export class AgentMemoryClient {
     this.child.stdout.setEncoding('utf8');
     this.child.stdout.on('data', (chunk: string) => this.onData(chunk));
     this.child.stderr.setEncoding('utf8');
-    this.child.stderr.on('data', () => {
-      // The server logs to stderr; ignore it so CLI stdout stays machine-readable.
-    });
+    this.child.stderr.on('data', (chunk: string) => this.onStderr(chunk));
     this.child.on('error', (error) => this.failAll(error));
     this.child.on('exit', (code) => {
       if (!this.closed) this.failAll(new Error(`agent-memory-mcp exited with code ${code ?? 'unknown'}`));
@@ -128,7 +153,45 @@ export class AgentMemoryClient {
     this.ready = this.initialize();
   }
 
+  private onStderr(chunk: string): void {
+    const combined = this.stderrPartial + chunk;
+    const parts = combined.split(/\r?\n/);
+    this.stderrPartial = parts.pop() ?? '';
+    if (this.stderrPartial.length > MAX_STDERR_BYTES) {
+      this.stderrPartial = this.stderrPartial.slice(-MAX_STDERR_BYTES);
+    }
+    for (const rawLine of parts) {
+      const line = rawLine.trimEnd();
+      if (!line) continue;
+      const bounded = line.length > MAX_STDERR_BYTES ? line.slice(-MAX_STDERR_BYTES) : line;
+      this.stderrLines.push(bounded);
+      this.stderrBytes += bounded.length;
+      while (this.stderrLines.length > MAX_STDERR_LINES || this.stderrBytes > MAX_STDERR_BYTES) {
+        const removed = this.stderrLines.shift();
+        if (removed !== undefined) this.stderrBytes -= removed.length;
+      }
+    }
+  }
+
+  private getStderrDiagnostics(): string {
+    const lines = [...this.stderrLines];
+    if (this.stderrPartial.trim()) lines.push(this.stderrPartial.trimEnd());
+    return lines.join('\n').trim();
+  }
+
+  private withStderr(error: Error): Error {
+    const diag = this.getStderrDiagnostics();
+    if (!diag || error.message.includes('Recent stderr:')) return error;
+    return new Error(`${error.message}\nRecent stderr:\n${diag}`);
+  }
+
   private onData(chunk: string): void {
+    if (this.buffer.length + chunk.length > MAX_STDOUT_BUFFER_BYTES) {
+      this.buffer = '';
+      this.failAll(new Error(`agent-memory-mcp stdout buffer exceeded ${MAX_STDOUT_BUFFER_BYTES} bytes`));
+      this.close();
+      return;
+    }
     this.buffer += chunk;
     let newline = this.buffer.indexOf('\n');
     while (newline >= 0) {
@@ -152,16 +215,17 @@ export class AgentMemoryClient {
     this.pending.delete(message.id);
     clearTimeout(waiter.timer);
     if (message.error) {
-      waiter.reject(new Error(message.error.message || `JSON-RPC error ${message.error.code ?? ''}`));
+      waiter.reject(this.withStderr(new Error(message.error.message || `JSON-RPC error ${message.error.code ?? ''}`)));
     } else {
       waiter.resolve(message.result);
     }
   }
 
   private failAll(error: Error): void {
+    const enriched = this.withStderr(error);
     for (const waiter of this.pending.values()) {
       clearTimeout(waiter.timer);
-      waiter.reject(error);
+      waiter.reject(enriched);
     }
     this.pending.clear();
   }
@@ -204,22 +268,73 @@ export class AgentMemoryClient {
   private async callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
     await this.ready;
     const result = await this.request('tools/call', { name, arguments: args });
-    return parseToolPayload(result);
+    try {
+      return parseToolPayload(result);
+    } catch (error) {
+      throw error instanceof Error ? this.withStderr(error) : new Error(String(error));
+    }
   }
 
   /** Read Tier 3 entries, newest first. `limit` is passed straight to the server. */
   async listRecent(limit = 1000): Promise<AgentMemoryInput[]> {
     const payload = await this.callTool('list_recent', { limit });
-    const rawEntries: unknown[] = Array.isArray(payload)
-      ? payload
-      : Array.isArray(asRecord(payload).memories)
-        ? asRecord(payload).memories
-        : Array.isArray(asRecord(payload).results)
-          ? asRecord(payload).results
-          : [];
-    return rawEntries
-      .map((raw: unknown, index: number) => normalizeEntry(raw, index))
-      .filter((entry): entry is AgentMemoryInput => entry !== null);
+    return extractEntries(payload);
+  }
+
+  /** Search Tier 3 memories by query and optional filters. */
+  async search(
+    query: string,
+    opts?: { tags?: string[]; category?: string; limit?: number },
+  ): Promise<AgentMemoryInput[]> {
+    const args: Record<string, unknown> = { query };
+    if (opts?.tags !== undefined) args.tags = opts.tags;
+    if (opts?.category !== undefined) args.category = opts.category;
+    if (opts?.limit !== undefined) args.limit = opts.limit;
+    const payload = await this.callTool('search', args);
+    return extractEntries(payload);
+  }
+
+  /** Contextual recall for a query/topic, optionally filtered by tags and limited. */
+  async recall(
+    query: string,
+    opts?: { tags?: string[]; limit?: number },
+  ): Promise<AgentMemoryInput[]> {
+    const args: Record<string, unknown> = { topics: [query] };
+    if (opts?.limit !== undefined) args.limit_per_topic = opts.limit;
+    const payload = await this.callTool('recall', args);
+    const entries = extractEntries(payload);
+    if (opts?.tags && opts.tags.length > 0) {
+      return entries.filter((entry) => opts.tags!.some((tag) => entry.tags.includes(tag)));
+    }
+    return entries;
+  }
+
+  /** Update an existing memory by ID. Returns null if the server returns no entry. */
+  async update(
+    id: string,
+    patch: { content?: string; category?: string; tags?: string[] },
+  ): Promise<AgentMemoryInput | null> {
+    const args: Record<string, unknown> = { id };
+    if (patch.content !== undefined) args.content = patch.content;
+    if (patch.category !== undefined) args.category = patch.category;
+    if (patch.tags !== undefined) args.tags = patch.tags;
+    const payload = await this.callTool('update', args);
+    if (payload === null || payload === undefined) return null;
+    const record = asRecord(payload);
+    const candidate = record.memory ?? record.entry ?? payload;
+    return normalizeEntry(candidate, 0);
+  }
+
+  /** Delete a memory by ID. */
+  async deleteMemory(id: string): Promise<boolean> {
+    const payload = await this.callTool('delete', { id });
+    if (typeof payload === 'boolean') return payload;
+    if (typeof payload === 'string') return payload.trim().length > 0 && !/not found|false/i.test(payload);
+    const record = asRecord(payload);
+    if (typeof record.deleted === 'boolean') return record.deleted;
+    if (typeof record.success === 'boolean') return record.success;
+    if (typeof record.ok === 'boolean') return record.ok;
+    return payload !== null && payload !== undefined;
   }
 
   /** Store one durable fact in the shared Tier 3 database. */
