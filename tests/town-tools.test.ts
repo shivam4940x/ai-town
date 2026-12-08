@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'bun:test';
 import { listCheckpoints, restoreCheckpoint, snapshotCheckpoint } from '../scripts/lib/checkpoint.js';
+import { getRecentSpawns, recordSpawnLedgerEntry } from '../scripts/lib/spawn-ledger.js';
+import { readSkillIndex } from '../scripts/lib/guardrails-core.js';
 import { lintBriefContent } from '../scripts/lint-brief.js';
 import { completeTask, startTask } from '../scripts/town-loop.js';
 import { buildScorecard } from '../scripts/town-status.js';
@@ -285,5 +287,133 @@ describe('W3 checkpoint completeness and safety', () => {
     const ledgerPath = getCheckpointLedgerPath(root, '../escape');
     assert.equal(ledgerPath.startsWith(path.join(root, 'temp', 'checkpoints')), true);
     assert.equal(ledgerPath.includes('..'), false);
+  });
+});
+
+describe('spawn-ledger', () => {
+  it('records entries keyed by (pane, ts) and returns them via getRecentSpawns', () => {
+    const root = makeTempDir();
+    recordSpawnLedgerEntry(root, { pane: 't1', ts: '2026-01-01T00:00:00.000Z', command: 'hc_run', status: 'started' });
+    recordSpawnLedgerEntry(root, { pane: 't2', ts: '2026-01-01T00:00:01.000Z', command: 'hc_send', status: 'sent' });
+    const entries = getRecentSpawns(root, 10);
+    assert.equal(entries.length, 2);
+    assert.equal(entries[0]!.pane, 't1');
+    assert.equal(entries[1]!.pane, 't2');
+    assert.equal(entries[1]!.command, 'hc_send');
+  });
+
+  it('deduplicates by (pane, ts) key — same key overwrites', () => {
+    const root = makeTempDir();
+    recordSpawnLedgerEntry(root, { pane: 't1', ts: '2026-01-01T00:00:00.000Z', command: 'hc_run', status: 'started' });
+    recordSpawnLedgerEntry(root, { pane: 't1', ts: '2026-01-01T00:00:00.000Z', command: 'hc_run', exitCode: 0, status: 'started' });
+    const entries = getRecentSpawns(root, 10);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0]!.exitCode, 0);
+  });
+
+  it('quarantines corrupt ledger file and starts fresh', () => {
+    const root = makeTempDir();
+    const ledgerPath = path.join(root, 'temp', 'spawn-ledger.json');
+    fs.mkdirSync(path.join(root, 'temp'), { recursive: true });
+    fs.writeFileSync(ledgerPath, '{ not valid json !!!', 'utf8');
+    // Should not throw; starts fresh after quarantining.
+    recordSpawnLedgerEntry(root, { pane: 'tnew', ts: '2026-01-02T00:00:00.000Z', command: 'hc_run', status: 'started' });
+    const entries = getRecentSpawns(root, 10);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0]!.pane, 'tnew');
+    // Corrupt file must be renamed, not deleted — a .corrupt-<ts> file exists alongside.
+    const siblings = fs.readdirSync(path.join(root, 'temp'));
+    const corrupt = siblings.filter((f) => f.startsWith('spawn-ledger.json.corrupt-'));
+    assert.equal(corrupt.length, 1);
+  });
+
+  it('quarantines structurally invalid ledger (missing entries array)', () => {
+    const root = makeTempDir();
+    const ledgerPath = path.join(root, 'temp', 'spawn-ledger.json');
+    fs.mkdirSync(path.join(root, 'temp'), { recursive: true });
+    fs.writeFileSync(ledgerPath, JSON.stringify({ version: 1, entries: 'not-an-array' }), 'utf8');
+    recordSpawnLedgerEntry(root, { pane: 'tx', ts: '2026-01-03T00:00:00.000Z', command: 'hc_send', status: 'sent' });
+    const entries = getRecentSpawns(root, 10);
+    assert.equal(entries.length, 1);
+    const siblings = fs.readdirSync(path.join(root, 'temp'));
+    assert.ok(siblings.some((f) => f.startsWith('spawn-ledger.json.corrupt-')));
+  });
+
+  it('trims entries to last 100 when limit exceeded', () => {
+    const root = makeTempDir();
+    for (let i = 0; i < 105; i++) {
+      recordSpawnLedgerEntry(root, {
+        pane: `p${i}`,
+        ts: `2026-01-01T00:${String(i).padStart(2, '0')}:00.000Z`,
+        command: 'hc_run',
+        status: 'started',
+      });
+    }
+    const entries = getRecentSpawns(root, 200);
+    assert.equal(entries.length, 100);
+    assert.equal(entries[0]!.pane, 'p5'); // first 5 trimmed
+  });
+});
+
+describe('readSkillIndex', () => {
+  it('returns empty array for missing skills directory', () => {
+    const root = makeTempDir();
+    const index = readSkillIndex(root);
+    assert.deepEqual(index, []);
+  });
+
+  it('reads skill name and truncated description from SKILL.md front-matter', () => {
+    const root = makeTempDir();
+    const skillDir = path.join(root, 'skills', 'my-skill');
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(skillDir, 'SKILL.md'),
+      '---\nname: my-skill\ndescription: A very long description that should be truncated to sixty characters maximum by the index reader function.\nrelated_skills: other\n---\n# Body never read\n',
+      'utf8',
+    );
+    const index = readSkillIndex(root, 60);
+    assert.equal(index.length, 1);
+    assert.equal(index[0]!.name, 'my-skill');
+    assert.ok(index[0]!.description.length <= 60, `desc too long: ${index[0]!.description.length}`);
+    assert.ok(index[0]!.description.endsWith('…'), 'truncated desc must end with ellipsis');
+  });
+
+  it('returns description as-is when shorter than maxDescChars', () => {
+    const root = makeTempDir();
+    const skillDir = path.join(root, 'skills', 'short-skill');
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(skillDir, 'SKILL.md'),
+      '---\nname: short-skill\ndescription: Short desc.\n---\n',
+      'utf8',
+    );
+    const index = readSkillIndex(root, 60);
+    assert.equal(index[0]!.description, 'Short desc.');
+    assert.ok(!index[0]!.description.endsWith('…'));
+  });
+
+  it('skips skill dirs without SKILL.md', () => {
+    const root = makeTempDir();
+    fs.mkdirSync(path.join(root, 'skills', 'no-skill'), { recursive: true });
+    const index = readSkillIndex(root);
+    assert.equal(index.length, 0);
+  });
+
+  it('skips skill with no description front-matter', () => {
+    const root = makeTempDir();
+    const skillDir = path.join(root, 'skills', 'nodesc');
+    fs.mkdirSync(skillDir, { recursive: true });
+    fs.writeFileSync(path.join(skillDir, 'SKILL.md'), '---\nname: nodesc\n---\n# Body\n', 'utf8');
+    const index = readSkillIndex(root);
+    // No description → entry still included but description is empty string.
+    assert.equal(index.length, 0, 'skill without description should be skipped');
+  });
+
+  it('path field points to the SKILL.md file', () => {
+    const root = makeTempDir();
+    fs.mkdirSync(path.join(root, 'skills', 's1'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'skills', 's1', 'SKILL.md'), '---\nname: s1\ndescription: Test.\n---\n', 'utf8');
+    const index = readSkillIndex(root, 60);
+    assert.equal(index[0]!.path, path.join(root, 'skills', 's1', 'SKILL.md'));
   });
 });

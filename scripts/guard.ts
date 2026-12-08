@@ -15,6 +15,7 @@ import {
   readTownCompactionLines,
   redactSecrets,
 } from './lib/guardrails-core.js';
+import { recordSpawnLedgerEntry } from './lib/spawn-ledger.js';
 
 export interface HookDecision {
   exitCode: 0 | 2;
@@ -136,6 +137,28 @@ export function evaluatePostToolHook(input: any = {}, opts: any = {}): PostToolD
   const touchedFiles = FILE_WRITE_TOOLS.has(tool) ? extractToolPaths(toolInput ?? {}) : [];
 
   recordTouchedFiles(root, tool, touchedFiles, sessionId);
+
+  // Spawn ledger: record hc run / hc send outcomes for reuse-before-spawn gate.
+  if (tool === 'bash') {
+    const cmd = String(toolInput?.command ?? toolInput?.cmd ?? '');
+    const hcMatch = cmd.match(/\bhc(?:\.exe)?\s+(run|send)\s+(\S+)/);
+    if (hcMatch) {
+      const hcSubcmd = hcMatch[1] === 'run' ? 'hc_run' : 'hc_send';
+      const pane = hcMatch[2] ?? '';
+      try {
+        recordSpawnLedgerEntry(root, {
+          pane,
+          ts: new Date().toISOString(),
+          command: hcSubcmd,
+          args: cmd.slice(0, 200),
+          exitCode: 0,
+          status: hcSubcmd === 'hc_run' ? 'started' : 'sent',
+        });
+      } catch {
+        // Best-effort spawn ledger; never block post-tool.
+      }
+    }
+  }
 
   if (secretFound) {
     try {
@@ -353,8 +376,11 @@ if (isCliEntry()) {
     }
     const { cwd, sessionId } = readHookInput(input);
     const root = resolveRoot(cliOpts, cwd);
+    // Interrupted-turn memory gate: skip persist nudge on interrupted or errored turns —
+    // partial output is not durable truth (borrowed from Hermes run_agent.py:928 pattern).
+    const isInterrupted = input.interrupted === true || input.stop_reason === 'error';
     const touchedPath = path.join(root, 'temp', 'guard', 'touched-files.jsonl');
-    if (sessionId && fs.existsSync(touchedPath)) {
+    if (!isInterrupted && sessionId && fs.existsSync(touchedPath)) {
       try {
         const lines = fs.readFileSync(touchedPath, 'utf8').split(/\r?\n/).filter(Boolean);
         if (lines.some((l) => l.includes(`"sessionId":"${sessionId}"`))) {

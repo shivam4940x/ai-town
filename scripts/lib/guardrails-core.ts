@@ -620,3 +620,53 @@ export function applyCompactionContext(
   return event;
 }
 
+export interface SkillIndexEntry {
+  name: string;
+  description: string;
+  path: string;
+}
+
+/**
+ * Build a compact skill index from skills/SKILL.md front-matter.
+ * Borrowed from Hermes prompt_builder pattern: 60-char description truncation.
+ * Returns name + truncated description; never reads full SKILL.md bodies.
+ */
+export function readSkillIndex(rootDir: string, maxDescChars = 60): SkillIndexEntry[] {
+  if (!rootDir) return [];
+  const skillsDir = path.join(rootDir, 'skills');
+  if (!fs.existsSync(skillsDir)) return [];
+  const entries: SkillIndexEntry[] = [];
+  let dirs: string[];
+  try {
+    dirs = fs.readdirSync(skillsDir);
+  } catch {
+    return [];
+  }
+  for (const name of dirs) {
+    const skillFile = path.join(skillsDir, name, 'SKILL.md');
+    if (!fs.existsSync(skillFile)) continue;
+    let desc = '';
+    try {
+      // Read only the first 512 bytes — enough for front-matter, never the full body.
+      const fd = fs.openSync(skillFile, 'r');
+      const buf = Buffer.alloc(512);
+      const bytesRead = fs.readSync(fd, buf, 0, 512, 0);
+      fs.closeSync(fd);
+      const head = buf.subarray(0, bytesRead).toString('utf8');
+      const match = head.match(/^---[\s\S]*?description:\s*(.+?)[\r\n]/m);
+      if (match?.[1]) {
+        desc = match[1].trim().replace(/^["']|["']$/g, '');
+      }
+    } catch {
+      // Skip unreadable file; don't surface partial entries.
+      continue;
+    }
+    if (desc.length > maxDescChars) {
+      desc = desc.slice(0, maxDescChars - 1) + '…';
+    }
+    if (!desc) continue;
+    entries.push({ name, description: desc, path: path.join(skillsDir, name, 'SKILL.md') });
+  }
+  return entries;
+}
+
