@@ -87,6 +87,16 @@
     },
     {
       "action": "shell",
+      "resource": "hc.exe *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "herdr *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
       "resource": "graphify *",
       "effect": "allow"
     },

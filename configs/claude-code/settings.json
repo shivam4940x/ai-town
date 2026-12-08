@@ -2,6 +2,13 @@
   "env": {},
   "theme": "dark",
   "enabledPlugins": {},
+  "permissions": {
+    "allow": [
+      "Bash(hc *)",
+      "Bash(hc.exe *)",
+      "Bash(herdr *)"
+    ]
+  },
   "hooks": {
     "SessionStart": [
       {

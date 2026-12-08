@@ -75,6 +75,15 @@ export function buildClaudeHooks(rootDir: string, opts: { role?: string | string
 export function mergeClaudeSettings(existing: any, hooksPayload: ClaudeHooksPayload): ClaudeSettings {
   const base: ClaudeSettings =
     existing && typeof existing === 'object' && !Array.isArray(existing) ? { ...existing } : {};
+  const existingPerms =
+    base.permissions && typeof base.permissions === 'object' && !Array.isArray(base.permissions)
+      ? { ...base.permissions }
+      : {};
+  const existingAllow = Array.isArray(existingPerms.allow) ? [...existingPerms.allow] : [];
+  for (const rule of ['Bash(hc *)', 'Bash(hc.exe *)', 'Bash(herdr *)']) {
+    if (!existingAllow.includes(rule)) existingAllow.push(rule);
+  }
+  base.permissions = { ...existingPerms, allow: existingAllow };
   const existingHooks: Record<string, any> =
     base.hooks && typeof base.hooks === 'object' && !Array.isArray(base.hooks) ? base.hooks : {};
 

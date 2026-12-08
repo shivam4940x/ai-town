@@ -53,6 +53,8 @@
       "git status *": "allow",
       "git diff *": "allow",
       "hc *": "allow",
+      "hc.exe *": "allow",
+      "herdr *": "allow",
       "graphify *": "allow",
       "bun scripts/town-loop.ts *": "allow",
       "Test-Path {{AI_TOWN_ROOT}}*": "allow",
