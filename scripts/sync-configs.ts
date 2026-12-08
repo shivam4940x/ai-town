@@ -10,6 +10,7 @@ import {
   getRootDir,
   isMasterRole,
   loadLocalConfig,
+  normalizePathForCompare,
   normalizeRoleValue,
   parseEnvFile,
   parseRoles,
@@ -308,6 +309,56 @@ interface SyncTarget {
   backupOnce?: boolean;
 }
 
+/** Ensure Hermes discovers ai-town skills. Returns whether a check-only sync found drift. */
+export function ensureHermesSkillsJunction(homeDir: string, rootDir: string, checkOnly = false): boolean {
+  const hermesDir = path.join(homeDir, '.hermes');
+  if (!fs.existsSync(hermesDir)) return false;
+
+  const linkPath = path.join(hermesDir, 'skills');
+  const targetPath = path.resolve(rootDir, 'skills');
+  const targetForCompare = (() => {
+    try {
+      return fs.realpathSync(targetPath);
+    } catch {
+      return targetPath;
+    }
+  })();
+  const pointsToTarget = () => {
+    try {
+      return normalizePathForCompare(fs.realpathSync(linkPath)) === normalizePathForCompare(targetForCompare);
+    } catch {
+      return false;
+    }
+  };
+
+  if (pointsToTarget()) return false;
+  if (checkOnly) return true;
+
+  let stat: fs.Stats | null = null;
+  try {
+    stat = fs.lstatSync(linkPath);
+  } catch {
+    stat = null;
+  }
+
+  if (stat?.isSymbolicLink()) {
+    if (process.platform === 'win32') fs.rmdirSync(linkPath);
+    else fs.unlinkSync(linkPath);
+  } else if (stat?.isDirectory()) {
+    if (fs.readdirSync(linkPath).length > 0) {
+      throw new Error(`Cannot replace non-empty directory at ${linkPath} with junction; move or remove it manually.`);
+    }
+    fs.rmdirSync(linkPath);
+  } else if (stat) {
+    fs.unlinkSync(linkPath);
+  }
+
+  fs.mkdirSync(path.dirname(linkPath), { recursive: true });
+  fs.mkdirSync(targetPath, { recursive: true });
+  fs.symlinkSync(targetPath, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+  return false;
+}
+
 function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, vars: any): SyncTarget[] {
   if (localCfg.integrations?.herdr?.enabled === false) return [];
   const srcDir = path.join(root, 'configs', 'herdr-core', 'templates');
@@ -319,7 +370,7 @@ function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, va
     pi: 'pi --tools read,bash,grep,find,ls',
     kilo: 'kilo --auto',
     opencode: 'opencode --auto',
-    claude: 'claude',
+    claude: 'claude --exclude-dynamic-system-prompt-sections',
   };
   const writeCmds: Record<string, string> = {
     opencode: 'opencode --auto',
@@ -551,8 +602,8 @@ export function syncConfigs(opts: any = {}) {
   const claudeSettingsPath = path.join(claudeDir, 'settings.json');
   let claudeSettingsMerged: string | null = null;
   if (fs.existsSync(claudeDir)) {
-    // Seed only a missing settings file. An existing file is merged as-is so
-    // sync never injects template defaults into a user's Claude config.
+    // Seed only a missing settings file. Existing files are merged in place,
+    // preserving unrelated keys while applying required ai-town settings.
     let seed: any = {};
     const seedPath = path.join(root, 'configs', 'claude-code', 'settings.json');
     if (fs.existsSync(seedPath)) {
@@ -603,6 +654,13 @@ export function syncConfigs(opts: any = {}) {
     } catch {
       // Leave malformed ~/.claude.json untouched.
     }
+  }
+
+  if (ensureHermesSkillsJunction(home, root, checkOnly)) {
+    const linkPath = path.join(home, '.hermes', 'skills');
+    error(`DRIFT: ${linkPath} (Hermes skills junction)`);
+    drifted = true;
+    driftedTargets.push(linkPath);
   }
 
   const syncTargets: SyncTarget[] = [
