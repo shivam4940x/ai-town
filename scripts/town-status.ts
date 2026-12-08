@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getRootDir, normalizePathForCompare } from './common.js';
 import { readEvents } from './event-log.js';
+import { getRecentSpawns } from './lib/spawn-ledger.js';
 import { summarizeState } from './town-loop.js';
 
 export interface TownScorecard {
@@ -28,6 +29,7 @@ export interface TownScorecard {
     corruptLines: number;
     byType: Record<string, number>;
   };
+  recentSpawns: Array<{ pane: string; ts: string; command: string; status: string }>;
 }
 
 export function buildScorecard(root: string): TownScorecard {
@@ -99,6 +101,7 @@ export function buildScorecard(root: string): TownScorecard {
       corruptLines,
       byType,
     },
+    recentSpawns: getRecentSpawns(root, 5).map(({ pane, ts, command, status }) => ({ pane, ts, command, status })),
   };
 }
 
