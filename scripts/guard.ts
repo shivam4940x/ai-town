@@ -351,6 +351,19 @@ if (isCliEntry()) {
       console.error(`[ai-town guard] ${decision.reason}`);
       process.exit(2);
     }
+    const { cwd, sessionId } = readHookInput(input);
+    const root = resolveRoot(cliOpts, cwd);
+    const touchedPath = path.join(root, 'temp', 'guard', 'touched-files.jsonl');
+    if (sessionId && fs.existsSync(touchedPath)) {
+      try {
+        const lines = fs.readFileSync(touchedPath, 'utf8').split(/\r?\n/).filter(Boolean);
+        if (lines.some((l) => l.includes(`"sessionId":"${sessionId}"`))) {
+          console.error('[ai-town memory] Files changed this session: persist durable lessons via agent-memory store (master/ops) or ## Learning Proposal (builder/scout).');
+        }
+      } catch {
+        // Best-effort memory nudge; never fail stop.
+      }
+    }
     process.exit(0);
   }
 

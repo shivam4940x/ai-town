@@ -492,6 +492,27 @@ export function applyToolExecuteAfter(event: any = {}, state: any = { modifiedFi
   return event;
 }
 
+/** Extract concise titles of the most recent town learnings for turn-0 boot injection. */
+export function readRecentTownLearnings(rootDir: string, limit = 3): string[] {
+  if (!rootDir || limit <= 0) return [];
+  const learningsPath = path.join(rootDir, 'memory', 'town', 'LEARNINGS.md');
+  if (!fs.existsSync(learningsPath)) return [];
+  try {
+    const lines = fs.readFileSync(learningsPath, 'utf8').split(/\r?\n/);
+    const titles: string[] = [];
+    for (const line of lines) {
+      const m = line.match(/^- \*\*([^*]+)\*\*/);
+      if (m?.[1]) {
+        const clean = m[1].trim();
+        titles.push(clean.length > 100 ? `${clean.slice(0, 97)}...` : clean);
+      }
+    }
+    return titles.slice(-limit);
+  } catch {
+    return [];
+  }
+}
+
 /** Build concise turn-0 boot checklist lines injected at session start across harnesses. */
 export function readTownBootLines(rootDir: string, role = ''): string[] {
   const roleLabel = String(role || 'unassigned').trim() || 'unassigned';
@@ -502,6 +523,10 @@ export function readTownBootLines(rootDir: string, role = ''): string[] {
     '3. Herdr (`hc`) & ASSIST: if master/co-lead, run `hc ls --table` + `hc templates` before delegating; if blocked/missing tool/MCP/permission, emit `ASSIST` in temp/reports/<id>-<role>.md + `hc send`.',
     '4. Artifacts: write plans/tasks/reports to temp/; save user-facing replies to temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md.',
   ];
+  const recent = readRecentTownLearnings(rootDir, 3);
+  if (recent.length) {
+    lines.push(`Recent town learnings: ${recent.join(' | ')}`);
+  }
   const active = readTownCompactionLines(rootDir);
   if (active.length) lines.push(...active);
   return lines;
