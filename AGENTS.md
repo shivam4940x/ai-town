@@ -44,7 +44,7 @@ Harnesses act only within the roles set in `.personal/local.config.json`:
 ## Core Skills
 
 - **Route skills:** Load `token-economy`; add 1–2 matching skills (<=3 total); Harness Reuse Gate (`skills/token-economy/SKILL.md` §2.5).
-- **`town-auto`** — Autonomous Master loop. Analyzes tasks, recalls memory, builds wave plans, dispatches Herdr templates (`scout`, `reviewer`, `builder`, `ops`, `graph-refresh`), handles `ASSIST` escalations (2-intervention cap), checks outputs, and saves lessons (`skills/town-auto/SKILL.md`).
+- **`town-auto`** — Autonomous Master loop (`skills/town-auto/SKILL.md`): recalls memory, dispatches Herdr waves, runs `ASSIST` circuit breaker, checks outputs, and uses `egm-lite` / `egm-review` for risky design/critique gates.
 - **`token-economy`** — Low-token discipline (`rtk`, `caveman`, `graphify`, targeted reads, `hc` routing, fanout gate) and the **Harness Reuse Gate**. Enumerate live harnesses first, reuse the owner pane, and never spawn for trivial work (`skills/token-economy/SKILL.md`).
 - **`multi-agent-fanout`** — Parallel multi-harness/subagent wave pattern for broad research or adversarial critiques. Requires explicit user request or consent (`skills/multi-agent-fanout/SKILL.md`).
 - **`asd-ste100`** — ASD-STE100 Simplified Technical English for agent-parsed text (`skills/asd-ste100/`). Use one meaning per word, active voice, and one instruction per sentence. Lint prose with `scripts/ste-lint.py`.
@@ -86,7 +86,7 @@ Harnesses act only within the roles set in `.personal/local.config.json`:
 - `sessions/` — Session transcripts, state, and handoffs
 - `skills/` — Shared skills for all harnesses
 - `mcp/` — Shared MCP server definitions (`mcp.json`)
-- `plugins/` — Shared plugins and extensions
+- `plugins/` — Shared guardrails and EGM (Elephant-Goldfish) skills (`plugins/egm/skills/egm-lite`, `egm-brainstorm`, `egm-review`)
 - `memory/` — Project facts (`memory/projects/<project>/`, git ignores all except `_example/`), town lessons (`memory/town/`), and shared DB (`memory/agent-memory-db/`)
 - `scripts/` — Setup, sync, and diagnostic scripts (`bootstrap.ts`, `doctor.ts`, `sync-configs.ts`, `scan-conflicts.ts`, `manifest.ts`, `event-log.ts`, `report.ts`, `common.ts`)
 - `temp/` — Ephemeral `plans/`, `tasks/`, `reports/`, `responses/`, and `device-status.json` (git-ignored)

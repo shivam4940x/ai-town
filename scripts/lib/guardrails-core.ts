@@ -498,7 +498,7 @@ export function readTownBootLines(rootDir: string, role = ''): string[] {
   const lines = [
     `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
     '1. Memory & MCP: call agent-memory `recall` (project:<name>) + read memory/town/LEARNINGS.md before non-trivial work; store decisions/fixes after.',
-    '2. Token economy & skills: load skills/token-economy/SKILL.md + 1-2 matching skills (<=3 total); graphify-first, targeted reads, rtk, reuse-first.',
+    '2. Token economy & skills: load skills/token-economy/SKILL.md + 1-2 matching skills (<=3 total); for design/critique use plugins/egm/skills/ (egm-lite, egm-brainstorm, egm-review).',
     '3. Herdr (`hc`) & ASSIST: if master/co-lead, run `hc ls --table` + `hc templates` before delegating; if blocked/missing tool/MCP/permission, emit `ASSIST` in temp/reports/<id>-<role>.md + `hc send`.',
     '4. Artifacts: write plans/tasks/reports to temp/; save user-facing replies to temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md.',
   ];
