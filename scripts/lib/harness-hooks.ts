@@ -75,7 +75,9 @@ export function buildClaudeHooks(rootDir: string, opts: { role?: string | string
 export function mergeClaudeSettings(existing: any, hooksPayload: ClaudeHooksPayload): ClaudeSettings {
   const base: ClaudeSettings =
     existing && typeof existing === 'object' && !Array.isArray(existing) ? { ...existing } : {};
-  base.excludeDynamicSystemPromptSections = true;
+  if (base.excludeDynamicSystemPromptSections === undefined) {
+    base.excludeDynamicSystemPromptSections = true;
+  }
   const existingPerms =
     base.permissions && typeof base.permissions === 'object' && !Array.isArray(base.permissions)
       ? { ...base.permissions }

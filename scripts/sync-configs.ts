@@ -342,8 +342,15 @@ export function ensureHermesSkillsJunction(homeDir: string, rootDir: string, che
   }
 
   if (stat?.isSymbolicLink()) {
-    if (process.platform === 'win32') fs.rmdirSync(linkPath);
-    else fs.unlinkSync(linkPath);
+    if (process.platform === 'win32') {
+      try {
+        fs.rmdirSync(linkPath);
+      } catch {
+        fs.unlinkSync(linkPath);
+      }
+    } else {
+      fs.unlinkSync(linkPath);
+    }
   } else if (stat?.isDirectory()) {
     if (fs.readdirSync(linkPath).length > 0) {
       throw new Error(`Cannot replace non-empty directory at ${linkPath} with junction; move or remove it manually.`);
