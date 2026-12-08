@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 /**
  * Harness-agnostic guardrail logic shared by the OpenCode plugin, the Kilo
@@ -513,6 +514,42 @@ export function readRecentTownLearnings(rootDir: string, limit = 3): string[] {
   }
 }
 
+/** Read live Herdr panes and configured harness roles for turn-0 peer awareness. */
+export function readHerdrTeamLines(rootDir: string): string[] {
+  const out: string[] = [];
+  if (rootDir) {
+    const cfgPath = path.join(rootDir, '.personal', 'local.config.json');
+    if (fs.existsSync(cfgPath)) {
+      try {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+        const roles = cfg?.roles && typeof cfg.roles === 'object' ? cfg.roles : {};
+        const rolePairs = Object.entries(roles).map(
+          ([k, v]) => `${k}=${Array.isArray(v) ? v.join('+') : String(v)}`,
+        );
+        if (rolePairs.length) out.push(`Configured team roles: ${rolePairs.join(', ')}`);
+      } catch {
+        // Ignore malformed local.config.json.
+      }
+    }
+  }
+  if (process.env.AI_TOWN_SKIP_HC_PROBE !== '1') {
+    try {
+      const res = spawnSync('hc', ['ls', '--json'], { timeout: 1000, encoding: 'utf8', windowsHide: true });
+      if (res.status === 0 && res.stdout) {
+        const parsed = JSON.parse(res.stdout);
+        const terms = Array.isArray(parsed?.terminals) ? parsed.terminals : [];
+        const peers = terms
+          .filter((t: any) => t?.address && t?.agent && !/pwsh\.exe|cmd\.exe|powershell\.exe/i.test(String(t.agent)))
+          .map((t: any) => `${t.address}(${t.name || path.basename(String(t.agent))}:${t.status || t.state || 'live'})`);
+        if (peers.length) out.push(`Live Herdr panes: ${peers.join(' | ')}`);
+      }
+    } catch {
+      // Fail open if hc is missing or pipe is denied in sandbox.
+    }
+  }
+  return out;
+}
+
 /** Build concise turn-0 boot checklist lines injected at session start across harnesses. */
 export function readTownBootLines(rootDir: string, role = ''): string[] {
   const roleLabel = String(role || 'unassigned').trim() || 'unassigned';
@@ -520,9 +557,10 @@ export function readTownBootLines(rootDir: string, role = ''): string[] {
     `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
     '1. Memory & MCP: call agent-memory `recall` (project:<name>) + read memory/town/LEARNINGS.md before non-trivial work; store decisions/fixes after.',
     '2. Token economy & skills: load skills/token-economy/SKILL.md + 1-2 matching skills (<=3 total); for design/critique use plugins/egm/skills/ (egm-lite, egm-brainstorm, egm-review).',
-    '3. Herdr (`hc`) & ASSIST: if master/co-lead, run `hc ls --table` + `hc templates` before delegating; if blocked/missing tool/MCP/permission, emit `ASSIST` in temp/reports/<id>-<role>.md + `hc send`.',
+    '3. Herdr Teamwork (`hc`): you are part of a team — do not grind solo on multi-part tasks. Run `hc ls --table` + `hc templates`, collaborate/delegate via `hc send <pane> "..."` or `hc run --bg`, keep 1 writer per git tree, and emit `ASSIST` if blocked.',
     '4. Artifacts: write plans/tasks/reports to temp/; save user-facing replies to temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md.',
   ];
+  lines.push(...readHerdrTeamLines(rootDir));
   const recent = readRecentTownLearnings(rootDir, 3);
   if (recent.length) {
     lines.push(`Recent town learnings: ${recent.join(' | ')}`);
