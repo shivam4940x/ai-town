@@ -141,18 +141,28 @@ export function evaluatePostToolHook(input: any = {}, opts: any = {}): PostToolD
   // Spawn ledger: record hc run / hc send outcomes for reuse-before-spawn gate.
   if (tool === 'bash') {
     const cmd = String(toolInput?.command ?? toolInput?.cmd ?? '');
-    const hcMatch = cmd.match(/\bhc(?:\.exe)?\s+(run|send)\s+(\S+)/);
+    const hcMatch = cmd.match(/\bhc(?:\.exe)?\s+(run|send)\b/);
     if (hcMatch) {
       const hcSubcmd = hcMatch[1] === 'run' ? 'hc_run' : 'hc_send';
-      const pane = hcMatch[2] ?? '';
+      // Parse pane: for `hc run` prefer --name <name>, else first non-flag arg after subcommand.
+      // For `hc send` the first positional arg is the pane.
+      const afterSubcmd = cmd.slice(cmd.indexOf(hcMatch[1]!) + hcMatch[1]!.length).trim();
+      const nameFlag = afterSubcmd.match(/--name\s+(\S+)/);
+      const firstPositional = afterSubcmd.match(/(?:^|\s)([^-\s]\S*)/);
+      const pane = nameFlag?.[1] ?? firstPositional?.[1] ?? '';
+      // Read actual exit code and error from tool_response.
+      const rawExitCode = input.tool_response?.exit_code ?? input.tool_response?.exitCode ?? input.result?.exit_code;
+      const exitCode = typeof rawExitCode === 'number' ? rawExitCode : undefined;
+      const hasError = typeof input.tool_response?.error === 'string' && input.tool_response.error.length > 0;
+      const failed = (exitCode !== undefined && exitCode !== 0) || hasError;
       try {
         recordSpawnLedgerEntry(root, {
           pane,
           ts: new Date().toISOString(),
           command: hcSubcmd,
           args: cmd.slice(0, 200),
-          exitCode: 0,
-          status: hcSubcmd === 'hc_run' ? 'started' : 'sent',
+          exitCode,
+          status: failed ? 'failed' : hcSubcmd === 'hc_run' ? 'started' : 'sent',
         });
       } catch {
         // Best-effort spawn ledger; never block post-tool.

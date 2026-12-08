@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { atomicWriteJson } from '../common.js';
 
 /**
- * Spawn Ledger — records `hc run` / `hc send` outcomes in `temp/spawn-ledger.json`.
- * Borrowed from Hermes `process_identity.py` pattern: keyed by (pane, ts), corrupt
- * files are quarantined (renamed to `.corrupt-<ts>`) instead of silently discarded.
+ * Spawn Ledger — records hc run / hc send outcomes in temp/spawn-ledger.json.
+ * Borrowed from Hermes process_identity pattern: keyed by (pane, ts), corrupt
+ * files are quarantined (renamed to .corrupt-<ts>) instead of silently discarded.
  */
 
 export interface SpawnEntry {
@@ -58,12 +59,6 @@ function readLedger(rootDir: string): SpawnLedger {
   }
 }
 
-function writeLedger(rootDir: string, ledger: SpawnLedger): void {
-  const p = ledgerPath(rootDir);
-  fs.mkdirSync(path.dirname(p), { recursive: true });
-  fs.writeFileSync(p, JSON.stringify(ledger, null, 2), 'utf8');
-}
-
 /** Record a spawn/send entry in the ledger. Corrupt files are quarantined, not silently dropped. */
 export function recordSpawnLedgerEntry(rootDir: string, entry: SpawnEntry): void {
   try {
@@ -80,7 +75,7 @@ export function recordSpawnLedgerEntry(rootDir: string, entry: SpawnEntry): void
     if (ledger.entries.length > LEDGER_MAX_ENTRIES) {
       ledger.entries = ledger.entries.slice(-LEDGER_MAX_ENTRIES);
     }
-    writeLedger(rootDir, ledger);
+    atomicWriteJson(ledgerPath(rootDir), ledger);
   } catch {
     // Best-effort; never block caller.
   }

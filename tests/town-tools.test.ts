@@ -10,6 +10,7 @@ import { readSkillIndex } from '../scripts/lib/guardrails-core.js';
 import { lintBriefContent } from '../scripts/lint-brief.js';
 import { completeTask, startTask } from '../scripts/town-loop.js';
 import { buildScorecard } from '../scripts/town-status.js';
+import { evaluatePostToolHook } from '../scripts/guard.js';
 import { recordVerifyResult, verifyTask } from '../scripts/verify-task.js';
 import { checkWorktreeMerge, createWorktree, listWorktrees, removeWorktree } from '../scripts/worktree.js';
 
@@ -352,6 +353,42 @@ describe('spawn-ledger', () => {
     const entries = getRecentSpawns(root, 200);
     assert.equal(entries.length, 100);
     assert.equal(entries[0]!.pane, 'p5'); // first 5 trimmed
+  });
+
+  it('records failed status and non-zero exitCode from tool_response', () => {
+    const root = makeTempDir();
+    evaluatePostToolHook(
+      {
+        tool_name: 'Bash',
+        tool_input: { command: 'hc run --name t99 --bg opencode --auto' },
+        tool_response: { exit_code: 1, error: 'spawn failed' },
+        cwd: root,
+      },
+      { rootDir: root },
+    );
+    const entries = getRecentSpawns(root, 10);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0]!.status, 'failed');
+    assert.equal(entries[0]!.exitCode, 1);
+  });
+
+  it('parses pane from --name flag and ignores --bg flag as pane', () => {
+    const root = makeTempDir();
+    // hc run --bg --name arch-kilo kilo --auto  →  pane should be 'arch-kilo', not '--bg'
+    evaluatePostToolHook(
+      {
+        tool_name: 'Bash',
+        tool_input: { command: 'hc run --bg --name arch-kilo kilo --auto' },
+        tool_response: { exit_code: 0 },
+        cwd: root,
+      },
+      { rootDir: root },
+    );
+    const entries = getRecentSpawns(root, 10);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0]!.pane, 'arch-kilo');
+    assert.notEqual(entries[0]!.pane, '--bg');
+    assert.equal(entries[0]!.status, 'started');
   });
 });
 
