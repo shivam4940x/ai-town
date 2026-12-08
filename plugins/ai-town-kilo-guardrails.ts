@@ -72,11 +72,12 @@ export const AiTownGuardrailsPlugin = async (ctx: any = {}) => {
   return {
     'experimental.chat.system.transform': async (_input: any = {}, output: any = {}) => {
       if (bootInjected) return;
-      bootInjected = true;
       const lines = readTownBootLines(rootDir, role);
       if (!lines.length) return;
+      if (!output || typeof output !== 'object') return;
       if (!Array.isArray(output.system)) output.system = [];
       output.system.push(lines.join('\n'));
+      bootInjected = true;
     },
     'tool.execute.before': async (input: any = {}, output: any = {}) => {
       checkToolExecuteBefore({

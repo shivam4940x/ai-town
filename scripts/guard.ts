@@ -298,7 +298,7 @@ if (isCliEntry()) {
   if (process.env.AI_TOWN_ROLE) {
     cliOpts.role = process.env.AI_TOWN_ROLE;
   }
-  const input = parseHookJson(await readStdin());
+  const input = process.stdin.isTTY ? {} : parseHookJson(await readStdin());
 
   if (subcommand === 'pre-tool') {
     const decision = evaluatePreToolHook(input, cliOpts);

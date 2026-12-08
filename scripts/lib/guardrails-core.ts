@@ -45,7 +45,8 @@ export function untemplated(val: any) {
 }
 
 function normalizeForCompare(targetPath: any) {
-  const resolved = path.resolve(String(targetPath));
+  const raw = String(targetPath).replace(/^(?:\\\\\?\\|\/\/\?\/)/, '');
+  const resolved = path.resolve(raw);
   return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
 

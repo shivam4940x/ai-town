@@ -23,6 +23,8 @@ import {
   mapHookToolName,
   parseGuardCliArgs,
 } from '../scripts/guard.js';
+import { readTownBootLines } from '../scripts/lib/guardrails-core.js';
+import { AiTownGuardrailsPlugin } from '../plugins/ai-town-kilo-guardrails.js';
 
 const REPO_ROOT = getRootDir();
 const tempDirs: string[] = [];
@@ -1468,5 +1470,99 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
 
     const win = normalizeMcpServersForPlatform(servers, 'win32');
     assert.equal(win.playwright.command, 'cmd.exe');
+  });
+});
+
+describe('Town boot injection and TTY-safe guard CLI', () => {
+  it('readTownBootLines includes role label and active town tasks', () => {
+    const root = makeTempDir();
+    fs.mkdirSync(path.join(root, 'temp'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'temp', 'town-state.json'),
+      JSON.stringify({
+        version: 1,
+        tasks: {
+          '003': { id: '003', status: 'running', role: 'scout', harness: 'kilo' },
+          '004': {
+            id: '004',
+            status: 'assist_requested',
+            role: 'builder',
+            harness: 'opencode',
+            lastAssistReason: 'tests fail',
+          },
+          '005': { id: '005', status: 'done', role: 'scout', harness: 'pi' },
+        },
+      }),
+      'utf8',
+    );
+
+    const lines = readTownBootLines(root, 'master');
+    assert.equal(lines[0], '[ai-town boot] Role: master | Style: caveman ultra');
+    assert.ok(lines.some((line) => line.startsWith('Active town tasks:') && line.includes('003(scout/kilo)')));
+    assert.ok(lines.some((line) => line.startsWith('ASSIST blockers:') && line.includes('004:tests fail')));
+    assert.ok(!lines.some((line) => line.includes('005(')));
+  });
+
+  it('readTownBootLines handles empty rootDir', () => {
+    const lines = readTownBootLines('', 'master');
+    assert.equal(lines[0], '[ai-town boot] Role: master | Style: caveman ultra');
+    assert.ok(!lines.some((line) => line.startsWith('Active town tasks:') || line.startsWith('ASSIST blockers:')));
+  });
+
+  it('guard.ts boot --role master prints boot lines and exits 0', () => {
+    const root = makeTempDir();
+    const env = { ...process.env, AI_TOWN_ROOT: root };
+    delete env.AI_TOWN_ROLE;
+
+    const res = Bun.spawnSync({
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), 'boot', '--role', 'master'],
+      cwd: root,
+      stdin: Buffer.from(''),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env,
+    });
+
+    assert.equal(res.exitCode, 0, res.stderr.toString());
+    assert.equal(res.stdout.toString(), readTownBootLines(root, 'master').join('\n') + '\n');
+  });
+
+  it('setupGuardrails session.created injects readTownBootLines', async () => {
+    const root = makeTempDir();
+    const { hooks, ctx } = makeHookContext();
+    await setupGuardrails(ctx, { rootDir: root, role: 'master', homeDir: root, userPrefsDir: root });
+
+    const event: { system: { type: string; text: string }[] } = { system: [] };
+    await hooks['session.created'](event);
+
+    const expected = readTownBootLines(root, 'master').join('\n');
+    assert.ok(event.system.some((entry) => entry.type === 'text' && entry.text === expected));
+  });
+
+  it('AiTownGuardrailsPlugin injects boot lines once into output.system', async () => {
+    const root = makeTempDir();
+    const savedRoot = process.env.AI_TOWN_ROOT;
+    const savedRole = process.env.AI_TOWN_ROLE;
+    process.env.AI_TOWN_ROOT = root;
+    process.env.AI_TOWN_ROLE = 'master';
+
+    try {
+      const hooks = await AiTownGuardrailsPlugin({ directory: root });
+      const output = { system: ['existing'] };
+      const transform = hooks['experimental.chat.system.transform'];
+
+      await transform({}, output);
+      await transform({}, output);
+
+      const expected = readTownBootLines(root, 'master').join('\n');
+      assert.equal(output.system.length, 2);
+      assert.ok(output.system.includes('existing'));
+      assert.ok(output.system.includes(expected));
+    } finally {
+      if (savedRoot === undefined) delete process.env.AI_TOWN_ROOT;
+      else process.env.AI_TOWN_ROOT = savedRoot;
+      if (savedRole === undefined) delete process.env.AI_TOWN_ROLE;
+      else process.env.AI_TOWN_ROLE = savedRole;
+    }
   });
 });
