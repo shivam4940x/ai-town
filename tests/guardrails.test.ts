@@ -14,7 +14,12 @@ import guardrailsPlugin, {
   setupGuardrails,
 } from '../plugins/ai-town-guardrails.js';
 import { getRootDir } from '../scripts/common.js';
-import { normalizeMcpServersForPlatform, syncConfigs } from '../scripts/sync-configs.js';
+import {
+  ensureHermesSkillsJunction,
+  getHerdrTemplatesDir,
+  normalizeMcpServersForPlatform,
+  syncConfigs,
+} from '../scripts/sync-configs.js';
 import { buildClaudeHooks, isAiTownGuardHook, mergeClaudeSettings } from '../scripts/lib/harness-hooks.js';
 import {
   evaluatePostToolHook,
@@ -827,6 +832,7 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
 
   it('mergeClaudeSettings preserves unrelated keys and hooks, and is idempotent', () => {
     const existing = {
+      excludeDynamicSystemPromptSections: true,
       env: { ANTHROPIC_MODEL: 'x' },
       theme: 'dark',
       enabledPlugins: { 'caveman@local': true },
@@ -861,8 +867,46 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
     const twice = mergeClaudeSettings(once, payload);
     assert.deepEqual(twice, once);
   });
+
+  it('mergeClaudeSettings sets excludeDynamicSystemPromptSections when missing or already true', () => {
+    const payload = buildClaudeHooks('D:\\ai-town');
+
+    assert.equal(mergeClaudeSettings({}, payload).excludeDynamicSystemPromptSections, true);
+    const preserved = mergeClaudeSettings({ excludeDynamicSystemPromptSections: true }, payload);
+    assert.equal(preserved.excludeDynamicSystemPromptSections, true);
+  });
 });
 
+
+describe('Hermes skills junction', () => {
+  it('links ~/.hermes/skills to ai-town skills only when Hermes exists', () => {
+    const home = makeTempDir();
+    const root = makeTempDir();
+    const linkPath = path.join(home, '.hermes', 'skills');
+    const targetPath = path.join(root, 'skills');
+    fs.mkdirSync(path.join(targetPath, 'token-economy'), { recursive: true });
+    fs.writeFileSync(path.join(targetPath, 'token-economy', 'SKILL.md'), '# Token economy');
+
+    ensureHermesSkillsJunction(home, root);
+    assert.equal(fs.existsSync(linkPath), false);
+
+    fs.mkdirSync(path.join(home, '.hermes'), { recursive: true });
+    ensureHermesSkillsJunction(home, root);
+
+    assert.ok(fs.lstatSync(linkPath).isSymbolicLink());
+    assert.equal(
+      fs.realpathSync(linkPath).toLowerCase(),
+      fs.realpathSync(targetPath).toLowerCase(),
+    );
+    assert.ok(fs.existsSync(path.join(linkPath, 'token-economy', 'SKILL.md')));
+
+    ensureHermesSkillsJunction(home, root); // idempotent
+    assert.equal(
+      fs.realpathSync(linkPath).toLowerCase(),
+      fs.realpathSync(targetPath).toLowerCase(),
+    );
+  });
+});
 
 // ── W1: Hermes hook adapter ───────────────────────────────────────────────
 
@@ -976,6 +1020,32 @@ describe('W2 Claude PreCompact and fresh install', () => {
     const hooks = buildClaudeHooks(rootDir);
     assert.ok(Array.isArray(hooks.PreCompact));
     assert.match(hooks.PreCompact![0]!.hooks![0]!.command, /scripts[\\/]guard\.ts.*pre-compact/);
+  });
+
+  it('passes exclude-dynamic-system-prompt-sections only to Claude read-only Herdr templates', () => {
+    const { root, home, userDir } = makeSyncEnv();
+    const srcDir = path.join(root, 'configs', 'herdr-core', 'templates');
+    fs.mkdirSync(srcDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(srcDir, 'commands.md'),
+      ['SCOUT={{SCOUT_CMD}}', 'REVIEWER={{REVIEWER_CMD}}', 'BUILDER={{BUILDER_CMD}}', 'OPS={{OPS_CMD}}'].join('\n'),
+    );
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({
+        projectsRoot: root,
+        roles: { claude: ['scout', 'reviewer', 'builder', 'ops'] },
+        agents: { enabled: ['claude'] },
+      }),
+    );
+
+    syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
+
+    const output = fs.readFileSync(path.join(getHerdrTemplatesDir(home), 'commands.md'), 'utf8');
+    assert.match(output, /^SCOUT=claude --exclude-dynamic-system-prompt-sections$/m);
+    assert.match(output, /^REVIEWER=claude --exclude-dynamic-system-prompt-sections$/m);
+    assert.match(output, /^BUILDER=claude$/m);
+    assert.match(output, /^OPS=claude$/m);
   });
 
   it('syncConfigs fresh ~/.claude (dir exists, settings.json missing) creates settings + CLAUDE.md', () => {
