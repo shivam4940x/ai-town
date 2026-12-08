@@ -43,7 +43,7 @@ Harnesses act only within the roles set in `.personal/local.config.json`:
 
 ## Core Skills
 
-- **Load `token-economy` before every task:** It sets lean execution, cheaper harness routing, the fanout gate, and the **Harness Reuse Gate** (`skills/token-economy/SKILL.md` §2.5).
+- **Route skills:** Load `token-economy`; add 1–2 matching skills (<=3 total); Harness Reuse Gate (`skills/token-economy/SKILL.md` §2.5).
 - **`town-auto`** — Autonomous Master loop. Analyzes tasks, recalls memory, builds wave plans, dispatches Herdr templates (`scout`, `reviewer`, `builder`, `ops`, `graph-refresh`), handles `ASSIST` escalations (2-intervention cap), checks outputs, and saves lessons (`skills/town-auto/SKILL.md`).
 - **`token-economy`** — Low-token discipline (`rtk`, `caveman`, `graphify`, targeted reads, `hc` routing, fanout gate) and the **Harness Reuse Gate**. Enumerate live harnesses first, reuse the owner pane, and never spawn for trivial work (`skills/token-economy/SKILL.md`).
 - **`multi-agent-fanout`** — Parallel multi-harness/subagent wave pattern for broad research or adversarial critiques. Requires explicit user request or consent (`skills/multi-agent-fanout/SKILL.md`).

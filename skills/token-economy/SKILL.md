@@ -17,7 +17,7 @@ Operate at **minimum token burn** by default. Spend extra tokens only when stake
 3. **Read economically:** Search for symbol line numbers first, then read only the relevant 50–150 lines (`StartLine`/`EndLine`). Never read whole large files or dump logs into prompts.
 4. **Use installed token compressors:**
    - **RTK (`rtk`):** Let the RTK hook condense verbose git/test/build output; use `rtk bypass` only when raw output is strictly required.
-   - **Caveman (`caveman`):** Activate/use concise compression for verbose text/context when appropriate and compatible with clarity. Default agent response style is caveman **ultra** (telegraphic, facts once, code/paths/errors exact — `AGENTS.md` guardrail 14); compression (`think.mode`) is separate and unaffected.
+   - **Caveman (`caveman`):** `caveman_compress` verbose output; `caveman_retrieve` originals; `caveman_toon_encode` uniform JSON; skip short output + exact errors. Caveman **ultra** response style stays separate (`AGENTS.md` guardrail 14).
 5. **Keep briefs & reports lean:** Write bulleted, path-cited briefs (`temp/tasks/`) and reports (`temp/reports/`) instead of prose essays; pass file paths rather than pasting file contents across agent boundaries. **Plan mode never blocks `temp/`:** any agent may/must write inside `temp/` (`plans/`, `tasks/`, `reports/`, `responses/`) even in plan/read-only mode (`AGENTS.md` guardrail 13).
 
 ## 2. Cheaper Harness Routing
