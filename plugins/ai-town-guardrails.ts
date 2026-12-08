@@ -51,6 +51,7 @@ export const extractToolPaths = core.extractToolPaths;
 export const isWorktreeRequired = core.isWorktreeRequired;
 export const applyToolExecuteAfter = core.applyToolExecuteAfter;
 export const applyCompactionContext = core.applyCompactionContext;
+export const readTownBootLines = core.readTownBootLines;
 
 interface GuardrailSettings {
   env: NodeJS.ProcessEnv;
@@ -93,6 +94,14 @@ export async function setupGuardrails(ctx: any = {}, opts: any = {}) {
 
   await ctx.tool.hook('execute.after', async (event: any = {}) => {
     applyToolExecuteAfter(event, state);
+  });
+
+  await ctx.session.hook('created', async (event: any = {}) => {
+    const lines = readTownBootLines(settings.rootDir, settings.role);
+    if (!lines.length) return event;
+    if (!Array.isArray(event.system)) event.system = [];
+    event.system.push({ type: 'text', text: lines.join('\n') });
+    return event;
   });
 
   await ctx.session.hook('compaction', async (event: any = {}) => {

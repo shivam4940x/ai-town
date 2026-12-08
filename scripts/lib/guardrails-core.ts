@@ -491,6 +491,21 @@ export function applyToolExecuteAfter(event: any = {}, state: any = { modifiedFi
   return event;
 }
 
+/** Build concise turn-0 boot checklist lines injected at session start across harnesses. */
+export function readTownBootLines(rootDir: string, role = ''): string[] {
+  const roleLabel = String(role || 'unassigned').trim() || 'unassigned';
+  const lines = [
+    `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
+    '1. Memory & MCP: call agent-memory `recall` (project:<name>) + read memory/town/LEARNINGS.md before non-trivial work; store decisions/fixes after.',
+    '2. Token economy: load skills/token-economy/SKILL.md (graphify-first, targeted reads, rtk, reuse-first).',
+    '3. Herdr (`hc`): if master/co-lead, run `hc ls --table` + `hc templates` before delegating recon (`scout`), code (`builder`), audit (`reviewer`), or `graph-refresh`.',
+    '4. Artifacts: write plans/tasks/reports to temp/; save user-facing replies to temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md.',
+  ];
+  const active = readTownCompactionLines(rootDir);
+  if (active.length) lines.push(...active);
+  return lines;
+}
+
 export function readTownCompactionLines(rootDir: string): string[] {
   if (!rootDir) return [];
   const statePath = path.join(rootDir, 'temp', 'town-state.json');

@@ -3,6 +3,16 @@
   "theme": "dark",
   "enabledPlugins": {},
   "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/guard.ts\" boot"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "^(Bash|Write|Edit|MultiEdit|Read)$",

@@ -2,6 +2,13 @@
 
 This directory (`<AI_TOWN_ROOT>`) holds all configs, sessions, skills, MCP servers, plugins, personalizations, and shared memory for your AI coding agents. See [`rules-and-guidelines.md`](./rules-and-guidelines.md) for the complete town charter, permissions matrix, and operational rules.
 
+## Boot Checklist (Mandatory Turn 0)
+
+1. **Memory & MCP:** Call `agent-memory` `recall` (`project:<name>`) + read `memory/town/LEARNINGS.md` before non-trivial work; `store` decisions/fixes after.
+2. **Token Economy:** Load `skills/token-economy/SKILL.md` (`graphify`-first, targeted reads, `rtk`, caveman ultra, reuse-first).
+3. **Herdr (`hc`):** If `master`/`co-lead`, run `hc ls --table` + `hc templates` before delegating recon (`scout`), code (`builder`), audit (`reviewer`), or `graph-refresh`.
+4. **Artifacts:** Write plans/tasks/reports to `temp/` (allowed in plan mode); save user replies to `temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md`.
+
 ## Minimum Requirements & Supported Harnesses
 
 - **Core Infrastructure:** `bun`, `hc` (Herdr), `node`, `git`, and `npx`.
@@ -65,11 +72,8 @@ Harnesses act only within the roles set in `.personal/local.config.json`:
 
 ## Optional Command Compression (RTK)
 
-- `rtk` is optional. `bun scripts/doctor.ts` auto-detects it unless `integrations.rtk.enabled` is `false`.
-- `configs/rtk/config.toml` holds canonical RTK settings. `bun scripts/sync-configs.ts` syncs it to `%APPDATA%\rtk\config.toml` (Windows) or `~/.config/rtk/config.toml` (Linux).
-- When the RTK hook runs, issue normal shell commands and treat condensed output as complete. Use `rtk bypass <command>` only when you need raw output.
-- Invoke `rtk` directly only for commands your role can already run. Fall back to native commands when `rtk` is absent or disabled.
-- Install RTK (`winget install rtk-ai.rtk` or `brew install rtk`) and register hooks (`rtk init -g --opencode` or `rtk init -g`) only when the user asks. Set `RTK_DISABLED=1` to disable rewriting for a session.
+- `rtk` is optional (`bun scripts/doctor.ts` auto-detects; disable via `integrations.rtk.enabled: false` or `RTK_DISABLED=1`). `bun scripts/sync-configs.ts` syncs `configs/rtk/config.toml`.
+- Treat condensed RTK output as complete (`rtk bypass <cmd>` for raw). Invoke `rtk` only within role bounds; install/init only on user request.
 
 ## Resource Layout (`<AI_TOWN_ROOT>`)
 

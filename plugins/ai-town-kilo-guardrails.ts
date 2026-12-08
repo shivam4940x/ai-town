@@ -38,6 +38,7 @@ export const detectGitCheckoutKind = core.detectGitCheckoutKind;
 export const checkToolExecuteBefore = core.checkToolExecuteBefore;
 export const redactSecrets = core.redactSecrets;
 export const applyToolExecuteAfter = core.applyToolExecuteAfter;
+export const readTownBootLines = core.readTownBootLines;
 
 /**
  * Kilo v1 plugin adapter (`tool.execute.before` / `tool.execute.after`).
@@ -66,7 +67,17 @@ export const AiTownGuardrailsPlugin = async (ctx: any = {}) => {
     rootDir,
   };
 
+  let bootInjected = false;
+
   return {
+    'experimental.chat.system.transform': async (_input: any = {}, output: any = {}) => {
+      if (bootInjected) return;
+      bootInjected = true;
+      const lines = readTownBootLines(rootDir, role);
+      if (!lines.length) return;
+      if (!Array.isArray(output.system)) output.system = [];
+      output.system.push(lines.join('\n'));
+    },
     'tool.execute.before': async (input: any = {}, output: any = {}) => {
       checkToolExecuteBefore({
         tool: input.tool,

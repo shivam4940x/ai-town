@@ -842,7 +842,9 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
     assert.deepEqual(once.env, existing.env);
     assert.equal(once.theme, 'dark');
     assert.deepEqual(once.enabledPlugins, existing.enabledPlugins);
-    assert.equal(once.hooks?.SessionStart?.length, 1);
+    assert.equal(once.hooks?.SessionStart?.length, 2);
+    assert.match(once.hooks?.SessionStart?.[0]?.hooks?.[0]?.command ?? '', /herdr-agent-state\.ps1/);
+    assert.equal(isAiTownGuardHook(once.hooks?.SessionStart?.[1]?.hooks?.[0]?.command), true);
     assert.match(once.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command ?? '', /rtk-hook\.ps1/);
     assert.equal(
       once.hooks?.PreToolUse?.some((entry) => entry.hooks.some((h) => h.command.includes('old/scripts/guard.ts'))),

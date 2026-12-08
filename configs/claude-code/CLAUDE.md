@@ -2,6 +2,12 @@
 
 Read and follow `{{AI_TOWN_ROOT}}/AGENTS.md` before taking action.
 
+## Boot Checklist (Mandatory Turn 0)
+1. **Memory & MCP:** Call `agent-memory` `recall` (`project:<name>`) + read `memory/town/LEARNINGS.md` before non-trivial work; `store` decisions/fixes after.
+2. **Token Economy:** Load `skills/token-economy/SKILL.md` (`graphify`-first, targeted reads, `rtk`, caveman ultra, reuse-first).
+3. **Herdr (`hc`):** If `master`/`co-lead`, run `hc ls --table` + `hc templates` before delegating recon (`scout`), code (`builder`), audit (`reviewer`), or `graph-refresh`.
+4. **Artifacts:** Write plans/tasks/reports to `temp/` (allowed in plan mode); save user replies to `temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md`.
+
 - **Role:** Configured in `{{AI_TOWN_ROOT}}/.personal/local.config.json` (`roles.claude`, as a string or array such as `["master", "ops"]`). If `roles` is empty (`{}`), help the user configure `master` (which can be `claude` or any other installed harness), `roles`, `agents`, and `personalization` first.
 - **Parallel Writes:** If assigned `builder` or `co-lead` alongside another active writer on the same repo, work in an isolated `git worktree`.
 - **Shared Skills:** `{{AI_TOWN_ROOT}}/skills/`

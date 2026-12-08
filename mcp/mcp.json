@@ -11,7 +11,7 @@
     },
     "caveman": {
       "command": "cmd.exe",
-      "args": ["/c", "{{HOME}}\\.caveman\\bin\\caveman-mcp{{EXE_EXT}}"]
+      "args": ["/c", "{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}"]
     },
     "playwright": {
       "command": "cmd.exe",

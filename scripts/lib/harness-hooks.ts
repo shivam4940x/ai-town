@@ -42,6 +42,7 @@ export function buildClaudeHooks(rootDir: string, opts: { role?: string | string
     .join(',');
   const roleFlag = roleStr ? ` --role "${roleStr}"` : '';
   return {
+    SessionStart: [{ hooks: [{ type: 'command', command: `${guard} boot${roleFlag}` }] }],
     PreToolUse: [
       {
         matcher: '^(Bash|Write|Edit|MultiEdit|Read)$',

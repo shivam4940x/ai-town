@@ -11,6 +11,7 @@ import {
   containsSecrets,
   extractToolPaths,
   FILE_WRITE_TOOLS,
+  readTownBootLines,
   readTownCompactionLines,
   redactSecrets,
 } from './lib/guardrails-core.js';
@@ -321,6 +322,14 @@ if (isCliEntry()) {
     if (decision.secretFound) {
       console.error('[ai-town guard] Warning: secret pattern detected in tool output; avoid pasting it into shared logs.');
     }
+    process.exit(0);
+  }
+
+  if (subcommand === 'boot') {
+    const { cwd } = readHookInput(input);
+    const root = resolveRoot(cliOpts, cwd);
+    const lines = readTownBootLines(root, cliOpts.role ?? '');
+    process.stdout.write(lines.join('\n') + (lines.length ? '\n' : ''));
     process.exit(0);
   }
 

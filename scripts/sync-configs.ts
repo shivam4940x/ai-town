@@ -448,7 +448,38 @@ export function syncConfigs(opts: any = {}) {
       ? renderTemplate(fs.readFileSync(rtkCfgPath, 'utf8'), vars)
       : null;
 
-  openCodeCfg.mcp = { servers: toMcpMap(canonicalMcp.mcpServers, 'environment') };
+  const openCodeTargetPath = path.join(home, '.config', 'opencode', 'opencode.json');
+  const openCodeShadowPath = path.join(home, '.config', 'opencode', 'opencode.jsonc');
+  if (fs.existsSync(openCodeShadowPath)) {
+    try {
+      const shadowCfg = JSON.parse(stripJsonComments(fs.readFileSync(openCodeShadowPath, 'utf8')));
+      if (isPlainObject(shadowCfg?.provider) && !openCodeCfg.provider) {
+        openCodeCfg.provider = shadowCfg.provider;
+      }
+    } catch {
+      // Ignore malformed shadow config; still back it up and retire it below.
+    }
+    if (checkOnly) {
+      error(`DRIFT: ${openCodeShadowPath} (shadows opencode.json)`);
+      drifted = true;
+      driftedTargets.push(openCodeShadowPath);
+    } else {
+      ensureBackupOnce(openCodeShadowPath);
+      fs.rmSync(openCodeShadowPath);
+      log(`RETIRED SHADOW: ${openCodeShadowPath}`);
+    }
+  } else if (!openCodeCfg.provider && fs.existsSync(openCodeTargetPath)) {
+    try {
+      const existingOpenCode = JSON.parse(stripJsonComments(fs.readFileSync(openCodeTargetPath, 'utf8')));
+      if (isPlainObject(existingOpenCode?.provider)) {
+        openCodeCfg.provider = existingOpenCode.provider;
+      }
+    } catch {
+      // Ignore malformed existing config.
+    }
+  }
+
+  openCodeCfg.mcp = toMcpMap(canonicalMcp.mcpServers, 'environment');
   if (fs.existsSync(personalContextPath) && Array.isArray(openCodeCfg.instructions)) {
     if (!openCodeCfg.instructions.includes(personalContextPath)) {
       openCodeCfg.instructions.push(personalContextPath);
@@ -557,6 +588,23 @@ export function syncConfigs(opts: any = {}) {
     }
   }
 
+  const claudeJsonPath = path.join(home, '.claude.json');
+  let claudeJsonMerged: string | null = null;
+  if (fs.existsSync(claudeDir) && fs.existsSync(claudeJsonPath)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8'));
+      if (isPlainObject(parsed)) {
+        const mergedMcp = {
+          ...(isPlainObject(parsed.mcpServers) ? parsed.mcpServers : {}),
+          ...(isPlainObject(canonicalMcp.mcpServers) ? canonicalMcp.mcpServers : {}),
+        };
+        claudeJsonMerged = `${JSON.stringify({ ...parsed, mcpServers: mergedMcp }, null, 2)}\n`;
+      }
+    } catch {
+      // Leave malformed ~/.claude.json untouched.
+    }
+  }
+
   const syncTargets: SyncTarget[] = [
     {
       target: path.join(home, '.config', 'opencode', 'opencode.json'),
@@ -657,6 +705,17 @@ export function syncConfigs(opts: any = {}) {
             content: claudeSettingsMerged,
             guardDir: path.join(home, '.claude'),
             label: 'Claude Code',
+            backupOnce: true,
+          },
+        ]
+      : []),
+    ...(claudeJsonMerged !== null
+      ? [
+          {
+            target: claudeJsonPath,
+            content: claudeJsonMerged,
+            guardDir: path.join(home, '.claude'),
+            label: 'Claude Code MCP',
             backupOnce: true,
           },
         ]
