@@ -329,6 +329,11 @@ function checkShellCommand(command: any, ctx: any) {
       );
     }
   }
+  if (/\b(?:Set-Content|Out-File|Add-Content)\b/i.test(cmd)) {
+    throw new Error(
+      'Blocked by ai-town guardrails: use native edit/write tools instead of PowerShell Set-Content/Out-File/Add-Content.',
+    );
+  }
 }
 
 export interface ToolExecuteBeforeInput {
@@ -557,8 +562,9 @@ export function readTownBootLines(rootDir: string, role = ''): string[] {
     `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
     '1. Memory & MCP: call agent-memory `recall` (project:<name>) + read memory/town/LEARNINGS.md before non-trivial work; store decisions/fixes after.',
     '2. Token economy & skills: load skills/token-economy/SKILL.md + 1-2 matching skills (<=3 total); for design/critique use plugins/egm/skills/ (egm-lite, egm-brainstorm, egm-review).',
-    '3. Herdr Teamwork (`hc`): you are part of a team — do not grind solo on multi-part tasks. Run `hc ls --table` + `hc templates`, collaborate/delegate via `hc send <pane> "..."` or `hc run --bg`, keep 1 writer per git tree, and emit `ASSIST` if blocked.',
+    '3. Herdr Teamwork (`hc`): you are part of a team — do not grind solo on multi-part tasks. Check `HC_TERMINAL_ID` env (`$env:HC_TERMINAL_ID` in PowerShell) or `hc ls --table`, delegate via `hc send <pane>` / `hc run --bg`, keep 1 writer per git tree, and reply `DONE`/`ASSIST` via `hc send <master>` (fallback: write `temp/reports/`).',
     '4. Artifacts: write plans/tasks/reports to temp/; save user-facing replies to temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md.',
+    '5. Native tools & graph: use native read/edit/write/glob/grep tools (never PowerShell Set-Content/Out-File/Get-Content for files); query graphify-out/graph.json first if present.',
   ];
   lines.push(...readHerdrTeamLines(rootDir));
   const recent = readRecentTownLearnings(rootDir, 3);

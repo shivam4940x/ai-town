@@ -54,31 +54,22 @@ describe('multi-role sync-configs permission union', () => {
     const rootDir = path.resolve('C:/fake-ai-town');
     const projectsDir = path.resolve('C:/fake-projects');
     const cfg: any = {
-      permissions: [
-        { action: 'edit', resource: path.join(rootDir, 'memory', '**'), effect: 'deny' },
-        { action: 'edit', resource: path.join(projectsDir, '**'), effect: 'allow' },
-      ],
+      permission: {
+        edit: {
+          '*': 'deny',
+          [path.join(projectsDir, '**')]: 'allow',
+          [path.join(rootDir, 'memory', '**')]: 'deny',
+        },
+        bash: { '*': 'ask' },
+      },
     };
 
     applyOpenCodeRole(cfg, ['master', 'scout'], rootDir, projectsDir);
 
-    const projRule = cfg.permissions.find(
-      (r: any) => r.action === 'edit' && r.resource === path.join(projectsDir, '**'),
-    );
-    expect(projRule?.effect).toBe('allow');
-    expect(
-      cfg.permissions.some(
-        (r: any) => r.action === 'edit' && r.resource === path.join(rootDir, '**') && r.effect === 'allow',
-      ),
-    ).toBe(true);
-    expect(
-      cfg.permissions.some(
-        (r: any) =>
-          r.action === 'edit' &&
-          r.resource === path.join(projectsDir, '**', 'graphify-out', '**') &&
-          r.effect === 'allow',
-      ),
-    ).toBe(true);
+    expect(cfg.permission.edit[path.join(projectsDir, '**')]).toBe('allow');
+    expect(cfg.permission.edit[path.join(rootDir, '**')]).toBe('allow');
+    expect(cfg.permission.edit[path.join(projectsDir, '**', 'graphify-out', '**')]).toBe('allow');
+    expect(cfg.permission.bash['*']).toBe('allow');
   });
 
   test('applyKiloRole with master+scout preserves master edit and bash grants', () => {
@@ -98,27 +89,17 @@ describe('multi-role sync-configs permission union', () => {
     const rootDir = path.resolve('C:/fake-ai-town');
     const projectsDir = path.resolve('C:/fake-projects');
     const ocCfg: any = {
-      permissions: [
-        { action: 'edit', resource: path.join(rootDir, 'memory', '**'), effect: 'deny' },
-        { action: 'edit', resource: path.join(projectsDir, '**'), effect: 'allow' },
-      ],
+      permission: {
+        edit: {
+          '*': 'deny',
+          [path.join(projectsDir, '**')]: 'allow',
+          [path.join(rootDir, 'memory', '**')]: 'deny',
+        },
+      },
     };
     applyOpenCodeRole(ocCfg, 'ops', rootDir, projectsDir);
-    expect(
-      ocCfg.permissions.some(
-        (r: any) => r.action === 'edit' && r.resource === path.join(rootDir, 'memory', '**') && r.effect === 'deny',
-      ),
-    ).toBe(false);
-    expect(
-      ocCfg.permissions.some(
-        (r: any) => r.action === 'edit' && r.resource === path.join(rootDir, 'memory', '**') && r.effect === 'allow',
-      ),
-    ).toBe(true);
-    expect(
-      ocCfg.permissions.some(
-        (r: any) => r.action === 'edit' && r.resource === path.join(rootDir, 'skills', '**') && r.effect === 'allow',
-      ),
-    ).toBe(true);
+    expect(ocCfg.permission.edit[path.join(rootDir, 'memory', '**')]).toBe('allow');
+    expect(ocCfg.permission.edit[path.join(rootDir, 'skills', '**')]).toBe('allow');
 
     const kiloCfg: any = { permission: { edit: { '*': 'deny' }, bash: {} } };
     applyKiloRole(kiloCfg, 'ops', rootDir, projectsDir);

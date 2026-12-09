@@ -148,7 +148,10 @@ function checkRtkIntegration(rtkCfg: any, declined: string[]): Check {
     };
   }
 
-  const res = spawnSync(rtkPath, ['--version'], { encoding: 'utf8', timeout: 3000 });
+  let res = spawnSync(rtkPath, ['--version'], { encoding: 'utf8', timeout: 8000 });
+  if (res.error || res.status !== 0) {
+    res = spawnSync(rtkPath, ['--version'], { encoding: 'utf8', timeout: 8000 });
+  }
   const version = (res.stdout || '').split(/\r?\n/).map((line: string) => line.trim()).find(Boolean) || null;
   if (res.error || res.status !== 0 || !version) {
     return {

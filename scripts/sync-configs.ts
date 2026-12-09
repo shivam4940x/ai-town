@@ -153,17 +153,13 @@ const renderHermesMcpServers = (mcpServers: Record<string, any>) => {
 };
 
 const addOpenCodeExtraPaths = (cfg: any, paths: any) => {
-  if (!paths.length || !Array.isArray(cfg.permissions)) return;
+  if (!paths.length || !cfg.permission) return;
+  cfg.permission.edit ??= {};
+  cfg.permission.external_directory ??= {};
   for (const p of paths) {
     const resource = path.join(p, '**');
-    for (const action of ['edit', 'external_directory']) {
-      const exists = cfg.permissions.some(
-        (rule: any) => rule.action === action && rule.resource === resource && rule.effect === 'allow',
-      );
-      if (!exists) {
-        cfg.permissions.push({ action, resource, effect: 'allow' });
-      }
-    }
+    cfg.permission.edit[resource] = 'allow';
+    cfg.permission.external_directory[resource] = 'allow';
   }
 };
 
@@ -189,43 +185,30 @@ const addKiloExtraPaths = (cfg: any, paths: any) => {
 
 export const applyOpenCodeRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
   const roles = parseRoles(role);
-  if (roles.length === 0 || !Array.isArray(cfg.permissions)) return;
+  if (roles.length === 0 || !cfg.permission) return;
+  cfg.permission.edit ??= {};
+  cfg.permission.bash ??= {};
   const hasMaster = roles.some((r) => isMasterRole(r));
   const hasOps = roles.includes('ops');
   const hasWriter = hasMaster || roles.includes('builder') || roles.includes('co-lead');
   const hasScout = roles.includes('scout') || roles.includes('reviewer');
 
   if (hasMaster || hasOps) {
-    const memoryResource = path.join(rootDir, 'memory', '**');
-    cfg.permissions = cfg.permissions.filter(
-      (rule: any) => !(rule.action === 'edit' && rule.resource === memoryResource && rule.effect === 'deny'),
-    );
+    delete cfg.permission.edit[path.join(rootDir, 'memory', '**')];
   }
   if (hasMaster) {
-    cfg.permissions.push(
-      { action: 'edit', resource: path.join(rootDir, '**'), effect: 'allow' },
-      { action: 'shell', resource: '*', effect: 'allow' },
-    );
+    cfg.permission.edit[path.join(rootDir, '**')] = 'allow';
+    cfg.permission.bash['*'] = 'allow';
   } else if (hasOps) {
-    cfg.permissions.push(
-      { action: 'edit', resource: path.join(rootDir, 'memory', '**'), effect: 'allow' },
-      { action: 'edit', resource: path.join(rootDir, 'skills', '**'), effect: 'allow' },
-    );
+    cfg.permission.edit[path.join(rootDir, 'memory', '**')] = 'allow';
+    cfg.permission.edit[path.join(rootDir, 'skills', '**')] = 'allow';
   }
   if (hasScout) {
     const projResource = path.join(projectsDir, '**');
     if (!hasWriter) {
-      cfg.permissions = cfg.permissions.map((rule: any) =>
-        rule.action === 'edit' && rule.resource === projResource
-          ? { ...rule, effect: 'deny' }
-          : rule,
-      );
+      cfg.permission.edit[projResource] = 'deny';
     }
-    cfg.permissions.push({
-      action: 'edit',
-      resource: path.join(projectsDir, '**', 'graphify-out', '**'),
-      effect: 'allow',
-    });
+    cfg.permission.edit[path.join(projectsDir, '**', 'graphify-out', '**')] = 'allow';
   }
 };
 
@@ -577,6 +560,10 @@ export function syncConfigs(opts: any = {}) {
   const kiroMdRendered = fs.existsSync(kiroMdPath)
     ? renderTemplate(fs.readFileSync(kiroMdPath, 'utf8'), vars)
     : null;
+  const agyMdPath = path.join(root, 'configs', 'antigravity', 'GEMINI.md');
+  const agyMdRendered = fs.existsSync(agyMdPath)
+    ? renderTemplate(fs.readFileSync(agyMdPath, 'utf8'), vars)
+    : null;
   const guardrailsSrc = path.join(root, 'plugins', 'ai-town-guardrails.ts');
   const configuredUserPrefsDir =
     localCfg.integrations?.preferences?.userDir || localCfg.userPrefsDir;
@@ -752,6 +739,18 @@ export function syncConfigs(opts: any = {}) {
             content: kiroMdRendered,
             guardDir: path.join(home, '.kiro'),
             label: 'Kiro',
+            backupOnce: true,
+          },
+        ]
+      : []),
+    ...(agyMdRendered !== null
+      ? [
+          {
+            target: path.join(home, '.gemini', 'GEMINI.md'),
+            content: agyMdRendered,
+            guardDir: path.join(home, '.gemini'),
+            label: 'Antigravity',
+            markerBounded: true,
             backupOnce: true,
           },
         ]

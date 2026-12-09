@@ -290,7 +290,17 @@ export function createRuntimeAdapter(opts: any = {}) {
       if (command) argv.push(command, ...args);
       if (taskPrompt) argv.push(taskPrompt);
 
-      const res = runner(hcPath, argv, { cwd, timeout: spec.timeoutMs ?? timeoutMs });
+      const masterPaneId =
+        (typeof spec.masterPaneId === 'string' && spec.masterPaneId.trim()) ||
+        (typeof process.env.HC_TERMINAL_ID === 'string' && process.env.HC_TERMINAL_ID.trim()) ||
+        '';
+      const childEnv = {
+        ...process.env,
+        AI_TOWN_ROOT: root,
+        ...(masterPaneId ? { HC_TERMINAL_ID: masterPaneId } : {}),
+        ...(spec.env && typeof spec.env === 'object' ? spec.env : {}),
+      };
+      const res = runner(hcPath, argv, { cwd, timeout: spec.timeoutMs ?? timeoutMs, env: childEnv });
       const parsed = parseJsonSafe(res.stdout);
       const id =
         parsed?.id ||

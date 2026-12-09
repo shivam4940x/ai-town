@@ -1635,4 +1635,17 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
       else process.env.AI_TOWN_ROLE = savedRole;
     }
   });
+
+  it('blocks PowerShell Set-Content/Out-File/Add-Content in shell commands', () => {
+    assert.throws(
+      () =>
+        checkToolExecuteBefore({
+          tool: 'bash',
+          args: { command: 'Set-Content -Path foo.ts -Value "bar"' },
+          rootDir: REPO_ROOT,
+          role: 'builder',
+        }),
+      /native edit\/write tools/i,
+    );
+  });
 });
