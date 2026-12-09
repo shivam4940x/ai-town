@@ -107,7 +107,8 @@ All agents must read and honor the user's configured preferences when present:
    - Master runs `hc ls --table` (plus `bun scripts/town-status.ts` and `temp/device-status.json`) **before** every spawn and reuses a fitting live pane with `hc send`. Never start a second harness for a task that already has one.
    - Record the outcome in the plan and brief: `Reuse: <pane-id>` or `New spawn: <reason>`. A brief without this line is incomplete and must be rejected.
 2. **Structured Plans, Briefs & Reports (`town-dispatch` / `town-auto`):**
-   - All ephemeral artifacts (`plans/`, `tasks/`, `reports/`, `responses/`, `verify/`, etc.) live strictly inside `temp/` and follow `temp/<type>/dd-mm-yyyy/hh-mm-ss-<title>.md` (e.g. `temp/plans/dd-mm-yyyy/hh-mm-ss-<title>.md`, `temp/tasks/dd-mm-yyyy/hh-mm-ss-<id>-<role>.md`, `temp/reports/dd-mm-yyyy/hh-mm-ss-<id>-<role>.md`, `temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md`; hyphens replace `:` for Windows)—never create top-level `plans/`, `reports/`, or `responses/` folders in the repo root.
+   - Ephemeral artifacts (`plans/`, `tasks/`, `reports/`, `responses/`, `verify/`) live inside `temp/` as `temp/<type>/dd-mm-yyyy/hh-mm-ss-<title>.md` (hyphens replace `:` for Windows).
+   - Never create top-level `plans/`, `reports/`, or `responses/` folders.
    - Master writes a numbered task brief to `temp/tasks/<id>-<role>.md` with explicit goal, target paths, constraints, Master pane ID, reuse decision, and acceptance criteria, and tracks active tasks via `bun scripts/town-loop.ts`.
    - Worker writes its findings/changes to `temp/reports/<id>-<role>.md` and signals completion (`hc send <master-pane-id> "DONE <id>-<role>"`) or problem-loop escalation (`ASSIST`).
 3. **Problem-Loop Escalation & Circuit Breaker (`ASSIST`):**
@@ -120,7 +121,8 @@ All agents must read and honor the user's configured preferences when present:
    - Multi-file changes and refactors should pass a two-axis code review (**Standards** + **Spec**) before Master merges or approves.
 6. **Git Safety:**
    - Never commit or push unless explicitly requested by the user.
-   - Never run destructive Git commands (`reset --hard`, `push --force`, branch deletion) without explicit user confirmation.
+   - Never run destructive Git commands (`reset --hard`, `push --force`, branch deletion). The town shell guardrail blocks them. Only the owner can change that guardrail.
+   - Prefer `git rebase` for unpushed feature branches to keep history linear. Never rebase a branch that other work depends on. Merge there instead. Force-push a rebased shared branch only with explicit confirmation.
 
 ---
 
