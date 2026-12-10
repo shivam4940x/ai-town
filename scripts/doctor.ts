@@ -58,6 +58,9 @@ const INSTALL_HINTS: Record<string, { win32: string; posix: string }> = {
   kilo: { win32: 'npm install -g @kilocode/cli', posix: 'npm install -g @kilocode/cli' },
   hermes: { win32: 'iex (irm https://hermes-agent.nousresearch.com/install.ps1)', posix: 'curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash' },
   kiro: { win32: 'See https://kiro.dev/docs/getting-started/installation/', posix: 'See https://kiro.dev/docs/getting-started/installation/' },
+  cline: { win32: 'npm install -g cline', posix: 'npm install -g cline' },
+  codewhale: { win32: 'npm install -g --allow-scripts=codewhale codewhale', posix: 'npm install -g --allow-scripts=codewhale codewhale' },
+  codex: { win32: 'npm install -g @openai/codex', posix: 'npm install -g @openai/codex' },
   agy: { win32: 'Install Google Antigravity desktop/CLI', posix: 'Install Google Antigravity desktop/CLI' },
 };
 
