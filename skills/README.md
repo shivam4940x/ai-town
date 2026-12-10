@@ -15,7 +15,6 @@ Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git*
 - `first-principles` - deconstruct constraints/assumptions and rebuild from fundamentals.
 - `herdr-master` - Herdr (`hc`) master orchestration for parallel agent dispatch.
 - `multi-agent-fanout` - gated parallel multi-harness/subagent fanout pattern for broad research or critiques.
-- `playwright-cli` - Microsoft official browser automation CLI skill (navigation, snapshots, forms, screenshots, tabs, console errors).
 - `profile` - view/draft ai-town personalization and DA/principal identity preferences safely.
 - `red-team` - adversarial stress test of plans/designs/diffs.
 - `root-cause-analysis` - structured RCA for bugs/incidents/regressions.

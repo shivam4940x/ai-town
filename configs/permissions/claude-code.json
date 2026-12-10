@@ -1,0 +1,10 @@
+{
+  "description": "Claude Code-specific permission overrides. Merged with base.json at sync time. Hooks configured separately in sync-configs.ts.",
+  "edit": {},
+  "bash": {
+    "Bash(hc *)": "allow",
+    "Bash(hc.exe *)": "allow",
+    "Bash(herdr *)": "allow"
+  },
+  "external_directory": {}
+}

@@ -34,6 +34,7 @@ function createFakeRepo() {
   fs.mkdirSync(path.join(root, 'configs', 'hermes'), { recursive: true });
   fs.mkdirSync(path.join(root, 'configs', 'claude-code'), { recursive: true });
   fs.mkdirSync(path.join(root, 'configs', 'rtk'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'configs', 'permissions'), { recursive: true });
 
   fs.copyFileSync(path.join(REPO_ROOT, 'mcp', 'mcp.json'), path.join(root, 'mcp', 'mcp.json'));
   fs.copyFileSync(
@@ -68,6 +69,8 @@ function createFakeRepo() {
     path.join(REPO_ROOT, 'configs', 'rtk', 'config.toml'),
     path.join(root, 'configs', 'rtk', 'config.toml'),
   );
+  // Copy permissions templates
+  fs.cpSync(path.join(REPO_ROOT, 'configs', 'permissions'), path.join(root, 'configs', 'permissions'), { recursive: true });
 
   return root;
 }

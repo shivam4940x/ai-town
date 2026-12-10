@@ -1,15 +1,9 @@
-# Hermes Agent configuration (canonical hub -> {{AI_TOWN_ROOT}})
 instructions:
   - {{AI_TOWN_ROOT}}/AGENTS.md
 skills:
   paths:
     - {{AI_TOWN_ROOT}}/skills
     - {{AI_TOWN_ROOT}}/plugins/egm/skills
-permissions:
-  write_paths:
-    - {{AI_TOWN_ROOT}}/memory/**
-    - {{AI_TOWN_ROOT}}/temp/**
-    - {{AI_TOWN_ROOT}}/skills/**
 hooks:
   pre_tool_call:
     - matcher: ".*"

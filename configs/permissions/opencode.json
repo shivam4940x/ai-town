@@ -1,0 +1,8 @@
+{
+  "description": "OpenCode-specific permission overrides. Merged with base.json at sync time.",
+  "edit": {},
+  "bash": {
+    "mcp *": "allow"
+  },
+  "external_directory": {}
+}

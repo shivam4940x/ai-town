@@ -11,7 +11,7 @@ const HARNESS_CMDS: Record<string, string[]> = {
   kilo: ["kilo"],
   pi: ["pi"],
   hermes: ["hermes", "chat"],
-  claude: ["claude --dangerously-skip-permissions"],
+  claude: ["claude", "--dangerously-skip-permissions"],
   kiro: ["kiro-cli"],
   cline: ["cline", "-i"],
   codewhale: ["codewhale"],

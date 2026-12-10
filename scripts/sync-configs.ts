@@ -39,6 +39,56 @@ const readJsonTemplate = (filePath: any, vars: any) => {
   return JSON.parse(stripJsonComments(rendered));
 };
 
+function readPermissionsTemplate(filePath: any, vars: any): Record<string, any> {
+  try {
+    const rendered = renderTemplate(fs.readFileSync(filePath, 'utf8'), vars, { jsonEscape: true });
+    return JSON.parse(stripJsonComments(rendered));
+  } catch {
+    return {};
+  }
+}
+
+function mergePermissions(base: Record<string, any>, override: Record<string, any>): Record<string, any> {
+  const merged: Record<string, any> = { ...base };
+  for (const [key, value] of Object.entries(override)) {
+    if (isPlainObject(value) && isPlainObject(merged[key])) {
+      merged[key] = mergePermissions(merged[key], value);
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
+function applyPermissionsToConfig(cfg: any, permissions: Record<string, any>) {
+  if (!permissions) return;
+  if (!cfg.permission) cfg.permission = {};
+  for (const [key, value] of Object.entries(permissions)) {
+    if (key === 'description') continue;
+    if (isPlainObject(value) && isPlainObject(cfg.permission[key])) {
+      cfg.permission[key] = { ...cfg.permission[key], ...value };
+    } else if (key !== 'edit' && key !== 'bash' && key !== 'external_directory' && key !== 'read') {
+      cfg.permission[key] = value;
+    }
+  }
+}
+
+function readBootChecklist(root: string): string {
+  const templatePath = path.join(root, 'configs', 'templates', 'boot-checklist.md');
+  if (!fs.existsSync(templatePath)) {
+    return '';
+  }
+  return fs.readFileSync(templatePath, 'utf8').trimEnd();
+}
+
+function readToolingWorkflow(root: string): string {
+  const templatePath = path.join(root, 'configs', 'templates', 'tooling-workflow.md');
+  if (!fs.existsSync(templatePath)) {
+    return '';
+  }
+  return fs.readFileSync(templatePath, 'utf8').trimEnd();
+}
+
 const isPlainObject = (value: unknown): value is Record<string, any> =>
   typeof value === 'object' &&
   value !== null &&
@@ -380,17 +430,8 @@ function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, va
     BUILDER_CMD: resolveTemplateCommand(roles, enabled, ['builder', 'co-lead'], ['opencode', 'claude', 'kilo', 'kiro', 'pi'], writeCmds, 'opencode --auto'),
     OPS_CMD: resolveTemplateCommand(roles, enabled, ['ops'], ['hermes', 'opencode', 'claude', 'pi'], opsCmds, 'hermes chat --accept-hooks --yolo'),
     GRAPH_REFRESH_CMD: resolveTemplateCommand(roles, enabled, ['scout', 'reviewer'], ['pi', 'kilo', 'opencode', 'claude'], { pi: 'pi', kilo: 'kilo --auto', opencode: 'opencode --auto', claude: 'claude' }, 'pi'),
-    TOOLING_WORKFLOW: `**Tooling Workflow (Auto-Use — Default to Right Tool Without Explicit Mention):**
-
-- **Memory:** \`mcp__agent-memory__recall\` + \`store\` (tag \`project:<name>\`) on every non-trivial task
-- **Graphify:** \`graphify query\` / \`path\` / \`explain\` / \`god-nodes\` / \`affected\` before broad scans; refresh via subagent after edits
-- **Herdr (\`hc\`):** \`hc ls --table\` → reuse idle/done panes via \`hc send <pane>\`; spawn only when none fit (log \`Reuse: <pane>\` or \`New spawn: <reason>\`) 
-- **Skills:** Load \`token-economy\` + 1–2 matching skills (≤3 total); EGM for design/critique gates
-- **MCP:** \`playwright\` for browser, \`postman\` for API, \`caveman\` for compression
-- **Agents:** \`Agent\` tool for parallel research/review; \`Workflow\` only with explicit user opt-in
-- **Artifacts:** Write plans/tasks/reports/responses under \`temp/\` with date-time naming
-- **Token Economy:** \`graphify\`-first, targeted reads, \`rtk\`, caveman ultra, reuse-first
-- **Scan Hygiene:** Exclude generated/cached folders; ask before inspecting`,
+    TOOLING_WORKFLOW: readToolingWorkflow(root),
+    BOOT_CHECKLIST: readBootChecklist(root),
   };
 
   const outDir = getHerdrTemplatesDir(home);
@@ -482,9 +523,23 @@ export function syncConfigs(opts: any = {}) {
     ...rawCanonicalMcp,
     mcpServers: normalizeMcpServersForPlatform(rawCanonicalMcp.mcpServers ?? {}),
   };
+
+  // Load base permissions + harness-specific overrides
+  const basePermissions = readPermissionsTemplate(path.join(root, 'configs', 'permissions', 'base.json'), vars);
+  const openCodePermissions = readPermissionsTemplate(path.join(root, 'configs', 'permissions', 'opencode.json'), vars);
+  const kiloPermissions = readPermissionsTemplate(path.join(root, 'configs', 'permissions', 'kilo.json'), vars);
+  const piPermissions = readPermissionsTemplate(path.join(root, 'configs', 'permissions', 'pi.json'), vars);
+  const hermesPermissions = readPermissionsTemplate(path.join(root, 'configs', 'permissions', 'hermes.json'), vars);
+  const claudePermissions = readPermissionsTemplate(path.join(root, 'configs', 'permissions', 'claude-code.json'), vars);
+
   const openCodeCfg = readJsonTemplate(path.join(root, 'configs', 'opencode', 'opencode.json'), vars);
   const kiloCfg = readJsonTemplate(path.join(root, 'configs', 'kilo', 'kilo.jsonc'), vars);
   const piCfg = readJsonTemplate(path.join(root, 'configs', 'pi', 'settings.json'), vars);
+
+  // Merge permissions into each harness config
+  applyPermissionsToConfig(openCodeCfg, mergePermissions(basePermissions, openCodePermissions));
+  applyPermissionsToConfig(kiloCfg, mergePermissions(basePermissions, kiloPermissions));
+  applyPermissionsToConfig(piCfg, mergePermissions(basePermissions, piPermissions));
 
   const herdrSettingsPath = path.join(root, 'configs', 'herdr', 'settings.json');
   const herdrKeysPath = path.join(root, 'configs', 'herdr', 'keys.json');
@@ -558,6 +613,8 @@ export function syncConfigs(opts: any = {}) {
       piCfg.masters = masterAgents;
     }
   }
+  // Apply merged permissions to pi and hermes configs
+  applyPermissionsToConfig(piCfg, mergePermissions(basePermissions, piPermissions));
 
   const hermesRole = parseRoles(roles.hermes).join(',');
   let hermesBaseRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars).trimEnd();
@@ -565,14 +622,34 @@ export function syncConfigs(opts: any = {}) {
     hermesBaseRendered = hermesBaseRendered.replace(/--format hermes/g, `--format hermes --role "${hermesRole}"`);
   }
   const hermesCfgRendered = `${hermesBaseRendered}\n${renderHermesMcpServers(canonicalMcp.mcpServers)}`;
-  const claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
-  const kiroMdRendered = fs.existsSync(kiroMdPath)
+
+  // Apply merged permissions to hermes config (for reference, Hermes uses guard.ts hooks)
+  applyPermissionsToConfig({ permission: {} }, mergePermissions(basePermissions, hermesPermissions));
+  const templateVars = {
+    TOOLING_WORKFLOW: readToolingWorkflow(root),
+    BOOT_CHECKLIST: readBootChecklist(root),
+  };
+  let claudeMdRendered = renderTemplate(fs.readFileSync(claudeMdPath, 'utf8'), vars);
+  for (const [k, v] of Object.entries(templateVars)) {
+    claudeMdRendered = claudeMdRendered.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'g'), v);
+  }
+  let kiroMdRendered = fs.existsSync(kiroMdPath)
     ? renderTemplate(fs.readFileSync(kiroMdPath, 'utf8'), vars)
     : null;
+  if (kiroMdRendered) {
+    for (const [k, v] of Object.entries(templateVars)) {
+      kiroMdRendered = kiroMdRendered.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'g'), v);
+    }
+  }
   const agyMdPath = path.join(root, 'configs', 'antigravity', 'GEMINI.md');
-  const agyMdRendered = fs.existsSync(agyMdPath)
+  let agyMdRendered = fs.existsSync(agyMdPath)
     ? renderTemplate(fs.readFileSync(agyMdPath, 'utf8'), vars)
     : null;
+  if (agyMdRendered) {
+    for (const [k, v] of Object.entries(templateVars)) {
+      agyMdRendered = agyMdRendered.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'g'), v);
+    }
+  }
   const guardrailsSrc = path.join(root, 'plugins', 'ai-town-guardrails.ts');
   const configuredUserPrefsDir =
     localCfg.integrations?.preferences?.userDir || localCfg.userPrefsDir;
@@ -708,13 +785,6 @@ export function syncConfigs(opts: any = {}) {
     {
       target: path.join(home, '.config', 'herdr-app', 'settings.json'),
       content: fs.readFileSync(herdrSettingsPath, 'utf8'),
-      guardDir: path.join(home, '.config', 'herdr-app'),
-      label: 'Herdr',
-      backupOnce: true,
-    },
-    {
-      target: path.join(home, '.config', 'herdr-app', 'keys.json'),
-      content: fs.readFileSync(herdrKeysPath, 'utf8'),
       guardDir: path.join(home, '.config', 'herdr-app'),
       label: 'Herdr',
       backupOnce: true,

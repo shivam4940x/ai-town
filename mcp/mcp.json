@@ -20,9 +20,9 @@
         "npx",
         "-y",
         "@playwright/mcp@0.0.69",
-                "--headless",
-                        "--browser=chromium",
-                        "--caps=pdf"
+        "--headless",
+        "--isolated",
+        "--browser=chromium"
       ]
     }
   }

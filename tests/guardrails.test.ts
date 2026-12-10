@@ -362,6 +362,8 @@ describe('OpenCode guardrail plugin rules', () => {
       fs.mkdirSync(path.dirname(dst), { recursive: true });
       fs.copyFileSync(path.join(REPO_ROOT, rel), dst);
     }
+    // Copy permissions templates
+    fs.cpSync(path.join(REPO_ROOT, 'configs', 'permissions'), path.join(root, 'configs', 'permissions'), { recursive: true });
 
     fs.writeFileSync(
       path.join(root, 'local.config.json'),
@@ -1057,6 +1059,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
     fs.mkdirSync(path.join(root, 'configs', 'kilo'), { recursive: true });
     fs.mkdirSync(path.join(root, 'configs', 'pi'), { recursive: true });
     fs.mkdirSync(path.join(root, 'configs', 'hermes'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'configs', 'permissions'), { recursive: true });
     fs.copyFileSync(
       path.join(REPO_ROOT, 'configs', 'claude-code', 'settings.json'),
       path.join(root, 'configs', 'claude-code', 'settings.json'),
@@ -1092,6 +1095,8 @@ describe('W2 Claude PreCompact and fresh install', () => {
       path.join(REPO_ROOT, 'configs', 'hermes', 'config.yaml'),
       path.join(root, 'configs', 'hermes', 'config.yaml'),
     );
+    // Copy permissions templates
+    fs.cpSync(path.join(REPO_ROOT, 'configs', 'permissions'), path.join(root, 'configs', 'permissions'), { recursive: true });
     fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
 
     fs.writeFileSync(
@@ -1490,7 +1495,7 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
     const root = makeTempDir();
     const home = makeTempDir();
     const userDir = makeTempDir();
-    for (const dir of ['configs/claude-code', 'configs/opencode', 'configs/kilo', 'configs/pi', 'configs/hermes', 'configs/herdr', 'mcp']) {
+    for (const dir of ['configs/claude-code', 'configs/opencode', 'configs/kilo', 'configs/pi', 'configs/hermes', 'configs/herdr', 'mcp', 'configs/permissions']) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     }
     for (const file of [
@@ -1506,6 +1511,9 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
     ]) {
       fs.copyFileSync(path.join(REPO_ROOT, file), path.join(root, file));
     }
+    // Copy permissions templates
+    fs.cpSync(path.join(REPO_ROOT, 'configs', 'permissions'), path.join(root, 'configs', 'permissions'), { recursive: true });
+
     fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
     fs.mkdirSync(path.join(home, '.hermes'), { recursive: true });
     fs.writeFileSync(

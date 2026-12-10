@@ -1,0 +1,6 @@
+{
+  "description": "Pi-specific permission overrides. Merged with base.json at sync time. Minimal - Pi uses mcp.json for server config.",
+  "edit": {},
+  "bash": {},
+  "external_directory": {}
+}

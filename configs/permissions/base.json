@@ -1,0 +1,45 @@
+{
+  "description": "Common permission rules shared by all harnesses. Harness-specific overrides in configs/permissions/<harness>.json",
+  "edit": {
+    "{{AI_TOWN_ROOT}}/temp/**": "allow",
+    "{{AI_TOWN_ROOT}}/temp/reports/**": "allow",
+    "{{AI_TOWN_ROOT}}/memory/**": "deny",
+    "*.env": "deny",
+    "*.env.*": "deny",
+    "*.env.example": "allow"
+  },
+  "bash": {
+    "*": "deny",
+    "bun *": "allow",
+    "pnpm *": "allow",
+    "node *": "allow",
+    "git log *": "allow",
+    "git show *": "allow",
+    "git status *": "allow",
+    "git diff *": "allow",
+    "hc *": "allow",
+    "hc.exe *": "allow",
+    "herdr *": "allow",
+    "graphify *": "allow",
+    "rtk *": "allow"
+  },
+  "external_directory": {
+    "*": "deny",
+    "{{AI_TOWN_ROOT}}/**": "allow",
+    "{{PROJECTS_ROOT}}/**": "allow"
+  },
+  "glob": "allow",
+  "grep": "allow",
+  "webfetch": "allow",
+  "websearch": "allow",
+  "skill": "allow",
+  "task": "allow",
+  "question": "allow",
+  "generate_image": "deny",
+  "read": {
+    "*": "allow",
+    "*.env": "deny",
+    "*.env.*": "deny",
+    "*.env.example": "allow"
+  }
+}

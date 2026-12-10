@@ -1,0 +1,25 @@
+{
+  "description": "Kilo-specific permission overrides. Merged with base.json at sync time. Kilo evaluates first-match; wildcard '*' rule kept last.",
+  "edit": {
+    "*": "deny"
+  },
+  "bash": {
+    "Test-Path {{AI_TOWN_ROOT}}*": "allow",
+    "Test-Path {{PROJECTS_ROOT}}*": "allow",
+    "Get-Content {{AI_TOWN_ROOT}}*": "allow",
+    "Get-Content {{PROJECTS_ROOT}}*": "allow",
+    "Get-ChildItem {{AI_TOWN_ROOT}}*": "allow",
+    "Get-ChildItem {{PROJECTS_ROOT}}*": "allow",
+    "test -e {{AI_TOWN_ROOT}}*": "allow",
+    "test -e {{PROJECTS_ROOT}}*": "allow",
+    "cat {{AI_TOWN_ROOT}}*": "allow",
+    "cat {{PROJECTS_ROOT}}*": "allow",
+    "ls {{AI_TOWN_ROOT}}*": "allow",
+    "ls {{PROJECTS_ROOT}}*": "allow",
+    "rg * {{AI_TOWN_ROOT}}*": "allow",
+    "rg * {{PROJECTS_ROOT}}*": "allow",
+    "bun scripts/town-loop.ts *": "allow",
+    "*": "deny"
+  },
+  "external_directory": {}
+}

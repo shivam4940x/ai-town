@@ -47,3 +47,27 @@ Hard rules:
 - **Default:** Single-agent / single-worker execution.
 - **Gate:** Spawning `>= 2` parallel subagents or harnesses multiplies token burn. Do **not** launch a multi-agent fanout unprompted; either handle it leanly in one pass or **ask the user** first (`"Want a fast lean pass (1 agent) or a parallel multi-agent fanout (higher token use)?"`).
 - Only bypass asking when the user explicitly requests parallel/multi-agent execution (or invokes `multi-agent-fanout`).
+
+## 4. First-Principles Deconstruction (absorbed)
+
+When a problem feels trapped by analogy, habit, or inherited constraints, apply this lens before spending tokens on solutions:
+
+1. **Irreducible goal.** State what the problem is *actually* trying to achieve — not the current mechanism.
+2. **Classify every element:**
+   - **Hard constraint** — physics, math, law, security boundary, explicit non-negotiable requirement, or verified invariant. Require evidence.
+   - **Soft constraint** — policy, convention, budget choice, team habit, tool preference, reversible tradeoff.
+   - **Assumption** — unverified belief; needs evidence or experiment. Downgrade unproven "hard" claims.
+3. **Reconstruct from hard constraints + verified facts only.** Ignore inherited implementation unless it survives scrutiny.
+4. **Name the most limiting assumption** — the one whose falsification would change the solution most.
+
+## 5. Systems-Thinking Lens (absorbed)
+
+When local fixes keep failing or behavior emerges from interactions (multi-agent orchestration, config drift, CI/review bottlenecks), apply this lens:
+
+1. **Define boundary & time horizon.** What system are we analyzing?
+2. **Map elements & interconnections** — components, flows, dependencies, information, incentives.
+3. **Identify feedback loops** — reinforcing (amplifying) or balancing (stabilizing).
+4. **Find delays** — lag between action and effect causes oscillation/overshoot.
+5. **Target leverage points** — information flow, rules, incentives, constraints, goals.
+6. **Propose intervention with expected second-order effects.** Define signals/metrics to verify.
+7. **Prefer small rule/automation over large process additions** when a loop fix works.

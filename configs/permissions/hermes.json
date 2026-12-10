@@ -1,0 +1,6 @@
+{
+  "description": "Hermes-specific permission overrides. Merged with base.json at sync time. Hermes uses guard.ts hooks for enforcement.",
+  "edit": {},
+  "bash": {},
+  "external_directory": {}
+}

@@ -3,24 +3,9 @@
   "defaultProvider": "radius",
   "defaultModel": "balanced",
   "home": "{{AI_TOWN_ROOT}}",
-  "instructions": [
-    "{{AI_TOWN_ROOT}}/AGENTS.md"
-  ],
-  "skills": {
-    "paths": [
-      "{{AI_TOWN_ROOT}}/skills",
-      "{{AI_TOWN_ROOT}}/plugins/egm/skills"
-    ]
-  },
-  "mcp": {
-    "config": "{{AI_TOWN_ROOT}}/mcp/mcp.json"
-  },
-  "plugins": {
-    "paths": [
-      "{{AI_TOWN_ROOT}}/plugins"
-    ]
-  },
-  "sessions": {
-    "path": "{{AI_TOWN_ROOT}}/sessions/pi"
-  }
+  "instructions": ["{{AI_TOWN_ROOT}}/AGENTS.md"],
+  "skills": { "paths": ["{{AI_TOWN_ROOT}}/skills", "{{AI_TOWN_ROOT}}/plugins/egm/skills"] },
+  "mcp": { "config": "{{AI_TOWN_ROOT}}/mcp/mcp.json" },
+  "plugins": { "paths": ["{{AI_TOWN_ROOT}}/plugins"] },
+  "sessions": { "path": "{{AI_TOWN_ROOT}}/sessions/pi" }
 }
