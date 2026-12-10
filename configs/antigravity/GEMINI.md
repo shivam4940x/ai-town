@@ -13,3 +13,14 @@ Read and follow `{{AI_TOWN_ROOT}}/AGENTS.md` before taking action.
 - **Shared Skills & MCPs:** `{{AI_TOWN_ROOT}}/skills/` and `{{AI_TOWN_ROOT}}/mcp/mcp.json`.
 - **Personal Context:** `{{AI_TOWN_ROOT}}/.personal/context/personal-context.md`.
 - **Plan Mode & Caveman Ultra:** Plan/read-only mode never blocks writes inside `{{AI_TOWN_ROOT}}/temp/` (guardrail 13); default reply style is caveman ultra (guardrail 14).
+
+**Tooling Workflow (Auto-Use — Default to Right Tool Without Explicit Mention):**
+- **Memory:** `mcp__agent-memory__recall` + `store` (tag `project:<name>`) on every non-trivial task
+- **Graphify:** `graphify query` / `path` / `explain` / `god-nodes` / `affected` before broad scans; refresh via subagent after edits
+- **Herdr (`hc`):** `hc ls --table` → reuse idle/done panes via `hc send <pane>`; spawn only when none fit (log `Reuse: <pane>` or `New spawn: <reason>`) 
+- **Skills:** Load `token-economy` + 1–2 matching skills (≤3 total); EGM for design/critique gates
+- **MCP:** `playwright` for browser, `postman` for API, `caveman` for compression
+- **Agents:** `Agent` tool for parallel research/review; `Workflow` only with explicit user opt-in
+- **Artifacts:** Write plans/tasks/reports/responses under `temp/` with date-time naming
+- **Token Economy:** `graphify`-first, targeted reads, `rtk`, caveman ultra, reuse-first
+- **Scan Hygiene:** Exclude generated/cached folders; ask before inspecting

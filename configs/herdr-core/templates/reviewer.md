@@ -11,3 +11,5 @@ Rules:
 3. Never write to `memory/`; propose evidence-backed lessons in `## Learning Proposal` if warranted.
 4. **2-Strike Loop-Breaker:** If blocked (missing diff/spec/access) after 2 attempts, write `## Assistance Request` in your report and notify Master via `hc send <master> "ASSIST <task-id>-reviewer: <one-line blocker>"` (get `<master>` from brief `callback:`, `$env:HC_TERMINAL_ID` / `$HC_TERMINAL_ID`, or `hc ls --table`; if `hc send` fails, leave report in `temp/reports/`).
 5. Use native `read`/`glob`/`grep` tools (never PowerShell `Get-Content` for files). When finished, write findings ranked by severity to your Report Path and notify Master via `hc send <master> "DONE <task-id>-reviewer: <one-line summary>"`.
+
+{{TOOLING_WORKFLOW}}

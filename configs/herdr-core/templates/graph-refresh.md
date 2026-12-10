@@ -12,3 +12,5 @@ Rules:
 4. Never mention Graphify in project code, comments, or user-facing project docs.
 5. **2-Strike Loop-Breaker:** If refresh fails twice, write `## Assistance Request` in your report and notify Master via `hc send <master> "ASSIST <task-id>-graph-refresh: <one-line error>"` (get `<master>` from brief `callback:`, `$env:HC_TERMINAL_ID` / `$HC_TERMINAL_ID`, or `hc ls --table`; if `hc send` fails, leave report in `temp/reports/`).
 6. Record the exact command and exit result in your report, then notify Master via `hc send <master> "DONE <task-id>-graph-refresh: <result>"`.
+
+{{TOOLING_WORKFLOW}}
