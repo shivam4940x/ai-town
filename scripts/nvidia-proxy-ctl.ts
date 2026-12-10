@@ -21,7 +21,7 @@ function startProxy() {
   const hcCheck = spawnSync("hc", ["--version"], { stdio: "ignore" });
   if (hcCheck.status === 0) {
     console.log("Starting nvidia-proxy in a separate Herdr panel...");
-    const res = run("hc", ["run", "--bg", "--title", "nvidia-proxy", "--", "bun", PROXY_SCRIPT]);
+    const res = run("hc", ["run", "--bg", "--", "bun", PROXY_SCRIPT]);
     if (res.status === 0) return;
   }
   console.log("Herdr unavailable; starting nvidia-proxy directly...");
