@@ -54,8 +54,9 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 
 ```markdown
 # Task <id>: <Short Title>
-- **Master / Coordinator:** `# Task <id>` briefs also wire into `skills/town-auto/SKILL.md` and `bun scripts/town-loop.ts` for autonomous wave tracking and `ASSIST` circuit-breaking.
+- **Master / Coordinator:** <master-harness (pane-id)>
 - **Harness / Role:** <configured-harness (configured-role)>
+- **Status:** <idle|running|done|blocked> — owner updates this line before every `hc send`
 - **Reuse:** `<pane-id>` reused, or `new spawn: <reason no live pane fits>`
 - **Master Pane:** `<HC_TERMINAL_ID>`
 - **Target Repo / Paths:** <absolute path(s)>
@@ -78,6 +79,10 @@ Use for codebase recon, doc research, option comparison, or incident fact gather
 ## Acceptance Criteria
 - <Concrete, verifiable checks.>
 ```
+
+Briefs also wire into `skills/town-auto/SKILL.md` and `bun scripts/town-loop.ts` for autonomous wave tracking and `ASSIST` circuit-breaking.
+
+Dispatch rule: a brief without a Status line is not dispatchable. The sender sets the status before `hc send`; the worker updates it when done or blocked; every `hc send` names the task id and the current status word.
 
 ## Report Template (`<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`)
 

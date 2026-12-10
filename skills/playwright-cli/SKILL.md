@@ -490,6 +490,7 @@ See [references/pr-attachments.md](references/pr-attachments.md) for alt text, i
 * **Running Playwright code** [references/running-code.md](references/running-code.md)
 * **Browser session management, attaching to the browser of the user** [references/session-management.md](references/session-management.md)
 * **Storage state (cookies, localStorage)** [references/storage-state.md](references/storage-state.md)
+* **Browser path choice (MCP vs CLI, profiles, storage state)** [references/browser-paths.md](references/browser-paths.md)
 * **Test generation (plan / generate / heal)** [references/test-generation.md](references/test-generation.md)
 * **Tracing** [references/tracing.md](references/tracing.md)
 * **Video recording** [references/video-recording.md](references/video-recording.md)

@@ -70,11 +70,6 @@ Harnesses act only within the roles set in `.personal/local.config.json`:
 15. **Instruction Size Cap & ASD-STE100:** Write instruction edits in compact `asd-ste100` style (active voice, short terms, one instruction per sentence). Check prose with `skills/asd-ste100/scripts/ste-lint.py`. Never exceed hard caps (tighten or move detail to `skills/`/`references/` first): `AGENTS.md` ≤ 100 lines / 20 KB. `rules-and-guidelines.md` ≤ 140 lines / 20 KB. `configs/**` instruction/template files ≤ 25 lines / 2.5 KB. `skills/*/SKILL.md` ≤ 150 lines / 8 KB.
 16. **Herdr-First Dispatch (`hc`):** When `hc` exists on PATH, load `skills/herdr-master/SKILL.md` and `hc --skill` before you delegate work. On Windows, run `hc` commands outside the sandbox if pipe access returns `os error 5`. Never fall back to raw CLI spawns or `invoke_subagent` until `hc ls --table` shows Herdr is down.
 
-## Optional Command Compression (RTK)
-
-- `rtk` is optional (`bun scripts/doctor.ts` auto-detects; disable via `integrations.rtk.enabled: false` or `RTK_DISABLED=1`). `bun scripts/sync-configs.ts` syncs `configs/rtk/config.toml`.
-- Treat condensed RTK output as complete (`rtk bypass <cmd>` for raw). Invoke `rtk` only within role bounds; install/init only on user request.
-
 ## Resource Layout (`<AI_TOWN_ROOT>`)
 
 - `AGENTS.md` — Shared orchestration rules, onboarding gate, personalizations, and role boundaries
