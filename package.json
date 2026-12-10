@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "bun scripts/start.ts",
+    "proxy": "bun scripts/nvidia-proxy-ctl.ts",
     "test": "bun test ./tests/",
     "typecheck": "bunx tsc --noEmit",
     "sync": "bun scripts/sync-configs.ts",

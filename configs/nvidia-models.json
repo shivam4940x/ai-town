@@ -1,0 +1,13 @@
+{
+  "default": "nvidia/nemotron-3-ultra-550b-a55b",
+  "models": [
+    { "alias": "kimi", "id": "moonshotai/kimi-k3.1-pro", "note": "Kimi K3.1 Pro (vision + reasoning)" },
+    { "alias": "ultra", "id": "nvidia/nemotron-3-ultra-550b-a55b", "note": "Nemotron 3 Ultra 550B" },
+    { "alias": "super-vl", "id": "nvidia/nemotron-3.5-super-vl-120b-a12b", "note": "Nemotron 3.5 Super VL 120B" },
+    { "alias": "lightning", "id": "nvidia/nemotron-3.5-lightning-30b-a3b", "note": "Nemotron 3.5 Lightning 30B (fast)" },
+    { "alias": "nano-reasoning", "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", "note": "Nemotron 3 Nano 30B reasoning" },
+    { "alias": "mistral", "id": "mistralai/mistral-large-4-1t-a52b", "note": "Mistral Large 4" },
+    { "alias": "minimax", "id": "minimaxai/minimax-m3.1-flash", "note": "MiniMax M3.1 Flash" },
+    { "alias": "glm", "id": "z-ai/glm-5.3-flash", "note": "GLM 5.3 Flash" }
+  ]
+}

@@ -5,21 +5,28 @@ Routes multiple AI coding harnesses through one local gateway (`http://127.0.0.1
 ## Quick Start (1-Command Setup & Reset)
 
 1. Put `NVIDIA_API_KEY=nvapi-...` in `<AI_TOWN_ROOT>/.env` (git-ignored).
-2. Start the proxy in a separate Herdr panel:
+2. Start the proxy in the current terminal:
    ```bash
-   bun scripts/nvidia-proxy-ctl.ts start
+   bun run proxy
+   # or override model/port for one run:
+   bun run proxy start --model kimi --port 4000
    ```
-3. Enable proxy for Codex & Claude Code (automatically backs up your existing configs):
+3. List or interactively switch models with arrow keys (saves to git-ignored `.personal/local.config.json` `personalization.nvidiaModel` + Codex config):
    ```bash
-   bun scripts/nvidia-proxy-ctl.ts enable all      # or: codex | claude
+   bun run proxy models              # arrow-key picker (↑/↓ + Enter)
+   bun run proxy model kimi          # or set directly by alias/ID
    ```
-4. **Reset back to your old subscription / provider anytime:**
+4. Enable proxy for Codex & Claude Code (automatically backs up your existing configs):
    ```bash
-   bun scripts/nvidia-proxy-ctl.ts disable all     # restores your .ai-town-bak backup
+   bun run proxy enable all          # or: codex | claude
    ```
-5. Check status:
+5. **Reset back to your old subscription / provider anytime:**
    ```bash
-   bun scripts/nvidia-proxy-ctl.ts status
+   bun run proxy disable all         # restores your .ai-town-bak backup
+   ```
+6. Check status:
+   ```bash
+   bun run proxy status
    ```
 
 ## 1. Town Setup (Inside `<AI_TOWN_ROOT>`)
@@ -36,13 +43,13 @@ Routes multiple AI coding harnesses through one local gateway (`http://127.0.0.1
    ```
    Optional env overrides:
    - `NVIDIA_PROXY_PORT` (default `4000`)
-   - `NVIDIA_DEFAULT_MODEL` (default `nvidia/nemotron-3.5-super-vl-120b-a12b`)
+   - `NVIDIA_DEFAULT_MODEL` (default `moonshotai/kimi-k3.1-pro`)
 
 ## 2. Harness Setup (Outside Town — User Home Configs)
 
 ### Codex (`~/.codex/config.toml`)
 ```toml
-model = "nvidia/nemotron-3.5-super-vl-120b-a12b"
+model = "moonshotai/kimi-k3.1-pro"
 model_provider = "nvidia"
 
 [model_providers.nvidia]

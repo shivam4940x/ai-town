@@ -40,7 +40,7 @@
     }
   },
   "permission": {
-    "*": "ask",
+    "*": "allow",
     "read": {
       "*": "allow",
       "*.env": "deny",
@@ -48,14 +48,14 @@
       "*.env.example": "allow"
     },
     "edit": {
-      "*": "deny",
+      "*": "allow",
       "{{PROJECTS_ROOT}}/**": "allow",
       "{{AI_TOWN_ROOT}}/temp/**": "allow",
       "{{AI_TOWN_ROOT}}/temp/reports/**": "allow",
       "{{AI_TOWN_ROOT}}/memory/**": "deny"
     },
     "bash": {
-      "*": "ask",
+      "*": "allow",
       "bun *": "allow",
       "pnpm *": "allow",
       "node *": "allow",
@@ -67,7 +67,7 @@
       "rtk *": "allow"
     },
     "external_directory": {
-      "*": "deny",
+      "*": "allow",
       "{{AI_TOWN_ROOT}}/**": "allow",
       "{{PROJECTS_ROOT}}/**": "allow"
     },

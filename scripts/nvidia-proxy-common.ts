@@ -3,8 +3,6 @@ import path from 'node:path';
 import os from 'node:os';
 
 export const UPSTREAM_BASE = 'https://integrate.api.nvidia.com/v1';
-export const DEFAULT_MODEL = process.env.NVIDIA_DEFAULT_MODEL || 'nvidia/nemotron-3.5-super-vl-120b-a12b';
-export const PORT = Number(process.env.NVIDIA_PROXY_PORT || 4000);
 
 export function loadEnvFile(filePath: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -24,16 +22,39 @@ export function loadEnvFile(filePath: string): Record<string, string> {
   return out;
 }
 
+const ROOT_DIR = path.resolve(import.meta.dir, '..');
+const rootEnv = loadEnvFile(path.join(ROOT_DIR, '.env'));
+const agentEnv = loadEnvFile(path.join(os.homedir(), '.config', 'nvidia', 'agent.env'));
+const localCfgPath = path.join(ROOT_DIR, '.personal', 'local.config.json');
+
+function readUserPreferredModel(): string {
+  try {
+    if (!fs.existsSync(localCfgPath)) return '';
+    const cfg = JSON.parse(fs.readFileSync(localCfgPath, 'utf8'));
+    return typeof cfg?.personalization?.nvidiaModel === 'string' ? cfg.personalization.nvidiaModel : '';
+  } catch {
+    return '';
+  }
+}
+
+export const DEFAULT_MODEL =
+  process.env.NVIDIA_DEFAULT_MODEL ||
+  readUserPreferredModel() ||
+  rootEnv.NVIDIA_DEFAULT_MODEL ||
+  agentEnv.NVIDIA_DEFAULT_MODEL ||
+  'moonshotai/kimi-k3.1-pro';
+export const PORT = Number(process.env.NVIDIA_PROXY_PORT || rootEnv.NVIDIA_PROXY_PORT || agentEnv.NVIDIA_PROXY_PORT || 4000);
+
 export function resolveApiKey(): string {
-  const rootEnv = loadEnvFile(path.resolve(import.meta.dir, '..', '.env'));
-  const agentEnv = loadEnvFile(path.join(os.homedir(), '.config', 'nvidia', 'agent.env'));
-  return rootEnv.NVIDIA_API_KEY || agentEnv.NVIDIA_API_KEY || process.env.NVIDIA_API_KEY || '';
+  return process.env.NVIDIA_API_KEY || rootEnv.NVIDIA_API_KEY || agentEnv.NVIDIA_API_KEY || '';
 }
 
 export const NVIDIA_API_KEY = resolveApiKey();
-if (!NVIDIA_API_KEY || NVIDIA_API_KEY.includes('<YOUR_API_KEY>')) {
-  console.error('Missing NVIDIA_API_KEY in .env, ~/.config/nvidia/agent.env, or environment.');
-  process.exit(1);
+export function assertApiKey(): void {
+  if (!NVIDIA_API_KEY || NVIDIA_API_KEY.includes('<YOUR_API_KEY>')) {
+    console.error('Missing NVIDIA_API_KEY in .env, ~/.config/nvidia/agent.env, or environment.');
+    process.exit(1);
+  }
 }
 
 export function sseResponse(body: string): Response {
