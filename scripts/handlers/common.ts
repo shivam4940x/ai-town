@@ -74,7 +74,7 @@ export function parseNimToolCalls(content: string): any[] {
   let match;
   while ((match = openRegex.exec(content)) !== null) {
     const [, name, type, args] = match;
-    if (type === 'string') {
+    if (type === 'string' && args !== undefined) {
       try {
         toolCalls.push({
           type: 'function',

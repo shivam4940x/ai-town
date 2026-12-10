@@ -108,7 +108,7 @@ export function parseNimToolCalls(content: string): any[] {
   let match;
   while ((match = openRegex.exec(content)) !== null) {
     const [, name, type, args] = match;
-    if (type === 'string') {
+    if (type === 'string' && args !== undefined) {
       try {
         toolCalls.push({
           type: 'function',
@@ -122,7 +122,7 @@ export function parseNimToolCalls(content: string): any[] {
   return toolCalls;
 }
 
-export async function handleHealth(req: Request): Promise<Response> {
+export async function handleHealth(req: Request): Promise<Response | null> {
   if (req.method === 'GET' && new URL(req.url).pathname === '/health') {
     return Response.json({ status: 'ok', timestamp: new Date().toISOString() });
   }

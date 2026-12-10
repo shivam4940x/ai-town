@@ -98,3 +98,8 @@ Harnesses act only within the roles set in `.personal/local.config.json`:
 - **One shared DB:** Store structured memory in `memory/agent-memory-db/` via `agent-memory-mcp`. Never create per-project or harness-private DBs.
 - **Scoping:** Set `MEMORY_DB_PATH={{AI_TOWN_ROOT}}/memory/agent-memory-db` in every harness. Call `recall` on start. Tag every `store` with `project:<name>` and filter `search` by `tags: ["project:<name>"]`.
 - **Typed tags (optional):** Add `type:decision`, `type:bugfix`, `type:preference`, `type:pattern`, `type:proposal`, or `type:incident` (plus `status:*` or `source:*` when useful). Keep entries small, factual, and non-secret.
+## Master Standing Directives (for all sessions)  
+  
+- Master gives direction: Assign each task as a brief with scope, role, permissions, knowledge, deliverable, and due time. One brief per task.  
+- Scope: Limit builders to their assigned repo(s) and temp/reports/. Scouts read-only plus temp/reports/ (or target repo graphify-out/ on Graph Refresh). Ops writes memory/, temp/, skills/ only.  
+- Permissions: Grant only what the brief needs. No memory/ write for builders/scouts. No memory/ write from master/ops outside memory/projects/, memory/town/, memory/agent-memory-db/.  

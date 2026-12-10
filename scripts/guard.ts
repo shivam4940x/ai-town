@@ -161,7 +161,7 @@ export function evaluatePostToolHook(input: any = {}, opts: any = {}): PostToolD
           ts: new Date().toISOString(),
           command: hcSubcmd,
           args: cmd.slice(0, 200),
-          exitCode,
+          ...(exitCode !== undefined ? { exitCode } : {}),
           status: failed ? 'failed' : hcSubcmd === 'hc_run' ? 'started' : 'sent',
         });
       } catch {

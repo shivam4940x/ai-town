@@ -146,7 +146,7 @@ async function checkNvidiaProxy(localCfg: any, declined: string[]): Promise<Chec
     const res = await fetch(proxyUrl, { signal: controller.signal });
     clearTimeout(timeout);
     if (res.ok) {
-      const data = await res.json().catch(() => ({}));
+      const data = (await res.json().catch(() => ({}))) as { data?: unknown[] };
       const modelCount = Array.isArray(data.data) ? data.data.length : 'unknown';
       return { name: 'nvidia-proxy', state: 'pass', detail: `responding at ${proxyUrl} (${modelCount} models)` };
     }

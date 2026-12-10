@@ -1581,7 +1581,7 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
 
   it('guard.ts boot --role master prints boot lines and exits 0', () => {
     const root = makeTempDir();
-    const env = { ...process.env, AI_TOWN_ROOT: root };
+    const env: Record<string, string | undefined> = { ...process.env, AI_TOWN_ROOT: root };
     delete env.AI_TOWN_ROLE;
 
     const res = Bun.spawnSync({
