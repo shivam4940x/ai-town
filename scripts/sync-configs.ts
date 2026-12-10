@@ -325,14 +325,12 @@ export function ensureHermesSkillsJunction(homeDir: string, rootDir: string, che
   }
 
   if (stat?.isSymbolicLink()) {
-    if (process.platform === 'win32') {
-      try {
-        fs.rmdirSync(linkPath);
-      } catch {
-        fs.unlinkSync(linkPath);
-      }
-    } else {
+    // On Windows, junctions report as symbolic links. Use unlinkSync (works for both junctions and symlinks).
+    // rmdirSync throws EPERM on junctions. Fall back to rmSync with force for any edge cases.
+    try {
       fs.unlinkSync(linkPath);
+    } catch {
+      fs.rmSync(linkPath, { recursive: true, force: true });
     }
   } else if (stat?.isDirectory()) {
     if (fs.readdirSync(linkPath).length > 0) {

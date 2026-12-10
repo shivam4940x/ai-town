@@ -62,6 +62,7 @@ const INSTALL_HINTS: Record<string, { win32: string; posix: string }> = {
   codewhale: { win32: 'npm install -g --allow-scripts=codewhale codewhale', posix: 'npm install -g --allow-scripts=codewhale codewhale' },
   codex: { win32: 'npm install -g @openai/codex', posix: 'npm install -g @openai/codex' },
   agy: { win32: 'Install Google Antigravity desktop/CLI', posix: 'Install Google Antigravity desktop/CLI' },
+  'nvidia-proxy': { win32: 'bun scripts/nvidia-proxy-ctl.ts start', posix: 'bun scripts/nvidia-proxy-ctl.ts start' },
 };
 
 function getInstallHint(name: string): string | undefined {
@@ -127,6 +128,32 @@ function checkOptionalClis(names: string[], declined: string[]): Record<string, 
     };
   }
   return results;
+}
+
+async function checkNvidiaProxy(localCfg: any, declined: string[]): Promise<Check> {
+  if (declined.includes('nvidia-proxy')) {
+    return { name: 'nvidia-proxy', state: 'not-run', detail: 'nvidia-proxy check declined by user' };
+  }
+  const proxyEnabled = localCfg.integrations?.nvidiaProxy?.enabled !== false;
+  if (!proxyEnabled) {
+    return { name: 'nvidia-proxy', state: 'warn', detail: 'disabled in .personal/local.config.json' };
+  }
+  const proxyPort = process.env.NVIDIA_PROXY_PORT || '4000';
+  const proxyUrl = localCfg.integrations?.nvidiaProxy?.url ?? `http://127.0.0.1:${proxyPort}/v1/models`;
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(proxyUrl, { signal: controller.signal });
+    clearTimeout(timeout);
+    if (res.ok) {
+      const data = await res.json().catch(() => ({}));
+      const modelCount = Array.isArray(data.data) ? data.data.length : 'unknown';
+      return { name: 'nvidia-proxy', state: 'pass', detail: `responding at ${proxyUrl} (${modelCount} models)` };
+    }
+    return { name: 'nvidia-proxy', state: 'warn', detail: `HTTP ${res.status} at ${proxyUrl}` };
+  } catch (err: any) {
+    return { name: 'nvidia-proxy', state: 'fail', detail: `unreachable at ${proxyUrl}: ${err?.message ?? String(err)}` };
+  }
 }
 
 function checkRtkIntegration(rtkCfg: any, declined: string[]): Check {
@@ -519,6 +546,7 @@ const hcCheck: Check = {
 };
 
 const rtkCheck = checkRtkIntegration(localCfg.integrations?.rtk, declined);
+const nvidiaProxyCheck = await checkNvidiaProxy(localCfg, declined);
 
 // ── Output ────────────────────────────────────────────────────────────────
 
@@ -534,7 +562,7 @@ const legacyCore = Object.fromEntries(Object.entries(coreClis).map(([k, v]) => [
 const legacyOptional = Object.fromEntries(Object.entries(optionalClis).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
 const legacyHarnesses = Object.fromEntries(Object.entries(harnesses).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
 const checks = [
-  ...Object.values(coreClis), ...Object.values(optionalClis), ...Object.values(harnesses), hcCheck, rtkCheck, ...Object.values(setup),
+  ...Object.values(coreClis), ...Object.values(optionalClis), ...Object.values(harnesses), hcCheck, rtkCheck, nvidiaProxyCheck, ...Object.values(setup),
 ];
 
 const statusPayload = {
@@ -557,7 +585,10 @@ const statusPayload = {
     runtime: herdrProbe.runtime,
     available: herdrProbe.available,
     healthy: herdrProbe.healthy,
-    reason: herdrProbe.reason ?? null,
+  },
+  nvidiaProxy: {
+    state: nvidiaProxyCheck.state,
+    detail: nvidiaProxyCheck.detail,
   },
   rtk: {
     state: rtkCheck.integrationState ?? null,
@@ -594,6 +625,7 @@ if (jsonOutput) {
   console.log('\nOptional Integrations');
   console.log(`  [${legacyStatus(hcCheck).padEnd(8)}] ${'hc'.padEnd(24)} ${hcCheck.detail}`);
   console.log(`  [${legacyStatus(rtkCheck).padEnd(8)}] ${'rtk'.padEnd(24)} ${rtkCheck.detail}`);
+  console.log(`  [${legacyStatus(nvidiaProxyCheck).padEnd(8)}] ${'nvidia-proxy'.padEnd(24)} ${nvidiaProxyCheck.detail}`);
   printSection('Setup', setup);
   const missingHints = checks.filter((c) => typeof c.installHint === 'string' && c.installHint.length > 0);
   if (missingHints.length > 0) {
