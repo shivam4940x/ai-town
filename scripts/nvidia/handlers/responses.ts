@@ -1,5 +1,6 @@
 import {
   DEFAULT_MODEL,
+  resolveRequestedModel,
   callNimChat,
   sseResponse,
   textFromContent,
@@ -10,7 +11,7 @@ import {
 
 export async function handleResponses(req: Request): Promise<Response> {
   const body = (await req.json()) as Record<string, any>;
-  const model = body.model || DEFAULT_MODEL;
+  const model = resolveRequestedModel(body.model);
   const messages: Array<Record<string, any>> = [];
   if (body.instructions) messages.push({ role: 'system', content: String(body.instructions) });
 

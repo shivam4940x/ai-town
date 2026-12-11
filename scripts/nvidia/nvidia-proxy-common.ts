@@ -43,7 +43,40 @@ export const DEFAULT_MODEL =
   rootEnv.NVIDIA_DEFAULT_MODEL ||
   agentEnv.NVIDIA_DEFAULT_MODEL ||
   'moonshotai/kimi-k3.1-pro';
+export const FAST_MODEL =
+  process.env.NVIDIA_FAST_MODEL ||
+  rootEnv.NVIDIA_FAST_MODEL ||
+  agentEnv.NVIDIA_FAST_MODEL ||
+  'nvidia/nemotron-3.5-lightning-30b-a3b';
 export const PORT = Number(process.env.NVIDIA_PROXY_PORT || rootEnv.NVIDIA_PROXY_PORT || agentEnv.NVIDIA_PROXY_PORT || 4000);
+
+function loadModelAliases(): Map<string, string> {
+  const map = new Map<string, string>();
+  try {
+    const modelsPath = path.join(ROOT_DIR, 'configs', 'nvidia-models.json');
+    if (!fs.existsSync(modelsPath)) return map;
+    const data = JSON.parse(fs.readFileSync(modelsPath, 'utf8'));
+    for (const m of data?.models || []) {
+      if (m?.alias && m?.id) map.set(String(m.alias).toLowerCase(), String(m.id));
+    }
+  } catch {
+    // ignore invalid models file
+  }
+  return map;
+}
+
+const MODEL_ALIASES = loadModelAliases();
+
+/** Resolve model aliases (e.g. `lightning`, `kimi`) and Claude tier names (`haiku` -> FAST_MODEL). */
+export function resolveRequestedModel(requested?: string): string {
+  const raw = (requested || '').trim();
+  if (!raw) return DEFAULT_MODEL;
+  const lower = raw.toLowerCase();
+  if (MODEL_ALIASES.has(lower)) return MODEL_ALIASES.get(lower)!;
+  if (lower.startsWith('claude') && lower.includes('haiku')) return FAST_MODEL;
+  if (lower.startsWith('claude')) return DEFAULT_MODEL;
+  return raw;
+}
 export const PROXY_LOG_FILE = process.env.NVIDIA_PROXY_LOG_FILE || path.join(ROOT_DIR, 'proxy.log');
 
 export function writeProxyLog(level: 'info' | 'error', msg: string): void {

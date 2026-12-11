@@ -72,7 +72,7 @@ export function resolveOptConfig(override?: Partial<OptConfig>): OptConfig {
     toolMaxChars: override?.toolMaxChars ?? Number(process.env.NVIDIA_TOOL_MAX_CHARS || (aggressive ? 900 : 1600)),
     toolDescMaxChars:
       override?.toolDescMaxChars ?? Number(process.env.NVIDIA_TOOL_DESC_MAX_CHARS || (aggressive ? 120 : 240)),
-    maxInputTokens: override?.maxInputTokens ?? Number(process.env.NVIDIA_MAX_INPUT_TOKENS || 96000),
+    maxInputTokens: override?.maxInputTokens ?? Number(process.env.NVIDIA_MAX_INPUT_TOKENS || 48000),
     toolAllowlist: override?.toolAllowlist ?? parseCsvEnv(process.env.NVIDIA_TOOL_ALLOWLIST),
     toolBlocklist: override?.toolBlocklist ?? parseCsvEnv(process.env.NVIDIA_TOOL_BLOCKLIST),
   };

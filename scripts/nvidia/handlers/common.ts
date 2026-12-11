@@ -1,7 +1,14 @@
-import { UPSTREAM_BASE, DEFAULT_MODEL, NVIDIA_API_KEY, writeProxyLog } from '../nvidia-proxy-common.js';
+import {
+  UPSTREAM_BASE,
+  DEFAULT_MODEL,
+  NVIDIA_API_KEY,
+  writeProxyLog,
+  resolveRequestedModel,
+} from '../nvidia-proxy-common.js';
 import { optimizeChatPayload, type OptConfig } from '../optimizer.js';
+import { executeWithRateLimitAndFallback } from '../rate-limit.js';
 
-export { DEFAULT_MODEL };
+export { DEFAULT_MODEL, resolveRequestedModel };
 
 export function optOverrideFromRequest(req: Request): Partial<OptConfig> | undefined {
   const hdr = req.headers.get('x-nvidia-opt')?.toLowerCase();
@@ -72,17 +79,20 @@ export async function callNimChat(
       `[opt] model=${model} mode=${metrics.mode} chars=${metrics.charsIn}->${metrics.charsOut} saved=${metrics.savedChars} est_tok=${metrics.estTokensIn}->${metrics.estTokensOut} dropped=${metrics.droppedGroups}`
     );
   }
-  const payload: Record<string, any> = { model, messages: optMessages, stream: false };
-  if (optTools && optTools.length > 0) payload.tools = optTools;
-  if (toolChoice !== undefined) payload.tool_choice = toolChoice;
-  return fetch(`${UPSTREAM_BASE}/chat/completions`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${NVIDIA_API_KEY}`,
-    },
-    body: JSON.stringify(payload),
+  const { response } = await executeWithRateLimitAndFallback(model, (activeModel) => {
+    const payload: Record<string, any> = { model: activeModel, messages: optMessages, stream: false };
+    if (optTools && optTools.length > 0) payload.tools = optTools;
+    if (toolChoice !== undefined) payload.tool_choice = toolChoice;
+    return fetch(`${UPSTREAM_BASE}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${NVIDIA_API_KEY}`,
+      },
+      body: JSON.stringify(payload),
+    });
   });
+  return response;
 }
 
 export function parseNimToolCalls(content: string): any[] {

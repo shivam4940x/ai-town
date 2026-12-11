@@ -5,7 +5,8 @@ import {
   resetOptimizerStats,
   estimateTokens,
 } from '../scripts/nvidia/optimizer.js';
-import { logErrorResponse } from '../scripts/nvidia/nvidia-proxy-common.js';
+import { logErrorResponse, resolveRequestedModel, DEFAULT_MODEL, FAST_MODEL } from '../scripts/nvidia/nvidia-proxy-common.js';
+import { executeWithRateLimitAndFallback } from '../scripts/nvidia/rate-limit.js';
 
 describe('nvidia proxy optimizer', () => {
   beforeEach(() => {
@@ -122,5 +123,30 @@ describe('nvidia proxy optimizer', () => {
     expect(logs[0]).toContain('status=302 POST /v1/chat/completions (10ms) body=moved');
     expect(logs[1]).toContain('status=400 POST /v1/chat/completions (12ms) body=bad request');
     expect(logs[2]).toContain('status=502 POST /v1/chat/completions (25ms) body=upstream err');
+  });
+
+  test('resolves model aliases and routes claude-haiku to FAST_MODEL', () => {
+    expect(resolveRequestedModel('claude-3-5-haiku-20241022')).toBe(FAST_MODEL);
+    expect(resolveRequestedModel('claude-sonnet-4-20250514')).toBe(DEFAULT_MODEL);
+    expect(resolveRequestedModel('lightning')).toBe('nvidia/nemotron-3.5-lightning-30b-a3b');
+    expect(resolveRequestedModel('kimi')).toBe('moonshotai/kimi-k3.1-pro');
+    expect(resolveRequestedModel('minimaxai/minimax-m3.1-flash')).toBe('minimaxai/minimax-m3.1-flash');
+  });
+
+  test('retries 429 with backoff and falls back across multiple models', async () => {
+    const calls: string[] = [];
+    const res = await executeWithRateLimitAndFallback(
+      'model-primary',
+      async (model) => {
+        calls.push(model);
+        if (model === 'model-primary') return new Response('rate limit', { status: 429 });
+        return new Response('ok', { status: 200 });
+      },
+      { maxConcurrent: 1, minIntervalMs: 0, maxRetries: 1, baseBackoffMs: 10, fallbackModels: ['model-fallback'] }
+    );
+
+    expect(res.response.status).toBe(200);
+    expect(res.model).toBe('model-fallback');
+    expect(calls).toEqual(['model-primary', 'model-primary', 'model-fallback']);
   });
 });
