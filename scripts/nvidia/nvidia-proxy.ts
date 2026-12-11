@@ -3,6 +3,7 @@ import { handleResponses } from './handlers/responses.js';
 import { handleMessages } from './handlers/messages.js';
 import { handleChatCompletions } from './handlers/chat.js';
 import { handleModels } from './handlers/models.js';
+import { getOptimizerStats } from './optimizer.js';
 
 assertApiKey();
 
@@ -13,9 +14,13 @@ Bun.serve({
     const url = new URL(req.url);
     const pathname = url.pathname;
 
-    // Health check
+    // Health check & optimizer stats
     const health = await handleHealth(req);
     if (health) return health;
+
+    if (req.method === 'GET' && pathname === '/v1/stats') {
+      return Response.json(getOptimizerStats());
+    }
 
     if (req.method === 'POST' && pathname === '/v1/responses') {
       return handleResponses(req);

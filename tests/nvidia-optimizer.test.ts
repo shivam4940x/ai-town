@@ -1,0 +1,110 @@
+import { describe, expect, test, beforeEach } from 'bun:test';
+import {
+  optimizeChatPayload,
+  getOptimizerStats,
+  resetOptimizerStats,
+  estimateTokens,
+} from '../scripts/nvidia/optimizer.js';
+
+describe('nvidia proxy optimizer', () => {
+  beforeEach(() => {
+    resetOptimizerStats();
+  });
+
+  test('bypasses optimization when mode is off', () => {
+    const msgs = [
+      { role: 'system', content: 'sys\n\n\n\nrule' },
+      { role: 'user', content: 'hi' },
+    ];
+    const res = optimizeChatPayload(msgs, undefined, { mode: 'off' });
+    expect(res.metrics.bypassed).toBe(true);
+    expect(res.messages).toEqual(msgs);
+    expect(getOptimizerStats().bypassed).toBe(1);
+  });
+
+  test('deduplicates identical system messages and preserves code blocks', () => {
+    const msgs = [
+      { role: 'system', content: 'Rule 1\n\n\n\nRule 2' },
+      { role: 'system', content: 'Rule 1\n\nRule 2' },
+      { role: 'user', content: 'hello\n\n\n\n```ts\nconst a = 1;\n\n\nconst b = 2;\n```' },
+      { role: 'assistant', content: 'ok' },
+    ];
+    const res = optimizeChatPayload(msgs, undefined, { keepRecentTurns: 1 });
+    expect(res.messages.filter((m) => m.role === 'system')).toHaveLength(1);
+    expect(res.messages[0]?.content).toBe('Rule 1\n\nRule 2');
+    // Code block internal blank lines preserved, outer collapsed
+    expect(res.messages[1]?.content).toContain('const a = 1;\n\n\nconst b = 2;');
+    expect(res.messages[1]?.content).not.toContain('hello\n\n\n\n');
+  });
+
+  test('compacts old tool outputs, strips ANSI, deduplicates repeats, keeps recent turns intact', () => {
+    const big = `\x1b[32mOK\x1b[0m\n${'line\n'.repeat(500)}`;
+    const recentBig = 'RECENT_EXACT_OUTPUT_'.repeat(150);
+    const msgs = [
+      { role: 'assistant', content: null, tool_calls: [{ id: 'c1', type: 'function', function: { name: 'read', arguments: '{}' } }] },
+      { role: 'tool', tool_call_id: 'c1', content: big },
+      { role: 'assistant', content: null, tool_calls: [{ id: 'c2', type: 'function', function: { name: 'read', arguments: '{}' } }] },
+      { role: 'tool', tool_call_id: 'c2', content: big },
+      { role: 'assistant', content: null, tool_calls: [{ id: 'c3', type: 'function', function: { name: 'read', arguments: '{}' } }] },
+      { role: 'tool', tool_call_id: 'c3', content: recentBig },
+    ];
+
+    const res = optimizeChatPayload(msgs, undefined, { keepRecentTurns: 1, toolMaxChars: 400 });
+    expect(res.messages[1]?.content).not.toContain('\x1b[');
+    expect(res.messages[1]?.content.length).toBeLessThanOrEqual(420);
+    expect(res.messages[1]?.content).toContain('truncated');
+    expect(res.messages[3]?.content).toContain('duplicate of earlier tool output c1');
+    expect(res.messages[5]?.content).toBe(recentBig);
+    expect(res.metrics.dedupedToolOutputs).toBe(1);
+  });
+
+  test('slims tool descriptions and removes examples/$comment while preserving schema', () => {
+    const tools = [
+      {
+        type: 'function',
+        function: {
+          name: 'read_file',
+          description: 'Read a file from disk. ' + 'Extra verbose explanation. '.repeat(20),
+          parameters: {
+            type: 'object',
+            $comment: 'internal note',
+            examples: [{ path: '/a' }],
+            properties: {
+              path: { type: 'string', examples: ['/tmp/x'] },
+            },
+            required: ['path'],
+          },
+        },
+      },
+      {
+        type: 'function',
+        function: { name: 'blocked_tool', description: 'Should be filtered' },
+      },
+    ];
+
+    const res = optimizeChatPayload([{ role: 'user', content: 'hi' }], tools, {
+      toolDescMaxChars: 60,
+      toolBlocklist: ['blocked_tool'],
+    });
+    expect(res.tools).toHaveLength(1);
+    expect(res.tools?.[0]?.function.description).toBe('Read a file from disk.');
+    expect(res.tools?.[0]?.function.parameters.$comment).toBeUndefined();
+    expect(res.tools?.[0]?.function.parameters.examples).toBeUndefined();
+    expect(res.tools?.[0]?.function.parameters.properties.path.examples).toBeUndefined();
+    expect(res.tools?.[0]?.function.parameters.required).toEqual(['path']);
+  });
+
+  test('drops oldest atomic tool-call groups when exceeding token budget without orphaning tool messages', () => {
+    const msgs = [
+      { role: 'system', content: 'system prompt' },
+      { role: 'assistant', content: null, tool_calls: [{ id: 'old1', type: 'function', function: { name: 'a', arguments: '{}' } }] },
+      { role: 'tool', tool_call_id: 'old1', content: 'A'.repeat(2000) },
+      { role: 'user', content: 'latest question' },
+    ];
+    const latestTokens = estimateTokens([msgs[0]!, msgs[3]!]);
+    const res = optimizeChatPayload(msgs, undefined, { maxInputTokens: latestTokens + 20 });
+
+    expect(res.metrics.droppedGroups).toBe(1);
+    expect(res.messages.map((m) => m.role)).toEqual(['system', 'user']);
+  });
+});

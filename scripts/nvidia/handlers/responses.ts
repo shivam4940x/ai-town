@@ -5,6 +5,7 @@ import {
   textFromContent,
   toOpenAiToolsFromResponses,
   parseNimToolCalls,
+  optOverrideFromRequest,
 } from './common.js';
 
 export async function handleResponses(req: Request): Promise<Response> {
@@ -44,7 +45,7 @@ export async function handleResponses(req: Request): Promise<Response> {
   }
 
   const tools = toOpenAiToolsFromResponses(body.tools);
-  const upstream = await callNimChat(model, messages, tools, body.tool_choice);
+  const upstream = await callNimChat(model, messages, tools, body.tool_choice, optOverrideFromRequest(req));
   const data = (await upstream.json()) as any;
   if (!upstream.ok) return Response.json(data, { status: upstream.status });
 

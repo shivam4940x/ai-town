@@ -5,6 +5,7 @@ import {
   textFromContent,
   toOpenAiToolsFromAnthropic,
   parseNimToolCalls,
+  optOverrideFromRequest,
 } from './common.js';
 
 export async function handleMessages(req: Request): Promise<Response> {
@@ -51,7 +52,7 @@ export async function handleMessages(req: Request): Promise<Response> {
   }
 
   const tools = toOpenAiToolsFromAnthropic(body.tools);
-  const upstream = await callNimChat(model, messages, tools);
+  const upstream = await callNimChat(model, messages, tools, undefined, optOverrideFromRequest(req));
   const data = (await upstream.json()) as any;
   if (!upstream.ok) return Response.json(data, { status: upstream.status });
 

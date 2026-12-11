@@ -1,6 +1,15 @@
 import { UPSTREAM_BASE, DEFAULT_MODEL, NVIDIA_API_KEY } from '../nvidia-proxy-common.js';
+import { optimizeChatPayload, type OptConfig } from '../optimizer.js';
 
 export { DEFAULT_MODEL };
+
+export function optOverrideFromRequest(req: Request): Partial<OptConfig> | undefined {
+  const hdr = req.headers.get('x-nvidia-opt')?.toLowerCase();
+  if (hdr === 'off' || hdr === 'safe' || hdr === 'aggressive') {
+    return { mode: hdr };
+  }
+  return undefined;
+}
 
 export function sseResponse(body: string): Response {
   return new Response(body, {
@@ -53,10 +62,17 @@ export async function callNimChat(
   model: string,
   messages: Array<Record<string, any>>,
   tools?: Array<Record<string, any>>,
-  toolChoice?: any
+  toolChoice?: any,
+  optOverride?: Partial<OptConfig>
 ): Promise<Response> {
-  const payload: Record<string, any> = { model, messages, stream: false };
-  if (tools && tools.length > 0) payload.tools = tools;
+  const { messages: optMessages, tools: optTools, metrics } = optimizeChatPayload(messages, tools, optOverride);
+  if (process.env.NVIDIA_OPT_DEBUG === '1' || metrics.savedChars > 0 || metrics.droppedGroups > 0) {
+    console.log(
+      `[opt] model=${model} mode=${metrics.mode} chars=${metrics.charsIn}->${metrics.charsOut} saved=${metrics.savedChars} est_tok=${metrics.estTokensIn}->${metrics.estTokensOut} dropped=${metrics.droppedGroups}`
+    );
+  }
+  const payload: Record<string, any> = { model, messages: optMessages, stream: false };
+  if (optTools && optTools.length > 0) payload.tools = optTools;
   if (toolChoice !== undefined) payload.tool_choice = toolChoice;
   return fetch(`${UPSTREAM_BASE}/chat/completions`, {
     method: 'POST',
