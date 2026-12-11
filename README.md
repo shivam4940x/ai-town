@@ -75,7 +75,7 @@ Example role assignment (using Claude Code as Master and OpenCode as Builder):
 - [`rules-and-guidelines.md`](./rules-and-guidelines.md) — Complete town charter, roles & permissions matrix, guardrails, and verification rules
 - [`configs/`](./configs/) — Portable harness config templates, including sanitized [`preference-templates/`](./configs/preference-templates/) (optional tools are skipped if not installed)
 - `.personal/` — Gitignored device-local config, user preferences, and generated personal context
-- [`mcp/mcp.json`](./mcp/mcp.json) — Shared MCP server template (`agent-memory`, `context7`, `caveman`)
+- [`mcp/mcp.json`](./mcp/mcp.json) — Shared MCP server template (`agent-memory`, `context7`, `caveman`, `agent-browser`)
 - [`skills/`](./skills/) — Shared agent skills (linked at `.agents/skills`)
 - [`memory/`](./memory/README.md) — Shared memory: project facts (`memory/projects/*`, gitignored except [`_example/`](./memory/projects/_example/README.md)), town lessons (`memory/town/`), and the shared `agent-memory-db/` (gitignored)
 - [`scripts/`](./scripts/) — town automation: `cli/` entry points, `lib/` shared modules, `nvidia/` proxy, and `adapters/` runtime adapters; see [scripts/README.md](./scripts/README.md)
