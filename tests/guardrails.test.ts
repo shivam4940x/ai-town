@@ -841,7 +841,7 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
       hooks: {
         PreToolUse: [
           { matcher: 'Bash', hooks: [{ type: 'command', command: 'powershell rtk-hook.ps1' }] },
-          { matcher: 'Write', hooks: [{ type: 'command', command: 'bun old/scripts/cli/guard.ts pre-tool' }] },
+          { matcher: 'Write', hooks: [{ type: 'command', command: 'bun scripts/cli/guard.ts pre-tool' }] },
         ],
         SessionStart: [{ hooks: [{ type: 'command', command: 'powershell herdr-agent-state.ps1' }] }],
       },
@@ -857,7 +857,7 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
     assert.equal(isAiTownGuardHook(once.hooks?.SessionStart?.[1]?.hooks?.[0]?.command), true);
     assert.match(once.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command ?? '', /rtk-hook\.ps1/);
     assert.equal(
-      once.hooks?.PreToolUse?.some((entry) => entry.hooks.some((h) => h.command.includes('old/scripts/cli/guard.ts'))),
+      once.hooks?.PreToolUse?.some((entry) => entry.hooks.some((h) => h.command.includes('scripts/cli/guard.ts'))),
       false,
     );
     assert.equal(
