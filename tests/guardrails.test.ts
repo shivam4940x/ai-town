@@ -1537,17 +1537,17 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
 
   it('normalizeMcpServersForPlatform unwraps cmd.exe /c on non-Windows and preserves it on Windows', () => {
     const servers = {
-      playwright: { command: 'cmd.exe', args: ['/c', 'npx', '-y', '@playwright/mcp@0.0.69'] },
+      'agent-browser': { command: 'cmd.exe', args: ['/c', 'agent-browser', 'mcp'] },
       caveman: { command: 'cmd.exe', args: ['/c', '/home/user\\.caveman\\bin\\caveman-mcp'] },
     };
     const linux = normalizeMcpServersForPlatform(servers, 'linux');
-    assert.equal(linux.playwright.command, 'npx');
-    assert.deepEqual(linux.playwright.args, ['-y', '@playwright/mcp@0.0.69']);
+    assert.equal(linux['agent-browser'].command, 'agent-browser');
+    assert.deepEqual(linux['agent-browser'].args, ['mcp']);
     assert.equal(linux.caveman.command, '/home/user/.caveman/bin/caveman-mcp');
     assert.deepEqual(linux.caveman.args, []);
 
     const win = normalizeMcpServersForPlatform(servers, 'win32');
-    assert.equal(win.playwright.command, 'cmd.exe');
+    assert.equal(win['agent-browser'].command, 'cmd.exe');
   });
 });
 

@@ -13,17 +13,9 @@
       "command": "cmd.exe",
       "args": ["/c", "{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}"]
     },
-    "playwright": {
-      "command": "cmd.exe",
-      "args": [
-        "/c",
-        "npx",
-        "-y",
-        "@playwright/mcp@0.0.69",
-        "--headless",
-        "--isolated",
-        "--browser=chromium"
-      ]
+    "agent-browser": {
+      "command": "agent-browser",
+      "args": ["mcp", "--tools", "core"]
     }
   }
 }

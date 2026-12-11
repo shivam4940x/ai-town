@@ -14,7 +14,7 @@ Platform-verified installation commands from each tool's official source. Run `b
 | Tool | Purpose | Windows | macOS / Linux | Official Origin |
 | :--- | :--- | :--- | :--- | :--- |
 | **Herdr (`herdr` / `hc`)** | Terminal workspace & multi-agent pane orchestration (falls back to shell if absent) | Download installer from `herdr.dev` | Download installer from `herdr.dev` | [herdr.dev](https://herdr.dev) |
-| **Node.js & npx** | Required for `npm`-based harnesses and `@playwright/mcp` | `winget install OpenJS.NodeJS.LTS` | `brew install node` or `nvm install --lts` | [nodejs.org](https://nodejs.org) |
+| **Node.js & npx** | Required for `npm`-based harnesses and installing `agent-browser` | `winget install OpenJS.NodeJS.LTS` | `brew install node` or `nvm install --lts` | [nodejs.org](https://nodejs.org) |
 | **RTK (`rtk`)** | Optional CLI output compression (`rtk init -g` to register hooks) | `winget install rtk-ai.rtk` | `brew install rtk` | [github.com/rtk-ai/rtk](https://github.com/rtk-ai/rtk) |
 
 ## 3. Supported AI Harnesses (Install >= 1)
@@ -34,7 +34,7 @@ AI Town has zero lock-in: install any harness you want as `master` (Coordinator/
 ## 4. MCP Servers (`mcp/mcp.json`)
 
 - **`agent-memory-mcp`**: Shared LanceDB memory server (`MEMORY_DB_PATH={{AI_TOWN_ROOT}}/memory/agent-memory-db`). Ensure `agent-memory-mcp` is on `PATH`.
-- **Playwright MCP**: Runs automatically via `npx -y @playwright/mcp@0.0.69` when Node.js/`npx` is installed.
+- **agent-browser**: Browser automation CLI and MCP server (`agent-browser mcp`, core tools). Install globally with `npm install -g agent-browser`, run `agent-browser install` for Chrome, and confirm `agent-browser doctor` passes. The town template wires it into `mcp/mcp.json` as `agent-browser` -> `agent-browser mcp --tools core`.
 - **Context7**: Remote HTTP MCP (`https://mcp.context7.com/mcp`) — no local install required.
 
 ## 5. Post-Install Setup & Verification

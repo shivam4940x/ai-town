@@ -392,7 +392,7 @@ describe('RTK config sync', () => {
 });
 
 describe('Hermes MCP config sync', () => {
-  it('renders mcp_servers YAML including playwright and MEMORY_DB_PATH into ~/.hermes/config.yaml and stays clean on --check', () => {
+  it('renders mcp_servers YAML including agent-browser and MEMORY_DB_PATH into ~/.hermes/config.yaml and stays clean on --check', () => {
     const root = createFakeRepo();
     const homeDir = makeTempDir();
     const userDir = makeTempDir();
@@ -417,7 +417,7 @@ describe('Hermes MCP config sync', () => {
     const hermesConfig = fs.readFileSync(hermesConfigPath, 'utf8');
     assert.doesNotMatch(hermesConfig, /^mcp:\s*$/m);
     assert.match(hermesConfig, /^mcp_servers:/m);
-    assert.match(hermesConfig, /^  playwright:\r?\n    command: "cmd\.exe"\r?\n    args: \["\/c","npx","-y","@playwright\/mcp@0\.0\.69","--headless","--isolated","--browser=chromium"\]/m);
+    assert.match(hermesConfig, /^  agent-browser:\r?\n    command: "agent-browser"\r?\n    args: \["mcp","--tools","core"\]/m);
     assert.match(hermesConfig, /MEMORY_DB_PATH:/);
     assert.ok(hermesConfig.includes(JSON.stringify(path.join(root, 'memory', 'agent-memory-db'))));
 
