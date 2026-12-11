@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
-import ts from 'typescript';
+import { transpileScript } from './transpile.mjs';
 
 const source = readFileSync(new URL('../src/components/Explainer.astro', import.meta.url), 'utf8');
-const script = ts.transpile(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
+const script = transpileScript(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
 
 test('explainer embeds no YouTube player before the visitor clicks play', () => {
   assert.doesNotMatch(source.split('<script>')[0], /<iframe/i);
