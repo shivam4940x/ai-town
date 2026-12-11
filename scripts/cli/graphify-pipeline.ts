@@ -666,4 +666,4 @@ export async function runGraphifyPipeline(config: GraphifyConfig): Promise<void>
   console.log("Graph complete. Outputs in graphify-out/");
 }
 
-export { GraphifyConfig };
+export type { GraphifyConfig };

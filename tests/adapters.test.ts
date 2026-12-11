@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, it } from 'bun:test';
-import { DEFAULT_INTEGRATIONS, getRootDir, loadLocalConfig } from '../scripts/common.js';
+import { DEFAULT_INTEGRATIONS, getRootDir, loadLocalConfig } from '../scripts/lib/common.js';
 import { createContextProvider } from '../scripts/adapters/context-provider.js';
 import { createRuntimeAdapter } from '../scripts/adapters/runtime-adapter.js';
 

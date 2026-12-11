@@ -7,24 +7,24 @@ Portable multi-agent orchestration hub unifying configs, skills, MCP servers, pl
 - **Core Infrastructure:** `bun`, `hc` (Herdr), `git`, `node`, and `npx`
 - **Supported Harnesses (Pick Any):** `agy` (Antigravity), `opencode` (OpenCode), `kilo` (Kilo), `pi` (Pi), `hermes` (Hermes), `claude` (Claude Code), and `kiro` (Kiro)
 - **Zero Lock-In:** No single harness is mandatory — choose **any installed harness** as your `master` (Coordinator/Lead), such as `claude`, `opencode`, `agy`, `kilo`, `pi`, or `hermes`.
-- **Missing Tools?** See the [Installation Guide](./docs/INSTALLATION.md) (or run `bun scripts/doctor.ts` for per-tool install commands).
+- **Missing Tools?** See the [Installation Guide](./docs/INSTALLATION.md) (or run `bun scripts/cli/doctor.ts` for per-tool install commands).
 
 ## Quickstart
 
 ```sh
 git clone <repo-url> ai-town
 cd ai-town
-bun scripts/bootstrap.ts
+bun scripts/cli/bootstrap.ts
 # optional flags for non-interactive or quick setup:
-bun scripts/bootstrap.ts --master claude --role opencode=builder --projects-root ~/Projects
+bun scripts/cli/bootstrap.ts --master claude --role opencode=builder --projects-root ~/Projects
 # skip prompts with defaults:
-bun scripts/bootstrap.ts --yes
+bun scripts/cli/bootstrap.ts --yes
 ```
 
 1. **`bootstrap.ts`** detects the repo root and writes `.env` (`AI_TOWN_ROOT=...`, see [`.env.example`](./.env.example)), runs an interactive setup wizard in a terminal (or accepts `--projects-root`, `--master`, `--role <harness>=<role>`, `--configure`, `--yes`) to let you choose which harnesses to keep, which harness is `master`, worker roles, and personalizations in `.personal/local.config.json`, initializes gitignored runtime directories (`temp/`, `sessions/pi/`, `memory/agent-memory-db/`), links `.agents/skills` → `skills/`, renders configs via `sync-configs.ts`, and runs `doctor.ts`.
-2. **Configure `master`, roles & personalizations:** By default, **no harness has an assigned role** (`"roles": {}` in `.personal/local.config.json`). Open **any installed harness** (or pass `--master <harness>` to `bootstrap.ts`) to configure which harness is `master`, assign worker roles (`builder`, `scout`, `ops`), and set personalizations (`defaultBranch`, `commitStyle`, `preferredSkills`, custom notes), then run `bun scripts/sync-configs.ts` and `bun scripts/doctor.ts` (or `bun run sync` / `bun run doctor`).
+2. **Configure `master`, roles & personalizations:** By default, **no harness has an assigned role** (`"roles": {}` in `.personal/local.config.json`). Open **any installed harness** (or pass `--master <harness>` to `bootstrap.ts`) to configure which harness is `master`, assign worker roles (`builder`, `scout`, `ops`), and set personalizations (`defaultBranch`, `commitStyle`, `preferredSkills`, custom notes), then run `bun scripts/cli/sync-configs.ts` and `bun scripts/cli/doctor.ts` (or `bun run sync` / `bun run doctor`).
 3. **`doctor.ts`** checks core CLIs, installed harnesses, `.env`, `master & roles` configuration, and config sync health, then writes `temp/device-status.json`.
-4. **`sync-configs.ts`** renders `{{AI_TOWN_ROOT}}`, `{{HOME}}`, `{{PROJECTS_ROOT}}`, and `{{EXE_EXT}}` into each installed harness's home config directory and adjusts permissions to match the roles configured in `.personal/local.config.json`. Run `bun scripts/sync-configs.ts --check` (or `bun run check`) to verify no drift.
+4. **`sync-configs.ts`** renders `{{AI_TOWN_ROOT}}`, `{{HOME}}`, `{{PROJECTS_ROOT}}`, and `{{EXE_EXT}}` into each installed harness's home config directory and adjusts permissions to match the roles configured in `.personal/local.config.json`. Run `bun scripts/cli/sync-configs.ts --check` (or `bun run check`) to verify no drift.
 
 ## Local Environment & Configuration
 
@@ -64,9 +64,9 @@ Example role assignment (using Claude Code as Master and OpenCode as Builder):
 [RTK](https://github.com/rtk-ai/rtk) is an optional external CLI that compresses command output before it reaches an agent. ai-town never requires it: agents use native commands when RTK is missing or when `.personal/local.config.json` sets `integrations.rtk.enabled` to `false`.
 
 - **Install:** `winget install rtk-ai.rtk` (Windows), `brew install rtk` (macOS/Linux), or the upstream `install.sh`.
-- **Town config:** canonical settings live in [`configs/rtk/config.toml`](./configs/rtk/config.toml) and are synced to the OS config path by `bun scripts/sync-configs.ts` unless `integrations.rtk.enabled` is `false`.
+- **Town config:** canonical settings live in [`configs/rtk/config.toml`](./configs/rtk/config.toml) and are synced to the OS config path by `bun scripts/cli/sync-configs.ts` unless `integrations.rtk.enabled` is `false`.
 - **Register the hook:** `rtk init -g --opencode` for OpenCode, `rtk init -g` for Claude Code, or `rtk init -g --agent <name>` for other supported harnesses.
-- **Verify:** `bun scripts/doctor.ts` reports an optional `rtk` check; `rtk gain` shows measured savings.
+- **Verify:** `bun scripts/cli/doctor.ts` reports an optional `rtk` check; `rtk gain` shows measured savings.
 - **Use:** normal commands are rewritten automatically when the hook is active. `rtk bypass <cmd>` returns raw output for a single command; `RTK_DISABLED=1` disables rewriting for a session.
 
 ## Layout & Privacy Boundaries
@@ -78,7 +78,7 @@ Example role assignment (using Claude Code as Master and OpenCode as Builder):
 - [`mcp/mcp.json`](./mcp/mcp.json) — Shared MCP server template (`agent-memory`, `context7`, `caveman`)
 - [`skills/`](./skills/) — Shared agent skills (linked at `.agents/skills`)
 - [`memory/`](./memory/README.md) — Shared memory: project facts (`memory/projects/*`, gitignored except [`_example/`](./memory/projects/_example/README.md)), town lessons (`memory/town/`), and the shared `agent-memory-db/` (gitignored)
-- [`scripts/`](./scripts/) — `bootstrap.ts`, `sync-configs.ts`, `doctor.ts`, and `common.ts`
+- [`scripts/`](./scripts/) — town automation: `cli/` entry points, `lib/` shared modules, `nvidia/` proxy, and `adapters/` runtime adapters; see [scripts/README.md](./scripts/README.md)
 - `temp/` — Ephemeral task briefs (`tasks/`), reports (`reports/`), saved responses (`responses/`), and `device-status.json` (gitignored)
 
 ## License

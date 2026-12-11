@@ -2,9 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getRootDir, normalizePathForCompare } from './common.js';
-import { appendEvent } from './event-log.js';
-import { readJsonQuarantine, withLock, writeJson } from './lib/state-store.js';
+import { getRootDir, normalizePathForCompare } from '../lib/common.js';
+import { appendEvent } from '../lib/event-log.js';
+import { readJsonQuarantine, withLock, writeJson } from '../lib/state-store.js';
 
 export interface VerifyCommandResult {
   cmd: string;

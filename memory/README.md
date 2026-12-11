@@ -27,9 +27,9 @@ Project memory holds **facts**. Town memory holds **lessons and improvements**. 
 
 **Path:** `<AI_TOWN_ROOT>/.personal/preferences/` (default) or `$AI_TOWN_USER_DIR/preferences/`
 
-Loaded by `scripts/adapters/context-provider.ts` → rendered to `.personal/context/personal-context.md` by `bun scripts/sync-configs.ts`.
+Loaded by `scripts/adapters/context-provider.ts` → rendered to `.personal/context/personal-context.md` by `bun scripts/cli/sync-configs.ts`.
 
-**Files (sanitized tracked templates in `configs/preference-templates/`, scaffolded by `bun scripts/bootstrap.ts` into `.personal/preferences/` without overwriting existing user files):**
+**Files (sanitized tracked templates in `configs/preference-templates/`, scaffolded by `bun scripts/cli/bootstrap.ts` into `.personal/preferences/` without overwriting existing user files):**
 - `IDENTITY.md` — Name, role, working style
 - `DA_IDENTITY.md` — Digital assistant persona, voice, boundaries
 - `PRINCIPAL_IDENTITY.md` — Principal goals, strengths, constraints
@@ -81,7 +81,7 @@ stale_after_days: 30
 
 **When using the shared `agent-memory-db/`:** Always tag every `store` call with `project:<name>` and filter `search` by `tags: ["project:<name>"]` to prevent cross-project contamination. Lessons still land in town memory first.
 
-**Reading project context:** `bun scripts/project-context.ts --project <name>` prints a read-only projection of only that project's `README.md` and `notes.md`, plus the exact `project:<name>` lookup instruction. It rejects invalid names and any symlink/path escape, flags stale or invalid freshness metadata, and bounds output size. A missing project folder is not an error: the CLI prints a no-memory projection and exits 0. Freshness warnings are emitted once in the Markdown/JSON stdout payload (stderr is reserved for actual errors). Task briefs must include only this output - never personal preferences or neighboring project notes.
+**Reading project context:** `bun scripts/cli/project-context.ts --project <name>` prints a read-only projection of only that project's `README.md` and `notes.md`, plus the exact `project:<name>` lookup instruction. It rejects invalid names and any symlink/path escape, flags stale or invalid freshness metadata, and bounds output size. A missing project folder is not an error: the CLI prints a no-memory projection and exits 0. Freshness warnings are emitted once in the Markdown/JSON stdout payload (stderr is reserved for actual errors). Task briefs must include only this output - never personal preferences or neighboring project notes.
 
 **Strict recall for task briefs:** add `--strict-freshness`. Existing files whose freshness is stale, invalid, or missing are marked omitted and their content is withheld from both Markdown and JSON; fresh files remain available. The CLI exits 2 when at least one file was omitted, and 0 for valid context, a missing project folder, or missing files. The default mode remains warn-only and keeps content for backward compatibility.
 
@@ -149,7 +149,7 @@ Session files are transient and cleared between task cycles. The guardrail plugi
 
 ## Learning Graph (Derived View)
 
-`bun scripts/memory-graph.ts build` projects the memory above into a local graph:
+`bun scripts/cli/memory-graph.ts build` projects the memory above into a local graph:
 
 | Source | Node kind |
 |--------|-----------|
@@ -162,13 +162,13 @@ Session files are transient and cleared between task cycles. The guardrail plugi
 Edges come from explicit `related_skills`/`related` frontmatter, `[[wikilinks]]`, and lexical similarity between node bodies. The graph is **derived, read-only, and never a source of truth**: rebuilding it cannot change memory.
 
 ```bash
-bun scripts/memory-graph.ts build            # write memory/graph/{graph.json,GRAPH_REPORT.md}
-bun scripts/memory-graph.ts stats
-bun scripts/memory-graph.ts list --kind skill
-bun scripts/memory-graph.ts query "image paths"
-bun scripts/memory-graph.ts explain skill:self-learning
-bun scripts/memory-graph.ts path self-learning graphify
-bun scripts/memory-graph.ts journey --days 14
+bun scripts/cli/memory-graph.ts build            # write memory/graph/{graph.json,GRAPH_REPORT.md}
+bun scripts/cli/memory-graph.ts stats
+bun scripts/cli/memory-graph.ts list --kind skill
+bun scripts/cli/memory-graph.ts query "image paths"
+bun scripts/cli/memory-graph.ts explain skill:self-learning
+bun scripts/cli/memory-graph.ts path self-learning graphify
+bun scripts/cli/memory-graph.ts journey --days 14
 ```
 
 `memory/graph/` is gitignored. Tier 3 reads are best-effort: if `agent-memory-mcp` is unavailable the build still succeeds and records a warning.
@@ -179,10 +179,10 @@ bun scripts/memory-graph.ts journey --days 14
 
 The curator turns evidence into durable memory without letting a report write wherever it wants.
 
-1. **Review** - `bun scripts/learning.ts review` scans recent `temp/reports/*.md` for explicit `## Learning Proposal` blocks and writes a pending JSON file under `memory/learning/pending/`. It never writes town memory or the DB.
-2. **Apply** - `bun scripts/learning.ts apply memory/learning/pending/<file>.json --role master` validates the role (`master`/`ops` only), redacts secrets/paths, skips duplicates, backs up the target, and appends a ledger entry. Every proposal lands in `memory/town/LEARNINGS.md`; a Tier 3 proposal also stores a compact entry in the shared DB. A fully applied proposal moves to `memory/learning/applied/`; use `--dry-run` to preview.
-3. **Reject** - `bun scripts/learning.ts reject memory/learning/pending/<file>.json --reason "why"` moves a proposal to `memory/learning/rejected/` without touching memory, keeping an audit trail.
-4. **Rollback / prune** - `bun scripts/learning.ts rollback <ledger-id>` restores a town-memory file only when it has not drifted. For a Tier 3 apply, delete the matching DB entry separately if needed. `bun scripts/learning.ts prune` lists stale/isolated memory and deletes nothing.
+1. **Review** - `bun scripts/cli/learning.ts review` scans recent `temp/reports/*.md` for explicit `## Learning Proposal` blocks and writes a pending JSON file under `memory/learning/pending/`. It never writes town memory or the DB.
+2. **Apply** - `bun scripts/cli/learning.ts apply memory/learning/pending/<file>.json --role master` validates the role (`master`/`ops` only), redacts secrets/paths, skips duplicates, backs up the target, and appends a ledger entry. Every proposal lands in `memory/town/LEARNINGS.md`; a Tier 3 proposal also stores a compact entry in the shared DB. A fully applied proposal moves to `memory/learning/applied/`; use `--dry-run` to preview.
+3. **Reject** - `bun scripts/cli/learning.ts reject memory/learning/pending/<file>.json --reason "why"` moves a proposal to `memory/learning/rejected/` without touching memory, keeping an audit trail.
+4. **Rollback / prune** - `bun scripts/cli/learning.ts rollback <ledger-id>` restores a town-memory file only when it has not drifted. For a Tier 3 apply, delete the matching DB entry separately if needed. `bun scripts/cli/learning.ts prune` lists stale/isolated memory and deletes nothing.
 
 Proposal template inside a report:
 
@@ -208,7 +208,7 @@ Before an agent acts on a Tier 1 or Tier 2 file, it should:
 2. Compute `days_since_update = today - updated`.
 3. If `days_since_update > stale_after_days`, output a stale warning and ask the user to confirm before proceeding.
 
-`bun scripts/project-context.ts --project <name>` performs this check for Tier 2 files (`README.md` and `notes.md`) and prints a clear warning for stale, invalid, or missing `updated:` metadata. Add `--strict-freshness` for task briefs to withhold omitted files (exit 2 when any are omitted). `bun scripts/doctor.ts` reports stale Tier 1/Tier 2 files as warnings, and `bun scripts/scan-conflicts.ts` reports them as `memory-freshness-stale` conflicts for preflight visibility; both include project `README.md` as well as `notes.md`.
+`bun scripts/cli/project-context.ts --project <name>` performs this check for Tier 2 files (`README.md` and `notes.md`) and prints a clear warning for stale, invalid, or missing `updated:` metadata. Add `--strict-freshness` for task briefs to withhold omitted files (exit 2 when any are omitted). `bun scripts/cli/doctor.ts` reports stale Tier 1/Tier 2 files as warnings, and `bun scripts/cli/scan-conflicts.ts` reports them as `memory-freshness-stale` conflicts for preflight visibility; both include project `README.md` as well as `notes.md`.
 
 ---
 

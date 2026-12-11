@@ -1,15 +1,15 @@
 #!/usr/bin/env bun
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getRootDir } from './common.js';
-import { readJsonQuarantine, writeJson } from './lib/state-store.js';
+import { getRootDir } from '../lib/common.js';
+import { readJsonQuarantine, writeJson } from '../lib/state-store.js';
 import {
   formatProjectContextMarkdown,
   ProjectContextError,
   readProjectContext,
-} from './lib/project-context.js';
+} from '../lib/project-context.js';
 
-const USAGE = `Usage: bun scripts/project-context.ts --project <name> [options]
+const USAGE = `Usage: bun scripts/cli/project-context.ts --project <name> [options]
 
 Read-only project memory projection (memory/projects/<name>/{README.md,notes.md}).
 

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizePathForCompare } from './common.js';
+import { normalizePathForCompare } from '../lib/common.js';
 
 export interface BriefLintResult {
   ok: boolean;
@@ -68,7 +68,7 @@ if (isCli) {
   const target = process.argv.slice(2).find((a) => !a.startsWith('--'));
   const asJson = process.argv.includes('--json');
   if (!target) {
-    console.error('Usage: bun scripts/lint-brief.ts <path-to-brief.md> [--json]');
+    console.error('Usage: bun scripts/cli/lint-brief.ts <path-to-brief.md> [--json]');
     process.exit(1);
   }
   const res = lintBriefFile(path.resolve(target));

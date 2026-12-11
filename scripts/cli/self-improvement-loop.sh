@@ -4,8 +4,8 @@
 # Replaces the old scheduled cron job. Run this manually whenever you want a
 # fire, for example:
 #
-#   ./scripts/self-improvement-loop.sh
-#   ./scripts/self-improvement-loop.sh --loop 15m
+#   ./scripts/cli/self-improvement-loop.sh
+#   ./scripts/cli/self-improvement-loop.sh --loop 15m
 #
 # What it does
 #   * Runs the town health gates: typecheck, project-context tests, config
@@ -24,9 +24,9 @@
 #   2 - attempt limit reached; stopped for the day
 #
 # Usage
-#   ./scripts/self-improvement-loop.sh
-#   ./scripts/self-improvement-loop.sh --loop 15m
-#   ./scripts/self-improvement-loop.sh --dry-run
+#   ./scripts/cli/self-improvement-loop.sh
+#   ./scripts/cli/self-improvement-loop.sh --loop 15m
+#   ./scripts/cli/self-improvement-loop.sh --dry-run
 
 set -u
 
@@ -108,7 +108,7 @@ echo "[improvement-loop] Gate: config check"
 bun run check || fire_failed=1
 
 echo "[improvement-loop] Gate: conflict scan"
-bun scripts/scan-conflicts.ts --json || fire_failed=1
+bun scripts/cli/scan-conflicts.ts --json || fire_failed=1
 
 if [[ "$fire_failed" -eq 1 ]]; then
   attempts_today=$((attempts_today + 1))
@@ -146,9 +146,9 @@ fi
 # advisory - they never turn a healthy day into a failed one.
 if [[ "$fire_failed" -eq 0 ]]; then
   echo "[improvement-loop] Learning review (proposals only; master/ops apply)"
-  bun scripts/learning.ts review || echo "[improvement-loop] WARN: learning review failed" >&2
+  bun scripts/cli/learning.ts review || echo "[improvement-loop] WARN: learning review failed" >&2
   echo "[improvement-loop] Refresh learning graph"
-  bun scripts/memory-graph.ts build || echo "[improvement-loop] WARN: graph build failed" >&2
+  bun scripts/cli/memory-graph.ts build || echo "[improvement-loop] WARN: graph build failed" >&2
 fi
 
 exit 0

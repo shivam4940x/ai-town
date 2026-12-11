@@ -7,14 +7,14 @@
  * reports actually name the skills they used.
  *
  * Usage:
- *   bun scripts/skill-audit.ts [--json] [--strict]
+ *   bun scripts/cli/skill-audit.ts [--json] [--strict]
  *
  * Exit codes: 0 ok, 1 --strict with missing coverage, 2 scan error.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 
-const ROOT = path.resolve(import.meta.dir, '..');
+const ROOT = path.resolve(import.meta.dir, '..', '..');
 const TASKS_DIR = path.join(ROOT, 'temp', 'tasks');
 const REPORTS_DIR = path.join(ROOT, 'temp', 'reports');
 

@@ -7,12 +7,12 @@ import { afterEach, describe, it } from 'bun:test';
 import { listCheckpoints, restoreCheckpoint, snapshotCheckpoint } from '../scripts/lib/checkpoint.js';
 import { getRecentSpawns, recordSpawnLedgerEntry } from '../scripts/lib/spawn-ledger.js';
 import { readSkillCatalog, readSkillIndex } from '../scripts/lib/guardrails-core.js';
-import { lintBriefContent } from '../scripts/lint-brief.js';
-import { completeTask, startTask } from '../scripts/town-loop.js';
-import { buildScorecard } from '../scripts/town-status.js';
-import { evaluatePostToolHook } from '../scripts/guard.js';
-import { recordVerifyResult, verifyTask } from '../scripts/verify-task.js';
-import { checkWorktreeMerge, createWorktree, listWorktrees, removeWorktree } from '../scripts/worktree.js';
+import { lintBriefContent } from '../scripts/cli/lint-brief.js';
+import { completeTask, startTask } from '../scripts/cli/town-loop.js';
+import { buildScorecard } from '../scripts/cli/town-status.js';
+import { evaluatePostToolHook } from '../scripts/cli/guard.js';
+import { recordVerifyResult, verifyTask } from '../scripts/cli/verify-task.js';
+import { checkWorktreeMerge, createWorktree, listWorktrees, removeWorktree } from '../scripts/cli/worktree.js';
 
 const tempDirs: string[] = [];
 

@@ -14,13 +14,13 @@ import {
   resolveCommand,
   resolveHarnessCommand,
   SUPPORTED_HARNESSES,
-} from './common.js';
-import { createRuntimeAdapter } from './adapters/runtime-adapter.js';
-import { createContextProvider } from './adapters/context-provider.js';
+} from '../lib/common.js';
+import { createRuntimeAdapter } from '../adapters/runtime-adapter.js';
+import { createContextProvider } from '../adapters/context-provider.js';
 import { checkManifest, type ManifestCheckReport } from './manifest.js';
-import { checkEventLog } from './event-log.js';
+import { checkEventLog } from '../lib/event-log.js';
 import { summarizeState } from './town-loop.js';
-import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, type StrayDbFinding } from './lib/memory.js';
+import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, type StrayDbFinding } from '../lib/memory.js';
 import { syncConfigs } from './sync-configs.js';
 import { scanConflicts } from './scan-conflicts.js';
 
@@ -62,7 +62,7 @@ const INSTALL_HINTS: Record<string, { win32: string; posix: string }> = {
   codewhale: { win32: 'npm install -g --allow-scripts=codewhale codewhale', posix: 'npm install -g --allow-scripts=codewhale codewhale' },
   codex: { win32: 'npm install -g @openai/codex', posix: 'npm install -g @openai/codex' },
   agy: { win32: 'Install Google Antigravity desktop/CLI', posix: 'Install Google Antigravity desktop/CLI' },
-  'nvidia-proxy': { win32: 'bun scripts/nvidia-proxy-ctl.ts start', posix: 'bun scripts/nvidia-proxy-ctl.ts start' },
+  'nvidia-proxy': { win32: 'bun scripts/cli/nvidia-proxy-ctl.ts start', posix: 'bun scripts/cli/nvidia-proxy-ctl.ts start' },
 };
 
 function getInstallHint(name: string): string | undefined {
@@ -221,7 +221,7 @@ function checkHarnesses(names: string[], roles: any, declined: string[]): Record
 }
 
 function checkDotEnv(dotEnv: any): Check {
-  if (!dotEnv.exists) return { name: '.env (AI_TOWN_ROOT)', state: 'fail', detail: '.env not found (run bun scripts/bootstrap.ts)' };
+  if (!dotEnv.exists) return { name: '.env (AI_TOWN_ROOT)', state: 'fail', detail: '.env not found (run bun scripts/cli/bootstrap.ts)' };
   const envVal = dotEnv.values.AI_TOWN_ROOT;
   if (!envVal) return { name: '.env (AI_TOWN_ROOT)', state: 'fail', detail: 'AI_TOWN_ROOT not set in .env' };
   if (normalizePathForCompare(envVal) !== normalizePathForCompare(ROOT)) {
@@ -376,7 +376,7 @@ function checkManagedManifest(declined: string[]): { check: Check; manifestRepor
   const manifestPath = path.join(ROOT, 'temp', 'manifest.system.json');
   const report = checkManifest(ROOT, manifestPath);
   if (!report.manifestFound) {
-    return { check: { name: 'managed manifest', state: 'warn', detail: `no manifest at ${manifestPath} (run: bun scripts/manifest.ts --write temp/manifest.system.json)` }, manifestReport: report };
+    return { check: { name: 'managed manifest', state: 'warn', detail: `no manifest at ${manifestPath} (run: bun scripts/cli/manifest.ts --write temp/manifest.system.json)` }, manifestReport: report };
   }
   if (report.ok) return { check: { name: 'managed manifest', state: 'pass', detail: `${report.summary.manifestFiles} managed files match manifest` }, manifestReport: report };
   const preview = report.drifts.slice(0, 3).map((d) => `${d.type}:${d.path}`).join('; ');
@@ -423,7 +423,7 @@ function checkTownLoopState(): Check {
     const parts: string[] = [];
     if (staleRunning.length > 0) parts.push(`${staleRunning.length} stale running task(s)`);
     if (summary.assistRequested.length > 0) parts.push(`${summary.assistRequested.length} awaiting ASSIST`);
-    return { name: 'town loop state', state: 'warn', detail: `${parts.join('; ')} (run: bun scripts/town-loop.ts reconcile)` };
+    return { name: 'town loop state', state: 'warn', detail: `${parts.join('; ')} (run: bun scripts/cli/town-loop.ts reconcile)` };
   }
   return {
     name: 'town loop state',
@@ -637,7 +637,7 @@ if (jsonOutput) {
     }
   }
   if (declined.length > 0) {
-    console.log(`\nDeclined checks: ${declined.join(', ')} (run "bun scripts/doctor.ts --undecline <name>" to restore)`);
+    console.log(`\nDeclined checks: ${declined.join(', ')} (run "bun scripts/cli/doctor.ts --undecline <name>" to restore)`);
   }
   console.log(`\nWrote device status to ${statusPath}`);
 }

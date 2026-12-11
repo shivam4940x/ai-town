@@ -8,10 +8,10 @@ import {
   isMasterRole,
   normalizeRoles,
   normalizeRoleValue,
-} from '../scripts/common.js';
+} from '../scripts/lib/common.js';
 import { checkToolExecuteBefore, isWorktreeRequired } from '../scripts/lib/guardrails-core.js';
 import { assertLearningRole } from '../scripts/lib/learning.js';
-import { applyKiloRole, applyOpenCodeRole } from '../scripts/sync-configs.js';
+import { applyKiloRole, applyOpenCodeRole } from '../scripts/cli/sync-configs.js';
 
 describe('multi-role helpers', () => {
   test('normalizeRoles handles string, array, comma-separated, dedupe, and invalid values', () => {

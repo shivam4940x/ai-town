@@ -2,10 +2,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRuntimeAdapter } from './adapters/runtime-adapter.js';
-import { getRootDir, normalizePathForCompare } from './common.js';
-import { appendEvent } from './event-log.js';
-import { readJsonQuarantine, withLock, writeJson } from './lib/state-store.js';
+import { createRuntimeAdapter } from '../adapters/runtime-adapter.js';
+import { getRootDir, normalizePathForCompare } from '../lib/common.js';
+import { appendEvent } from '../lib/event-log.js';
+import { readJsonQuarantine, withLock, writeJson } from '../lib/state-store.js';
 import { verifyTask } from './verify-task.js';
 
 export type TaskStatus = 'planned' | 'running' | 'assist_requested' | 'done' | 'failed';

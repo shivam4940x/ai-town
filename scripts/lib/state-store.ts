@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { atomicWriteJson } from '../common.js';
+import { atomicWriteJson } from './common.js';
 
 const LOCK_WAIT_BUF = new Int32Array(new SharedArrayBuffer(4));
 

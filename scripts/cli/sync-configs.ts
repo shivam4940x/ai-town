@@ -16,9 +16,9 @@ import {
   parseRoles,
   REQUIRED_DIRS,
   stripJsonComments,
-} from './common.js';
-import { createContextProvider } from './adapters/context-provider.js';
-import { buildClaudeHooks, mergeClaudeSettings } from './lib/harness-hooks.js';
+} from '../lib/common.js';
+import { createContextProvider } from '../adapters/context-provider.js';
+import { buildClaudeHooks, mergeClaudeSettings } from '../lib/harness-hooks.js';
 
 export const MARKER_START = '<!-- ai-town:start -->';
 export const MARKER_END = '<!-- ai-town:end -->';

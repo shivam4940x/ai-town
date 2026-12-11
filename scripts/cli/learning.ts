@@ -2,8 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getRootDir } from './common.js';
-import { AgentMemoryClient } from './lib/agent-memory-client.js';
+import { getRootDir } from '../lib/common.js';
+import { AgentMemoryClient } from '../lib/agent-memory-client.js';
 import {
   LearningError,
   applyLearningProposal,
@@ -16,9 +16,9 @@ import {
   suggestPrunes,
   writeLearningProposal,
   type LearningProposal,
-} from './lib/learning.js';
+} from '../lib/learning.js';
 
-const USAGE = `Usage: bun scripts/learning.ts <command> [options]
+const USAGE = `Usage: bun scripts/cli/learning.ts <command> [options]
 
 Commands:
   review                   Scan temp/reports for explicit Learning Proposal blocks

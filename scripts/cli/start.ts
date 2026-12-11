@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 
-const ROOT = path.resolve(import.meta.dir, "..");
+const ROOT = path.resolve(import.meta.dir, "..", "..");
 const CONFIG_PATH = path.join(ROOT, ".personal", "local.config.json");
 
 const HARNESS_CMDS: Record<string, string[]> = {
@@ -14,12 +14,10 @@ const HARNESS_CMDS: Record<string, string[]> = {
   claude: ["claude", "--dangerously-skip-permissions"],
   kiro: ["kiro-cli"],
   cline: ["cline", "-i"],
-  codewhale: ["codewhale"],
-  codex: ["codex"],
 };
 
 if (!fs.existsSync(CONFIG_PATH)) {
-  console.error("Missing .personal/local.config.json. Run `bun scripts/bootstrap.ts` first.");
+  console.error("Missing .personal/local.config.json. Run `bun scripts/cli/bootstrap.ts` first.");
   process.exit(1);
 }
 

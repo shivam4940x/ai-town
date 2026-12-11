@@ -2,9 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { atomicWriteJson, atomicWriteText, getRootDir, getUserPrefsDir } from './common.js';
-import { AgentMemoryClient } from './lib/agent-memory-client.js';
-import { withLock } from './lib/state-store.js';
+import { atomicWriteJson, atomicWriteText, getRootDir, getUserPrefsDir } from '../lib/common.js';
+import { AgentMemoryClient } from '../lib/agent-memory-client.js';
+import { withLock } from '../lib/state-store.js';
 import {
   buildLearningGraph,
   computeLearningGraphFingerprint,
@@ -14,9 +14,9 @@ import {
   type LearningGraph,
   type LearningNode,
   type LearningNodeKind,
-} from './lib/learning-graph.js';
+} from '../lib/learning-graph.js';
 
-const USAGE = `Usage: bun scripts/memory-graph.ts [command] [options]
+const USAGE = `Usage: bun scripts/cli/memory-graph.ts [command] [options]
 
 Commands:
   build                    Build and persist the learning graph (default)
@@ -154,7 +154,7 @@ function renderReport(graph: LearningGraph): string {
     `Generated: ${graph.generatedAt}`,
     '',
     '> Derived view of ai-town skills, project facts, town lessons, preferences, and Tier 3 agent memory.',
-    '> Rebuild with `bun scripts/memory-graph.ts build`; this file is local and gitignored.',
+    '> Rebuild with `bun scripts/cli/memory-graph.ts build`; this file is local and gitignored.',
     '',
     '## Stats',
     '',
@@ -217,9 +217,9 @@ function renderReport(graph: LearningGraph): string {
     '',
     '## Suggested queries',
     '',
-    '- `bun scripts/memory-graph.ts query "deployment"`',
-    '- `bun scripts/memory-graph.ts explain skill:self-learning`',
-    '- `bun scripts/memory-graph.ts journey --days 14`',
+    '- `bun scripts/cli/memory-graph.ts query "deployment"`',
+    '- `bun scripts/cli/memory-graph.ts explain skill:self-learning`',
+    '- `bun scripts/cli/memory-graph.ts journey --days 14`',
     '',
   );
   return lines.join('\n');

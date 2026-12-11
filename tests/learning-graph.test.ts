@@ -14,7 +14,7 @@ import {
   loadGraph,
   readPersistedGraph,
   writeGraph,
-} from '../scripts/memory-graph.js';
+} from '../scripts/cli/memory-graph.js';
 
 const tempDirs: string[] = [];
 function makeRoot() {

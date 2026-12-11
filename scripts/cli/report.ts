@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { atomicWriteText, getRootDir, normalizePathForCompare } from './common.js';
-import { redactObject, redactText, type RedactContext } from './lib/redact.js';
+import { atomicWriteText, getRootDir, normalizePathForCompare } from '../lib/common.js';
+import { redactObject, redactText, type RedactContext } from '../lib/redact.js';
 
 type Json = any;
 
@@ -37,11 +37,11 @@ function summarizeDoctor(data: Json) {
 
 function buildReport(root: string): string {
   const ctx = makeRedactCtx(root);
-  const doctor = runJson(process.execPath, [path.join(root, 'scripts/doctor.ts'), '--json'], root);
-  const scan = runJson(process.execPath, [path.join(root, 'scripts/scan-conflicts.ts'), '--json'], root);
+  const doctor = runJson(process.execPath, [path.join(root, 'scripts/cli/doctor.ts'), '--json'], root);
+  const scan = runJson(process.execPath, [path.join(root, 'scripts/cli/scan-conflicts.ts'), '--json'], root);
   const manifestPath = path.join(root, 'temp/manifest.system.json');
-  const manifest = fs.existsSync(path.join(root, 'scripts/manifest.ts'))
-    ? runJson(process.execPath, [path.join(root, 'scripts/manifest.ts'), '--check', '--manifest', manifestPath, '--json'], root)
+  const manifest = fs.existsSync(path.join(root, 'scripts/cli/manifest.ts'))
+    ? runJson(process.execPath, [path.join(root, 'scripts/cli/manifest.ts'), '--check', '--manifest', manifestPath, '--json'], root)
     : { ok: false, raw: 'manifest script missing' };
   const git = spawnSync('git', ['status', '--short'], { cwd: root, encoding: 'utf8' });
   const gitStatus = (git.stdout || '').trim();

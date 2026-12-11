@@ -1,6 +1,6 @@
 # AI Town Installation Guide
 
-Platform-verified installation commands from each tool's official source. Run `bun scripts/doctor.ts` after installing to verify detection and setup.
+Platform-verified installation commands from each tool's official source. Run `bun scripts/cli/doctor.ts` after installing to verify detection and setup.
 
 ## 1. Core Requirements (Required)
 
@@ -40,10 +40,10 @@ AI Town has zero lock-in: install any harness you want as `master` (Coordinator/
 ## 5. Post-Install Setup & Verification
 
 ```sh
-bun scripts/bootstrap.ts
-bun scripts/sync-configs.ts
-bun scripts/doctor.ts
+bun scripts/cli/bootstrap.ts
+bun scripts/cli/sync-configs.ts
+bun scripts/cli/doctor.ts
 ```
 
-- Re-check specific declined tools later with `bun scripts/doctor.ts --undecline <name>`.
-- For non-interactive master selection: `bun scripts/bootstrap.ts --master <harness>`.
+- Re-check specific declined tools later with `bun scripts/cli/doctor.ts --undecline <name>`.
+- For non-interactive master selection: `bun scripts/cli/bootstrap.ts --master <harness>`.

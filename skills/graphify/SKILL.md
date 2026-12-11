@@ -53,7 +53,7 @@ If a graph already exists, query it. With no graph, one targeted lookup ("where 
 
 ## Pipeline Implementation
 
-The 9-step build pipeline is implemented in `scripts/graphify-pipeline.ts`. The skill orchestrates the pipeline; the script contains the deterministic extraction, clustering, and export logic.
+The 9-step build pipeline is implemented in `scripts/cli/graphify-pipeline.ts`. The skill orchestrates the pipeline; the script contains the deterministic extraction, clustering, and export logic.
 
 **Fast path — existing graph:** Before doing anything else, check whether `graphify-out/graph.json` exists. If it exists AND the user's request is a natural-language question about the codebase (NOT an explicit rebuild command like `--update`, `--cluster-only`, or a bare path/URL): **skip the pipeline and jump straight to `graphify query "<question>"`**. Run it immediately. Do not run detect. Do not check corpus size. The graph is already built — use it.
 
@@ -69,11 +69,11 @@ Before traversal, expand the question against the graph's own vocabulary so a wo
 
 ## For --update and --cluster-only
 
-Both are non-default subcommands. `--update` re-extracts only new or changed files; `--cluster-only` reruns clustering on the existing graph. See `scripts/graphify-pipeline.ts` for both flows.
+Both are non-default subcommands. `--update` re-extracts only new or changed files; `--cluster-only` reruns clustering on the existing graph. See `scripts/cli/graphify-pipeline.ts` for both flows.
 
 ## For /graphify add and --watch
 
-Neither is part of the default build. When the user runs `/graphify add <url>` to fetch a URL into the corpus, or passes `--watch` to auto-rebuild on file changes, see `scripts/graphify-pipeline.ts`.
+Neither is part of the default build. When the user runs `/graphify add <url>` to fetch a URL into the corpus, or passes `--watch` to auto-rebuild on file changes, see `scripts/cli/graphify-pipeline.ts`.
 
 ## Honesty Rules
 

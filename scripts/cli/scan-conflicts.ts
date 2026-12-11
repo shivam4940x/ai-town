@@ -9,9 +9,9 @@ import {
   loadLocalConfig,
   normalizePathForCompare,
   stripJsonComments,
-} from './common.js';
+} from '../lib/common.js';
 import { checkManifest, type ManifestCheckReport } from './manifest.js';
-import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, type StrayDbFinding } from './lib/memory.js';
+import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, type StrayDbFinding } from '../lib/memory.js';
 import { syncConfigs } from './sync-configs.js';
 
 type ConflictType =

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { atomicWriteJson, atomicWriteText, getRootDir } from '../common.js';
+import { atomicWriteJson, atomicWriteText, getRootDir } from './common.js';
 import { checkFreshness } from './memory.js';
 import { validateProjectName } from './project-context.js';
 import { redactText } from './redact.js';

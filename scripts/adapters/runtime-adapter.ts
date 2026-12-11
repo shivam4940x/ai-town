@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { DEFAULT_INTEGRATIONS, getRootDir, loadLocalConfig, resolveCommand } from '../common.js';
+import { DEFAULT_INTEGRATIONS, getRootDir, loadLocalConfig, resolveCommand } from '../lib/common.js';
 
 const DEFAULT_HC_TIMEOUT_MS = 4000;
 

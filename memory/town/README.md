@@ -23,7 +23,7 @@ All agents may read every memory tier. Only `master` and `ops` may write town me
 ## Commands
 
 ```bash
-bun scripts/learning.ts review
-bun scripts/learning.ts apply memory/learning/pending/<file>.json --role master
-bun scripts/memory-graph.ts build
+bun scripts/cli/learning.ts review
+bun scripts/cli/learning.ts apply memory/learning/pending/<file>.json --role master
+bun scripts/cli/memory-graph.ts build
 ```

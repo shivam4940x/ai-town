@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'bun:test';
-import { appendEvent, queryEvents, readEvents, rotateEventLog } from '../scripts/event-log.js';
+import { appendEvent, queryEvents, readEvents, rotateEventLog } from '../scripts/lib/event-log.js';
 import { applyLearningProposal, rollbackLearningEntry, type LearningProposal } from '../scripts/lib/learning.js';
 import { buildLearningGraph } from '../scripts/lib/learning-graph.js';
 import { withLock } from '../scripts/lib/state-store.js';
@@ -13,7 +13,7 @@ import {
   recordAssistRequest,
   resolveAssist,
   startTask,
-} from '../scripts/town-loop.js';
+} from '../scripts/cli/town-loop.js';
 
 const tempDirs: string[] = [];
 

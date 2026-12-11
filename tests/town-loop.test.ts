@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'bun:test';
-import { appendEvent, readEvents } from '../scripts/event-log.js';
+import { appendEvent, readEvents } from '../scripts/lib/event-log.js';
 import { readJsonQuarantine, withLock } from '../scripts/lib/state-store.js';
 import {
   allocateNextTaskId,
@@ -17,8 +17,8 @@ import {
   resolveAssist,
   startTask,
   summarizeState,
-} from '../scripts/town-loop.js';
-import { recordVerifyResult, verifyTask } from '../scripts/verify-task.js';
+} from '../scripts/cli/town-loop.js';
+import { recordVerifyResult, verifyTask } from '../scripts/cli/verify-task.js';
 
 const tempDirs: string[] = [];
 

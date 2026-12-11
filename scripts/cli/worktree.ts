@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getRootDir, normalizePathForCompare } from './common.js';
+import { getRootDir, normalizePathForCompare } from '../lib/common.js';
 
 export interface WorktreeEntry {
   path: string;

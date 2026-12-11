@@ -2,9 +2,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getRootDir, normalizePathForCompare } from './common.js';
-import { readEvents } from './event-log.js';
-import { getRecentSpawns } from './lib/spawn-ledger.js';
+import { getRootDir, normalizePathForCompare } from '../lib/common.js';
+import { readEvents } from '../lib/event-log.js';
+import { getRecentSpawns } from '../lib/spawn-ledger.js';
 import { summarizeState } from './town-loop.js';
 
 export interface TownScorecard {

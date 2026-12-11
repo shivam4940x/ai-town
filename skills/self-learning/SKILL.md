@@ -10,8 +10,8 @@ Turn experience into reusable memory. Use ai-town memory as the learning loop, n
 
 ## Loop
 
-1. **Recall** - before acting, retrieve relevant prior knowledge. For a project task, run `bun scripts/project-context.ts --project <name> --strict-freshness` and use only that project's output; then use `agent-memory` `recall`/`search` filtered by `tags: ["project:<name>"]`.
-   - For cross-project recall, run `bun scripts/memory-graph.ts query "<topic>"` or `explain <node>` when a graph exists; it surfaces skills, project facts, town lessons, and Tier 3 entries together. The graph is derived - confirm anything load-bearing against the source file.
+1. **Recall** - before acting, retrieve relevant prior knowledge. For a project task, run `bun scripts/cli/project-context.ts --project <name> --strict-freshness` and use only that project's output; then use `agent-memory` `recall`/`search` filtered by `tags: ["project:<name>"]`.
+   - For cross-project recall, run `bun scripts/cli/memory-graph.ts query "<topic>"` or `explain <node>` when a graph exists; it surfaces skills, project facts, town lessons, and Tier 3 entries together. The graph is derived - confirm anything load-bearing against the source file.
    - Exit code 2 means at least one existing file was omitted because its freshness is stale, invalid, or missing. Surface the warning, do not rely on the omitted content, and proceed without that memory only when the task does not depend on it.
    - In default warn mode, a freshness **WARNING** still emits content but marks it unverified; surface the warning before relying on it.
    - A missing project folder or missing `README.md`/`notes.md` is not an error (exit 0); proceed without project memory and say so.
@@ -24,13 +24,13 @@ Turn experience into reusable memory. Use ai-town memory as the learning loop, n
    - **Tier 3 Agent** (`memory/agent-memory-db/` via `agent-memory-mcp`) - reusable cross-session facts; master/ops write.
    - **Tier 4 Session** (`temp/`) - transient briefs/reports/context; never durable memory.
 5. **Persist or propose** - apply the Memory Write-Gate. **Master/ops:** verify first, then update the correct tier. **Builder/scout:** do not write memory; put evidence-backed proposed learnings in the task report with the evidence, confidence, suggested tier, and tags (`project:<name>`). Only master/ops promote a proposal after confirming it against the code/tests.
-   - A worker's report should include an explicit `## Learning Proposal` block. `bun scripts/learning.ts review` harvests those blocks into a pending proposal; a master/ops agent then runs `bun scripts/learning.ts apply <file> --role master`.
+   - A worker's report should include an explicit `## Learning Proposal` block. `bun scripts/cli/learning.ts review` harvests those blocks into a pending proposal; a master/ops agent then runs `bun scripts/cli/learning.ts apply <file> --role master`.
    - Every applied proposal lands in `memory/town/LEARNINGS.md`. A Tier 3 proposal also stores a compact structured entry in the shared DB.
 6. **Verify** - when a learning changes behavior, prove it: rerun the relevant test/check, or record the cheapest validation. Never promote an unverified guess as a fact.
 
 ## Learning Graph
 
-`bun scripts/memory-graph.ts build` writes a derived graph (skills, project facts, town memory, preferences, Tier 3 entries) to gitignored `memory/graph/`.
+`bun scripts/cli/memory-graph.ts build` writes a derived graph (skills, project facts, town memory, preferences, Tier 3 entries) to gitignored `memory/graph/`.
 
 - `stats`, `list --kind`, `query`, `explain`, `path`, and `journey` are read-only.
 - Stale or isolated nodes are review prompts, not deletion orders.

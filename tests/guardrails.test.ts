@@ -13,13 +13,13 @@ import guardrailsPlugin, {
   resolveRealPath,
   setupGuardrails,
 } from '../plugins/ai-town-guardrails.js';
-import { getRootDir } from '../scripts/common.js';
+import { getRootDir } from '../scripts/lib/common.js';
 import {
   ensureHermesSkillsJunction,
   getHerdrTemplatesDir,
   normalizeMcpServersForPlatform,
   syncConfigs,
-} from '../scripts/sync-configs.js';
+} from '../scripts/cli/sync-configs.js';
 import { buildClaudeHooks, isAiTownGuardHook, mergeClaudeSettings } from '../scripts/lib/harness-hooks.js';
 import {
   evaluatePostToolHook,
@@ -27,7 +27,7 @@ import {
   evaluateStopHook,
   mapHookToolName,
   parseGuardCliArgs,
-} from '../scripts/guard.js';
+} from '../scripts/cli/guard.js';
 import { readTownBootLines } from '../scripts/lib/guardrails-core.js';
 import { AiTownGuardrailsPlugin } from '../plugins/ai-town-kilo-guardrails.js';
 
@@ -761,7 +761,7 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
 
   it('guard.ts pre-tool CLI exits 2 on blocked calls and 0 on allowed calls', () => {
     const blocked = Bun.spawnSync({
-      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), 'pre-tool'],
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts'), 'pre-tool'],
       cwd: REPO_ROOT,
       stdin: Buffer.from(
         JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '.env' }, cwd: REPO_ROOT }),
@@ -774,7 +774,7 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
     assert.match(blocked.stderr.toString(), /\.env secret file/);
 
     const allowed = Bun.spawnSync({
-      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), 'pre-tool'],
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts'), 'pre-tool'],
       cwd: REPO_ROOT,
       stdin: Buffer.from(
         JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git status' }, cwd: REPO_ROOT }),
@@ -841,7 +841,7 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
       hooks: {
         PreToolUse: [
           { matcher: 'Bash', hooks: [{ type: 'command', command: 'powershell rtk-hook.ps1' }] },
-          { matcher: 'Write', hooks: [{ type: 'command', command: 'bun old/scripts/guard.ts pre-tool' }] },
+          { matcher: 'Write', hooks: [{ type: 'command', command: 'bun old/scripts/cli/guard.ts pre-tool' }] },
         ],
         SessionStart: [{ hooks: [{ type: 'command', command: 'powershell herdr-agent-state.ps1' }] }],
       },
@@ -857,7 +857,7 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
     assert.equal(isAiTownGuardHook(once.hooks?.SessionStart?.[1]?.hooks?.[0]?.command), true);
     assert.match(once.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command ?? '', /rtk-hook\.ps1/);
     assert.equal(
-      once.hooks?.PreToolUse?.some((entry) => entry.hooks.some((h) => h.command.includes('old/scripts/guard.ts'))),
+      once.hooks?.PreToolUse?.some((entry) => entry.hooks.some((h) => h.command.includes('old/scripts/cli/guard.ts'))),
       false,
     );
     assert.equal(
@@ -927,7 +927,7 @@ describe('W1 Hermes hook adapter', () => {
 
   function spawnGuard(args: string[], input: string) {
     return Bun.spawnSync({
-      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), ...args],
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts'), ...args],
       cwd: REPO_ROOT,
       stdin: Buffer.from(input, 'utf8'),
       stdout: 'pipe',
@@ -1021,7 +1021,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
   it('buildClaudeHooks includes PreCompact', () => {
     const hooks = buildClaudeHooks(rootDir);
     assert.ok(Array.isArray(hooks.PreCompact));
-    assert.match(hooks.PreCompact![0]!.hooks![0]!.command, /scripts[\\/]guard\.ts.*pre-compact/);
+    assert.match(hooks.PreCompact![0]!.hooks![0]!.command, /scripts[\\/](?:cli[\\/])?guard\.ts.*pre-compact/);
   });
 
   it('passes exclude-dynamic-system-prompt-sections only to Claude read-only Herdr templates', () => {
@@ -1322,7 +1322,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
       'utf8',
     );
     const res = Bun.spawnSync({
-      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), 'pre-compact'],
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts'), 'pre-compact'],
       cwd: townRoot,
       stdin: Buffer.from(JSON.stringify({ cwd: townRoot }), 'utf8'),
       stdout: 'pipe',
@@ -1453,7 +1453,7 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
       tool_input: { file_path: memoryTarget },
       cwd: root,
     });
-    const guardPath = path.join(REPO_ROOT, 'scripts', 'guard.ts');
+    const guardPath = path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts');
 
     const blocked = Bun.spawnSync([process.execPath, guardPath, 'pre-tool', '--format', 'hermes', '--role', 'builder', '--root', root], {
       stdin: Buffer.from(payload),
@@ -1593,7 +1593,7 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
     delete env.AI_TOWN_ROLE;
 
     const res = Bun.spawnSync({
-      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'guard.ts'), 'boot', '--role', 'master'],
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts'), 'boot', '--role', 'master'],
       cwd: root,
       stdin: Buffer.from(''),
       stdout: 'pipe',

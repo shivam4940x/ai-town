@@ -1,6 +1,6 @@
 # Shared Skills
 
-Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git**. They are linked at `.agents/skills` by `scripts/bootstrap.ts` for harness discovery.
+Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git**. They are linked at `.agents/skills` by `scripts/cli/bootstrap.ts` for harness discovery.
 
 ## Skill locations
 
@@ -31,4 +31,4 @@ EGM skills (`plugins/egm/skills/`, loaded by harnesses that mount the plugin):
 
 - `egm-brainstorm`, `egm-core`, `egm-design`, `egm-draft`, `egm-lite`, `egm-review`.
 
-`bun scripts/guard.ts boot` prints the live catalog (name, trigger, path) from front-matter; use it as the source of truth when the list and a skill directory disagree.
+`bun scripts/cli/guard.ts boot` prints the live catalog (name, trigger, path) from front-matter; use it as the source of truth when the list and a skill directory disagree.

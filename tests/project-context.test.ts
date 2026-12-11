@@ -220,7 +220,7 @@ describe('project context projection', () => {
 });
 
 describe('project-context CLI', () => {
-  const cli = path.join(REPO_ROOT, 'scripts', 'project-context.ts');
+  const cli = path.join(REPO_ROOT, 'scripts', 'cli', 'project-context.ts');
 
   it('prints the projection, handles a missing project gracefully, and fails closed for invalid names', () => {
     const root = makeTempDir();

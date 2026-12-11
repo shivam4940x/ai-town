@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, it } from 'bun:test';
-import { getRootDir, getUserPrefsDir, loadLocalConfig } from '../scripts/common.js';
+import { getRootDir, getUserPrefsDir, loadLocalConfig } from '../scripts/lib/common.js';
 import {
   createContextProvider,
   formatPersonalContextMarkdown,
@@ -13,7 +13,7 @@ import {
   MARKER_END,
   MARKER_START,
   syncConfigs,
-} from '../scripts/sync-configs.js';
+} from '../scripts/cli/sync-configs.js';
 
 const REPO_ROOT = getRootDir();
 const tempDirs: string[] = [];

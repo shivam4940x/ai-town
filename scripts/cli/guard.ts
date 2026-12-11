@@ -3,9 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getRootDir, normalizePathForCompare } from './common.js';
-import { appendEvent } from './event-log.js';
-import { snapshotCheckpoint } from './lib/checkpoint.js';
+import { getRootDir, normalizePathForCompare } from '../lib/common.js';
+import { appendEvent } from '../lib/event-log.js';
+import { snapshotCheckpoint } from '../lib/checkpoint.js';
 import {
   checkToolExecuteBefore,
   containsSecrets,
@@ -14,8 +14,8 @@ import {
   readTownBootLines,
   readTownCompactionLines,
   redactSecrets,
-} from './lib/guardrails-core.js';
-import { recordSpawnLedgerEntry } from './lib/spawn-ledger.js';
+} from '../lib/guardrails-core.js';
+import { recordSpawnLedgerEntry } from '../lib/spawn-ledger.js';
 
 export interface HookDecision {
   exitCode: 0 | 2;

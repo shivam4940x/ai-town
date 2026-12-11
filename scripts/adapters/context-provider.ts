@@ -8,7 +8,7 @@ import {
   loadLocalConfig,
   PREFERENCE_FILES,
   resolveUserPath,
-} from '../common.js';
+} from '../lib/common.js';
 import { readProjectContext } from '../lib/project-context.js';
 
 export { PREFERENCE_FILES };

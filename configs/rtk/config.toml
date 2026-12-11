@@ -1,6 +1,6 @@
 # ai-town-managed RTK configuration.
 # Canonical source of truth lives in <AI_TOWN_ROOT>/configs/rtk/config.toml.
-# `bun scripts/sync-configs.ts` syncs this file to the OS config path required by rtk
+# `bun scripts/cli/sync-configs.ts` syncs this file to the OS config path required by rtk
 # (%APPDATA%\rtk\config.toml on Windows, ~/.config/rtk/config.toml on Linux)
 # when `integrations.rtk.enabled` is not false.
 

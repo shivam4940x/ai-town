@@ -26,7 +26,7 @@ import {
   SUPPORTED_HARNESSES,
   upsertEnvFile,
   WORKER_ROLES,
-} from './common.js';
+} from '../lib/common.js';
 import { scanConflicts } from './scan-conflicts.js';
 
 /** Create or verify a directory junction (Windows) or symlink (POSIX) idempotently. */

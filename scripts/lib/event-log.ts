@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { atomicWriteText, getRootDir, normalizePathForCompare } from './common.js';
-import { withLock } from './lib/state-store.js';
+import { withLock } from './state-store.js';
 
 export interface TownEvent {
   ts: string;

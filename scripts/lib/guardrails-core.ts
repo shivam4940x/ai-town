@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 
 /**
  * Harness-agnostic guardrail logic shared by the OpenCode plugin, the Kilo
- * plugin, and the `scripts/guard.ts` CLI (Claude Code / generic hooks).
+ * plugin, and the `scripts/cli/guard.ts` CLI (Claude Code / generic hooks).
  *
  * This module must stay free of harness-specific imports so every runtime can
  * consume it without pulling OpenCode internals.

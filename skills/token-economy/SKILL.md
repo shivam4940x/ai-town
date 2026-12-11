@@ -12,7 +12,7 @@ Operate at **minimum token burn** by default. Spend extra tokens only when stake
 
 ## 1. Zero-Token & Low-Token Tools First
 
-1. **Deterministic commands beat LLM calls:** Use `rg`, `git diff`, `bun test`, `tsc --noEmit`, `scripts/doctor.ts`, and `scripts/scan-conflicts.ts` instead of spawning an agent to answer factual repo questions.
+1. **Deterministic commands beat LLM calls:** Use `rg`, `git diff`, `bun test`, `tsc --noEmit`, `scripts/cli/doctor.ts`, and `scripts/cli/scan-conflicts.ts` instead of spawning an agent to answer factual repo questions.
 2. **Navigate via Graphify:** When `graphify-out/graph.json` exists, run `graphify query` / `graphify path` / `graphify explain` before scanning directories or opening multiple files.
 3. **Read economically:** Search for symbol line numbers first, then read only the relevant 50–150 lines (`StartLine`/`EndLine`). Never read whole large files or dump logs into prompts.
 4. **Use installed token compressors:**
@@ -29,7 +29,7 @@ Operate at **minimum token burn** by default. Spend extra tokens only when stake
 
 A harness is expensive: it re-reads context, re-derives conclusions, and burns a slot another worker could use. Before any `hc run`, role-template spawn, or `invoke_subagent`:
 
-1. **Enumerate what is live.** `hc ls --table` for panes (state, name, cwd, agent), `bun scripts/town-status.ts` for the loop ledger, `temp/device-status.json` for device/harness health.
+1. **Enumerate what is live.** `hc ls --table` for panes (state, name, cwd, agent), `bun scripts/cli/town-status.ts` for the loop ledger, `temp/device-status.json` for device/harness health.
 2. **Match against the work.** Same task ID? Same repo or worktree? Same role (scout / reviewer / builder / ops / graph-refresh)? Does it have the capability this step needs (write access, web/MCP)?
 3. **Reuse when it fits.** Send the new brief or step to the existing pane: `hc send <pane> "..."`. `idle` and `done` panes take new work; a `working` pane may only be queued when the follow-up continues the same task.
 4. **Spawn only when nothing fits.** Valid reasons: different repo/worktree, role boundaries forbid it, missing capability, the pane is dead/blocked, or the work is genuinely parallel and the fanout gate allows it.
@@ -74,7 +74,7 @@ When local fixes keep failing or behavior emerges from interactions (multi-agent
 
 ## 6. Skill Selection
 
-Use the boot catalog (or `bun scripts/guard.ts boot`); it lists every skill with a trigger and path. Read only the `SKILL.md` files whose trigger matches the current task, max 3 total including `token-economy`. If the catalog is absent, list `skills/*/SKILL.md` and read only front-matter before opening a body. Record loaded vs considered skills in the brief/report so non-use is visible.
+Use the boot catalog (or `bun scripts/cli/guard.ts boot`); it lists every skill with a trigger and path. Read only the `SKILL.md` files whose trigger matches the current task, max 3 total including `token-economy`. If the catalog is absent, list `skills/*/SKILL.md` and read only front-matter before opening a body. Record loaded vs considered skills in the brief/report so non-use is visible.
 
 ## 7. Dispatch Discipline
 

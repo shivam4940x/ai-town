@@ -13,7 +13,7 @@ Before your first delegation in a session (and see `skills/town-auto/SKILL.md` f
 1. Check `.personal/local.config.json` roles/personalization; if `roles` is empty, stop and configure first.
 2. Check live terminals and your own terminal ID: `hc ls`. Check `temp/device-status.json` when relevant. Map pending work onto those panes first — a live pane that fits is always preferred over a new spawn.
 3. Check available role templates: `hc templates` (`scout`, `reviewer`, `builder`, `ops`, `graph-refresh`). If unsure about flags/subcommands, read `hc --skill`.
-4. Before risky fanout/dispatch, run `bun scripts/scan-conflicts.ts --json` and allocate task IDs via `bun scripts/town-loop.ts next-id`.
+4. Before risky fanout/dispatch, run `bun scripts/cli/scan-conflicts.ts --json` and allocate task IDs via `bun scripts/cli/town-loop.ts next-id`.
 
 Never guess terminal IDs, never fabricate harness availability, and never poll with `sleep` - always use `hc wait`.
 
@@ -69,14 +69,14 @@ Kill/rm temporary agents/panes and restore layout. Do not leave orphan workers.
 
 - **Research fanout:** narrow read-only scouts; require claim schema (`Facts found`, `Claims` with confidence/evidence/caveat, `Unknowns`). Fail open on non-critical scout failure; name gaps.
 - **Critic/review panel:** independent reviewers; main session dedupes, ranks, and decides. Run skeptic pass for high-stakes claims.
-- **Verification is mandatory:** verify scout claims with direct commands before acting. Gate changes with smallest sufficient proof: targeted tests, `bun scripts/scan-conflicts.ts --json`, `bun scripts/sync-configs.ts --check`, `bun scripts/manifest.ts --check --manifest temp/manifest.system.json --json`, `bun scripts/doctor.ts --json` as relevant.
+- **Verification is mandatory:** verify scout claims with direct commands before acting. Gate changes with smallest sufficient proof: targeted tests, `bun scripts/cli/scan-conflicts.ts --json`, `bun scripts/cli/sync-configs.ts --check`, `bun scripts/cli/manifest.ts --check --manifest temp/manifest.system.json --json`, `bun scripts/cli/doctor.ts --json` as relevant.
 
 ## 5. Guardrails & Lessons
 
 - **Single-writer:** one writer per git worktree; parallel writers use separate worktrees.
 - **Memory write-gate:** only master/ops write `memory/` or agent-memory DB. Tag memories `project:<name>` and useful `type:*`.
 - **No secret leakage:** never read `.env`/keys/credentials; reports/diagnostics must be redacted and never auto-published.
-- **Managed-surface changes:** when adding managed files/dirs (including `skills/`), update `scripts/manifest.ts` scope and refresh manifest before checking.
+- **Managed-surface changes:** when adding managed files/dirs (including `skills/`), update `scripts/cli/manifest.ts` scope and refresh manifest before checking.
 - **Generated files are not source:** configs/plugins rendered by sync-configs are outputs; edit source templates/scripts.
 - **Shell quirks:** avoid literal sensitive path strings in shell commands; if `git` is wrapped by caveman/PowerShell parser issues, use python/node subprocess. Use `write` tool for file creation when shell quoting is risky.
 - **LifeOS borrowing rule:** borrow reusable patterns/prompts/utilities selectively; do not import personal install/runtime/daemon/hook payloads or bypass ai-town guardrails.

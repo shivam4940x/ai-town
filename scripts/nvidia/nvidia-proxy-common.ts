@@ -22,7 +22,7 @@ export function loadEnvFile(filePath: string): Record<string, string> {
   return out;
 }
 
-const ROOT_DIR = path.resolve(import.meta.dir, '..');
+const ROOT_DIR = path.resolve(import.meta.dir, '..', '..');
 const rootEnv = loadEnvFile(path.join(ROOT_DIR, '.env'));
 const agentEnv = loadEnvFile(path.join(os.homedir(), '.config', 'nvidia', 'agent.env'));
 const localCfgPath = path.join(ROOT_DIR, '.personal', 'local.config.json');

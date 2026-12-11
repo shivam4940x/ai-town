@@ -34,9 +34,9 @@ Manage ai-town personalization through the canonical sources: `.personal/local.c
    - Narrative/identity preference → draft markdown for the correct preference file.
 3. **Apply safely**:
    - Guardrails block agent writes to `.personal/preferences/**`. Do **not** bypass.
-   - If user asked to update preference files, provide the exact file path + ready-to-paste content, or ask the user to run `bun scripts/bootstrap.ts` to scaffold missing templates.
+   - If user asked to update preference files, provide the exact file path + ready-to-paste content, or ask the user to run `bun scripts/cli/bootstrap.ts` to scaffold missing templates.
    - Master/ops may update `.personal/local.config.json` only when explicitly requested and consistent with role/config rules.
-4. **Verify**: run `bun scripts/sync-configs.ts --check` or `bun scripts/bootstrap.ts --dry-run` as appropriate; confirm `.personal/context/personal-context.md` reflects changes after sync.
+4. **Verify**: run `bun scripts/cli/sync-configs.ts --check` or `bun scripts/cli/bootstrap.ts --dry-run` as appropriate; confirm `.personal/context/personal-context.md` reflects changes after sync.
 
 ## Guardrails
 

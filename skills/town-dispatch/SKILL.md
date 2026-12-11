@@ -10,7 +10,7 @@ Use this skill whenever the configured **`master`** (Coordinator/Lead - any supp
 - **Supported Harnesses:** `agy`, `opencode`, `kilo`, `pi`, `hermes`, `claude` (each takes whatever role is configured in `.personal/local.config.json`).
 
 > **Onboarding & Availability Gate:**
-> 1. Check `.personal/local.config.json` (`roles`). If missing or empty (`{}`), stop and guide user to choose `master` and configure `roles` + `personalization` (or run `bun scripts/bootstrap.ts --master <harness>`).
+> 1. Check `.personal/local.config.json` (`roles`). If missing or empty (`{}`), stop and guide user to choose `master` and configure `roles` + `personalization` (or run `bun scripts/cli/bootstrap.ts --master <harness>`).
 > 2. Always check `temp/device-status.json` (or `hc ls`) before dispatching so unavailable harnesses are skipped on secondary machines.
 
 ## Dispatch Modes
@@ -39,12 +39,12 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 
 ## Execution Pattern
 
-1. **Preflight**: confirm `roles`, check `hc ls` / `temp/device-status.json`, run `bun scripts/scan-conflicts.ts --json`, map work to existing panes (§4.12) — reuse before spawn.
-2. **Write brief** in `temp/tasks/` with scope, constraints, output path, deadline, claim/report schema. If project has memory, run `bun scripts/project-context.ts --project <name> --strict-freshness`; include only that output. If strict mode exits 2, keep warning, don't rely on omitted files. Never paste personal prefs or unfiltered memory.
+1. **Preflight**: confirm `roles`, check `hc ls` / `temp/device-status.json`, run `bun scripts/cli/scan-conflicts.ts --json`, map work to existing panes (§4.12) — reuse before spawn.
+2. **Write brief** in `temp/tasks/` with scope, constraints, output path, deadline, claim/report schema. If project has memory, run `bun scripts/cli/project-context.ts --project <name> --strict-freshness`; include only that output. If strict mode exits 2, keep warning, don't rely on omitted files. Never paste personal prefs or unfiltered memory.
 3. **Dispatch fire-and-forget:** send the brief via `hc send`, then continue with other work. Do not run `hc wait` or poll in the same turn; the worker writes the report and calls back.
 4. **Collect passively:** read `temp/reports/<id>-<role>.md` or the event log when you need the result. Dedup claims, mark conflicts, skeptic pass when stakes high. Workers propose learnings; only master/ops promote to `memory/town/LEARNINGS.md`.
 5. **Refresh Graph:** After repo changes, dispatch Graph Refresh to pi/kilo/any — never run Graphify yourself. Runs `graphify update <repo-root>`, records command/result. Never concurrent with writer in same worktree.
-6. **Close** by acknowledging completion, persisting learnings if memory-worthy (write-gate: only master/ops write `memory/`), and running `bun scripts/skill-audit.ts` when skill adoption matters for the wave.
+6. **Close** by acknowledging completion, persisting learnings if memory-worthy (write-gate: only master/ops write `memory/`), and running `bun scripts/cli/skill-audit.ts` when skill adoption matters for the wave.
 
 ### Dispatch rules (mandatory)
 
@@ -73,7 +73,7 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 <Clear, single-purpose objective.>
 
 ## Project Context
-<Only `bun scripts/project-context.ts --project <name> --strict-freshness` output, or "none". No personal prefs. If strict mode omits file, keep warning.>
+<Only `bun scripts/cli/project-context.ts --project <name> --strict-freshness` output, or "none". No personal prefs. If strict mode omits file, keep warning.>
 
 ## Constraints & Out-of-Scope
 - Enforce role boundaries / Single-writer / Memory write-gate
@@ -84,7 +84,7 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 - <Concrete, verifiable checks.>
 ```
 
-Briefs wire into `skills/town-auto/SKILL.md` and `bun scripts/town-loop.ts` for autonomous wave tracking and `ASSIST` circuit-breaking.
+Briefs wire into `skills/town-auto/SKILL.md` and `bun scripts/cli/town-loop.ts` for autonomous wave tracking and `ASSIST` circuit-breaking.
 
 Dispatch rule: brief without Status line is not dispatchable. Sender sets status before `hc send`; worker updates when done/blocked; every `hc send` names task id and current status word.
 
@@ -129,7 +129,7 @@ Dispatch rule: brief without Status line is not dispatchable. Sender sets status
 
 ## Herdr (`hc`) Dispatch Rules
 
-0. **Reuse before spawn (mandatory):** run `hc ls --table` and `bun scripts/town-status.ts` first. If pane already owns this task/repo/role, `hc send` it the brief instead of launching another. Spawn only when no live pane fits, never spawn for command/status check Master can run directly.
+0. **Reuse before spawn (mandatory):** run `hc ls --table` and `bun scripts/cli/town-status.ts` first. If pane already owns this task/repo/role, `hc send` it the brief instead of launching another. Spawn only when no live pane fits, never spawn for command/status check Master can run directly.
 1. **Launch in background (`--bg`)** when spawning harness pane (add `--exclude-tools edit,write` for read-only scout if supported):
    ```sh
    hc run --bg --name <agent> --cwd <AI_TOWN_ROOT_or_project_repo> <agent>

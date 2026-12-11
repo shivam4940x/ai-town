@@ -19,7 +19,7 @@ export interface ClaudeSettings {
   [key: string]: any;
 }
 
-const GUARD_COMMAND_RE = /scripts[\\/]guard\.ts(?=$|\s|["'])/;
+const GUARD_COMMAND_RE = /scripts[\\/](?:cli[\\/])?guard\.ts(?=$|\s|["'])/;
 
 /** True when a hook command is one of the ai-town guard hooks (so re-merges replace, not duplicate). */
 export function isAiTownGuardHook(command: unknown) {
@@ -30,9 +30,9 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-/** Build the Claude Code hook payload that routes tool activity through `scripts/guard.ts`. */
+/** Build the Claude Code hook payload that routes tool activity through `scripts/cli/guard.ts`. */
 export function buildClaudeHooks(rootDir: string, opts: { role?: string | string[] } = {}): ClaudeHooksPayload {
-  const guardScript = path.join(rootDir, 'scripts', 'guard.ts');
+  const guardScript = path.join(rootDir, 'scripts', 'cli', 'guard.ts');
   const guard = `bun "${guardScript}"`;
   const rawRole = Array.isArray(opts.role) ? opts.role.join(',') : (opts.role ?? '');
   const roleStr = rawRole

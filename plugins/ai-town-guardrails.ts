@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type * as GuardrailsCore from '../scripts/lib/guardrails-core.js';
 
-// Rendered by scripts/sync-configs.ts when synced to ~/.config/opencode/plugins/.
+// Rendered by scripts/cli/sync-configs.ts when synced to ~/.config/opencode/plugins/.
 // Unrendered placeholders stay inert during direct unit testing.
 const DEFAULT_AI_TOWN_ROOT = '{{AI_TOWN_ROOT}}';
 const DEFAULT_USER_PREFS_DIR = '{{AI_TOWN_USER_DIR}}';

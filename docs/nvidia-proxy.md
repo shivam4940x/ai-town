@@ -1,4 +1,4 @@
-# NVIDIA NIM Local Proxy (`scripts/nvidia-proxy.ts`)
+# NVIDIA NIM Local Proxy (`nvidia/nvidia-proxy.ts`)
 
 Routes multiple AI coding harnesses through one local gateway (`http://127.0.0.1:4000/v1`) backed by your NVIDIA NIM API key.
 
@@ -39,7 +39,7 @@ Routes multiple AI coding harnesses through one local gateway (`http://127.0.0.1
 
 2. Start the proxy:
    ```bash
-   bun scripts/nvidia-proxy.ts
+   bun nvidia/nvidia-proxy.ts
    ```
    Optional env overrides:
    - `NVIDIA_PROXY_PORT` (default `4000`)

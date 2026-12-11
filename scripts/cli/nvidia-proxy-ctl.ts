@@ -2,12 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
-import { loadEnvFile, DEFAULT_MODEL, PORT } from "./nvidia-proxy-common.js";
+import { loadEnvFile, DEFAULT_MODEL, PORT } from "../nvidia/nvidia-proxy-common.js";
 
-const ROOT = path.resolve(import.meta.dir, "..");
+const ROOT = path.resolve(import.meta.dir, "..", "..");
 const LOCAL_CFG_PATH = path.join(ROOT, ".personal", "local.config.json");
 const MODELS_PATH = path.join(ROOT, "configs", "nvidia-models.json");
-const PROXY_SCRIPT = path.join(ROOT, "scripts", "nvidia-proxy.ts");
+const PROXY_SCRIPT = path.join(ROOT, "scripts", "nvidia", "nvidia-proxy.ts");
 
 const MODEL = DEFAULT_MODEL;
 

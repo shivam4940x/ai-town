@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'bun:test';
-import { DEFAULT_INTEGRATIONS, getRootDir } from '../scripts/common.js';
+import { DEFAULT_INTEGRATIONS, getRootDir } from '../scripts/lib/common.js';
 import { createRuntimeAdapter } from '../scripts/adapters/runtime-adapter.js';
 
 const REPO_ROOT = getRootDir();

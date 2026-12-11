@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { atomicWriteJson, getRootDir, normalizePathForCompare } from './common.js';
+import { atomicWriteJson, getRootDir, normalizePathForCompare } from '../lib/common.js';
 
 export interface ManifestFileEntry {
   path: string; // repo-relative, forward slashes
@@ -215,7 +215,7 @@ if (isCli) {
       console.log(JSON.stringify(report, null, 2));
     } else if (!report.manifestFound) {
       console.log(`[manifest] No manifest found at ${manifestPath}`);
-      console.log(`[manifest] Run: bun scripts/manifest.ts --write`);
+      console.log(`[manifest] Run: bun scripts/cli/manifest.ts --write`);
     } else if (report.ok) {
       console.log(`[manifest] OK - ${report.summary.manifestFiles} managed files match ${manifestPath}`);
     } else {
