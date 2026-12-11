@@ -30,7 +30,7 @@
 
 set -u
 
-cd "$(dirname "${BASH_SOURCE[0]}")/.." || {
+cd "$(dirname "${BASH_SOURCE[0]}")/../.." || {
   echo "ERROR: cannot locate ai-town root" >&2
   exit 1
 }
