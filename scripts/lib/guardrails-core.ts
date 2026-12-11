@@ -566,8 +566,13 @@ export function readTownBootLines(rootDir: string, role = ''): string[] {
     '4. Artifacts: write plans/tasks/reports to temp/; save user-facing replies to temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md.',
     '5. Native tools & graph: use native read/edit/write/glob/grep tools (never PowerShell Set-Content/Out-File/Get-Content for files); query graphify-out/graph.json first if present.',
   ];
-  lines.push(...readHerdrTeamLines(rootDir));
-  const recent = readRecentTownLearnings(rootDir, 3);
+  const catalog = readSkillCatalog(rootDir);
+    if (catalog.length > 0) {
+      lines.push('Skill catalog (load only matching skills, max 3; token-economy always):');
+      lines.push(...formatSkillCatalog(rootDir, catalog));
+    }
+    lines.push(...readHerdrTeamLines(rootDir));
+    const recent = readRecentTownLearnings(rootDir, 3);
   if (recent.length) {
     lines.push(`Recent town learnings: ${recent.join(' | ')}`);
   }
@@ -632,6 +637,30 @@ export interface SkillIndexEntry {
   path: string;
 }
 
+/** Extract a YAML front-matter description, including folded/literal block scalars. */
+function extractDescription(head: string): string {
+  const lines = head.split(/\r?\n/);
+  const idx = lines.findIndex((line) => /^description:\s*/.test(line));
+  if (idx === -1) return '';
+  const inlineLine = lines[idx];
+  if (!inlineLine) return '';
+  const inline = inlineLine.replace(/^description:\s*/, '').trim();
+  if (!inline) return '';
+  const block = inline.match(/^([|>]-{0,1})\s*$/);
+  if (!block) return inline.replace(/^["']|["']$/g, '');
+
+  const folded = block[1]?.startsWith('>');
+  const parts: string[] = [];
+  for (let i = idx + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (line === undefined) break;
+    if (line.trim() === '') continue;
+    if (/^\S/.test(line)) break;
+    parts.push(line.trim());
+  }
+  return folded ? parts.join(' ') : parts.join('\n');
+}
+
 /**
  * Build a compact skill index from skills/SKILL.md front-matter.
  * Borrowed from Hermes prompt_builder pattern: 60-char description truncation.
@@ -659,10 +688,7 @@ export function readSkillIndex(rootDir: string, maxDescChars = 60): SkillIndexEn
       const bytesRead = fs.readSync(fd, buf, 0, 512, 0);
       fs.closeSync(fd);
       const head = buf.subarray(0, bytesRead).toString('utf8');
-      const match = head.match(/^---[\s\S]*?description:\s*(.+?)[\r\n]/m);
-      if (match?.[1]) {
-        desc = match[1].trim().replace(/^["']|["']$/g, '');
-      }
+      desc = extractDescription(head);
     } catch {
       // Skip unreadable file; don't surface partial entries.
       continue;
@@ -671,8 +697,55 @@ export function readSkillIndex(rootDir: string, maxDescChars = 60): SkillIndexEn
       desc = desc.slice(0, maxDescChars - 1) + '…';
     }
     if (!desc) continue;
-    entries.push({ name, description: desc, path: path.join(skillsDir, name, 'SKILL.md') });
+    entries.push({ name, description: desc, path: skillFile });
   }
   return entries;
 }
 
+/**
+ * Build a boot catalog from shared skills and EGM skills.
+ * Reads only front-matter (first 512 bytes); never skill bodies.
+ */
+export function readSkillCatalog(rootDir: string, maxDescChars = 90): SkillIndexEntry[] {
+  if (!rootDir) return [];
+  const dirs = [
+    path.join(rootDir, 'skills'),
+    path.join(rootDir, 'plugins', 'egm', 'skills'),
+  ].filter((dir) => fs.existsSync(dir));
+  const entries: SkillIndexEntry[] = [];
+  for (const dir of dirs) {
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const skillFile = path.join(dir, name, 'SKILL.md');
+      if (!fs.existsSync(skillFile)) continue;
+      let desc = '';
+      try {
+        const fd = fs.openSync(skillFile, 'r');
+        const buf = Buffer.alloc(2048);
+        const bytesRead = fs.readSync(fd, buf, 0, 2048, 0);
+        fs.closeSync(fd);
+        const head = buf.subarray(0, bytesRead).toString('utf8');
+        desc = extractDescription(head);
+      } catch {
+        continue;
+      }
+      if (!desc) continue;
+      if (desc.length > maxDescChars) desc = desc.slice(0, maxDescChars - 1) + '…';
+      entries.push({ name, description: desc, path: skillFile });
+    }
+  }
+  return entries.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Render a catalog as boot-prompt bullets with paths relative to the town root. */
+export function formatSkillCatalog(rootDir: string, entries: SkillIndexEntry[]): string[] {
+  return entries.map((entry) => {
+    const rel = path.relative(rootDir, entry.path).split(path.sep).join('/');
+    return `- ${entry.name} — ${entry.description} (\`${rel}\`)`;
+  });
+}

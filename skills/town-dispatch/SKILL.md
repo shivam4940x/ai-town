@@ -41,10 +41,16 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 
 1. **Preflight**: confirm `roles`, check `hc ls` / `temp/device-status.json`, run `bun scripts/scan-conflicts.ts --json`, map work to existing panes (§4.12) — reuse before spawn.
 2. **Write brief** in `temp/tasks/` with scope, constraints, output path, deadline, claim/report schema. If project has memory, run `bun scripts/project-context.ts --project <name> --strict-freshness`; include only that output. If strict mode exits 2, keep warning, don't rely on omitted files. Never paste personal prefs or unfiltered memory.
-3. **Dispatch** via `hc send <pane-or-session> -- "Read and execute <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md"`. Reuse pane when it fits (§4.12); only `hc run` new when nothing fits; note `Reuse:`/`New spawn:`.
-4. **Collect reports** from `temp/reports/`. Dedup claims, mark conflicts, skeptic pass when stakes high. Workers propose learnings; only `master`/`ops` promote to `memory/town/LEARNINGS.md`.
+3. **Dispatch fire-and-forget:** send the brief via `hc send`, then continue with other work. Do not run `hc wait` or poll in the same turn; the worker writes the report and calls back.
+4. **Collect passively:** read `temp/reports/<id>-<role>.md` or the event log when you need the result. Dedup claims, mark conflicts, skeptic pass when stakes high. Workers propose learnings; only master/ops promote to `memory/town/LEARNINGS.md`.
 5. **Refresh Graph:** After repo changes, dispatch Graph Refresh to pi/kilo/any — never run Graphify yourself. Runs `graphify update <repo-root>`, records command/result. Never concurrent with writer in same worktree.
-6. **Close** by acknowledging completion, persisting learnings if memory-worthy (write-gate: only master/ops write `memory/`).
+6. **Close** by acknowledging completion, persisting learnings if memory-worthy (write-gate: only master/ops write `memory/`), and running `bun scripts/skill-audit.ts` when skill adoption matters for the wave.
+
+### Dispatch rules (mandatory)
+
+- **Master:** fire-and-forget. `hc send` the brief, record the task id/pane, and continue. Never block the master turn on `hc wait` or a polling loop unless the result gates the next action.
+- **Task taker:** execute, write the report, then send exactly one callback: `hc send <master-pane> "DONE <id>-<role>"` or `hc send <master-pane> "ASSIST <id>-<role>: <blocker>"`. Mandatory; no callback means the task is not closed.
+- **Busy master/closure:** still send (Herdr queues it); if `hc send` fails, write the report, retry once, leave the path. Closed = report exists + callback sent/acknowledged, not master waiting.
 
 ## Brief Template (`<AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md`)
 
@@ -53,8 +59,10 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 - **Master / Coordinator:** <master-harness (pane-id)>
 - **Harness / Role:** <configured-harness (configured-role)>
 - **Status:** <idle|running|done|blocked> — owner updates before every `hc send`
+- **Skills:** <skill names loaded, or `none` + why>
 - **Reuse:** `<pane-id>` reused, or `new spawn: <reason>`
 - **Master Pane:** `<HC_TERMINAL_ID>`
+- **Callback:** `hc send <master-pane> "DONE <id>-<role>"` or `"ASSIST <id>-<role>: <blocker>"` — mandatory; no reply means the task is not closed.
 - **Target Repo / Paths:** <absolute path(s)>
 - **Project Memory:** `<name>` or `none`
 - **Report Path:** `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`
@@ -83,10 +91,14 @@ Dispatch rule: brief without Status line is not dispatchable. Sender sets status
 ## Report Template (`<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`)
 
 ```markdown
-# Report <id>: <Short Title>
+# Report <id>: <Short Title> — Callback: <DONE|ASSIST> to `<master-pane>` via `hc send` at <time>; report `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`.
 
 ## Findings / Changes
 - <Concise bullet summary>
+
+## Skills Used
+- Loaded: <names> — <why this task matched>
+- Considered / not loaded: <names> — <why not>
 
 ## Files Touched or Referenced
 - `<path>` — <why>

@@ -533,15 +533,16 @@ const setup: Record<string, Check> = {
 };
 
 const hcInstallHint = herdrProbe.state === 'MISSING' ? getInstallHint('hc') : undefined;
+const herdrReady = herdrProbe.state === 'READY';
 const hcCheck: Check = {
   name: 'hc',
-  state: herdrProbe.state === 'READY' ? 'pass' : 'warn',
+  state: herdrReady ? 'pass' : 'fail',
   runtime: herdrProbe.runtime,
   detail: herdrProbe.reason
-    ? `hc ${herdrProbe.state}: ${herdrProbe.reason} (falling back to manual/shell mode)`
-    : herdrProbe.state === 'READY'
+    ? `hc ${herdrProbe.state}: ${herdrProbe.reason} — Herdr is required for town operation`
+    : herdrReady
       ? `hc READY (${herdrProbe.runtime})`
-      : `hc ${herdrProbe.state} - falling back to manual/shell mode`,
+      : `hc ${herdrProbe.state} — Herdr is required for town operation`,
   ...(hcInstallHint ? { installHint: hcInstallHint } : {}),
 };
 
@@ -555,7 +556,7 @@ const masterAgents = findMasterAgents(localCfg.roles);
 const masterAgent = masterAgents[0] ?? null;
 const rolesState = setup['master & roles']?.state;
 const rolesConfigured = rolesState === 'pass' || rolesState === 'warn';
-const requiredReady = missingCoreClis.length === 0 && availableAgents.length > 0;
+const requiredReady = missingCoreClis.length === 0 && availableAgents.length > 0 && herdrReady;
 
 const legacySetup = Object.fromEntries(Object.entries(setup).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
 const legacyCore = Object.fromEntries(Object.entries(coreClis).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
@@ -581,11 +582,12 @@ const statusPayload = {
   personalization: localCfg.personalization,
   declined,
   runtime: {
-    state: herdrProbe.state,
-    runtime: herdrProbe.runtime,
-    available: herdrProbe.available,
-    healthy: herdrProbe.healthy,
-  },
+      state: herdrProbe.state,
+      runtime: herdrProbe.runtime,
+      available: herdrProbe.available,
+      healthy: herdrProbe.healthy,
+      ready: herdrReady,
+    },
   nvidiaProxy: {
     state: nvidiaProxyCheck.state,
     detail: nvidiaProxyCheck.detail,

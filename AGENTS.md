@@ -43,13 +43,9 @@ Harnesses act only within the roles set in `.personal/local.config.json`:
 
 ## Core Skills
 
-- **Route skills:** Load `token-economy`; add 1–2 matching skills (<=3 total); Harness Reuse Gate (`skills/token-economy/SKILL.md` §2.5).
-- **`town-auto`** — Autonomous Master loop (`skills/town-auto/SKILL.md`): recalls memory, dispatches Herdr waves, runs `ASSIST` circuit breaker, checks outputs, and uses `egm-lite` / `egm-review` for risky design/critique gates.
-- **`token-economy`** — Low-token discipline (`rtk`, `caveman`, `graphify`, targeted reads, `hc` routing, fanout gate) and the **Harness Reuse Gate**. Enumerate live harnesses first, reuse the owner pane, and never spawn for trivial work (`skills/token-economy/SKILL.md`).
-- **`multi-agent-fanout`** — Parallel multi-harness/subagent wave pattern for broad research or adversarial critiques. Requires explicit user request or consent (`skills/multi-agent-fanout/SKILL.md`).
-- **`asd-ste100`** — ASD-STE100 Simplified Technical English for agent-parsed text (`skills/asd-ste100/`). Use one meaning per word, active voice, and one instruction per sentence. Lint prose with `scripts/ste-lint.py`.
-- **`herdr-master`** — Herdr (`hc`) orchestration skill (`skills/herdr-master/SKILL.md`). Read `hc --skill` and run `hc ls --table` + `hc templates` before delegating via `hc run`/`hc send`/`hc wait`.
-- **`graphify`** — Query-first codebase map (`graphify-out/graph.json`). Run `graphify query`, `graphify path`, or `graphify explain` before broad scans. Dispatch a subagent for Graph Refresh builds/updates. Never mention Graphify in project docs or user-facing files (`skills/graphify/SKILL.md`).
+- **Route skills:** Load `token-economy`; add 1–2 matching skills (<=3 total). Catalog: `graphify` (codebase structure), `herdr-master`/`town-dispatch` (delegation), `town-auto` (autonomous loops), `multi-agent-fanout` (parallel research, consent-gated), `red-team`/`code-review`/`council` (critique), `root-cause-analysis` (incidents), `self-learning` (memory/learnings), `asd-ste100` (technical prose), `scout-quickstart` (read-only panes), `profile` (preferences). EGM: `egm-lite`/`egm-brainstorm`/`egm-review` for design/critique gates.
+- **Mandatory loads:** `token-economy` every task; `town-auto` for Master loops; `herdr-master` before `hc` delegation; `self-learning` when storing lessons. Full catalog: `bun scripts/guard.ts boot` or each skill's front-matter.
+- **Harness Reuse Gate:** Enumerate live panes (`hc ls --table`, `bun scripts/town-status.ts`) before any spawn; reuse the owner pane; never spawn for trivial work (`skills/token-economy/SKILL.md` §2.5).
 
 ## Hard Guardrails
 
@@ -69,6 +65,7 @@ Harnesses act only within the roles set in `.personal/local.config.json`:
 14. **Caveman Ultra Default (All Harnesses, All Roles):** Default agent chat and handoffs use caveman **ultra**: telegraphic fragments, no filler/articles/pleasantries, one fact stated once. Keep code, paths, commands, errors, and numbers exact. Use full sentences when ambiguity or safety demands it. Never apply ultra to repo code, project docs, commits, or user-requested formats. Users can override per session (`"normal mode"`, `"full"`, `"lite"`). Voice-plugin sessions persist `defaultMode: ultra` in `~/.config/caveman/config.json` (`rules-and-guidelines.md` §4.14, `skills/token-economy/SKILL.md` §1).
 15. **Instruction Size Cap & ASD-STE100:** Write instruction edits in compact `asd-ste100` style (active voice, short terms, one instruction per sentence). Check prose with `skills/asd-ste100/scripts/ste-lint.py`. Never exceed hard caps (tighten or move detail to `skills/`/`references/` first): `AGENTS.md` ≤ 100 lines / 20 KB. `rules-and-guidelines.md` ≤ 140 lines / 20 KB. `configs/**` instruction/template files ≤ 25 lines / 2.5 KB. `skills/*/SKILL.md` ≤ 150 lines / 8 KB.
 16. **Herdr-First Dispatch (`hc`):** When `hc` exists on PATH, load `skills/herdr-master/SKILL.md` and `hc --skill` before you delegate work. On Windows, run `hc` commands outside the sandbox if pipe access returns `os error 5`. Never fall back to raw CLI spawns or `invoke_subagent` until `hc ls --table` shows Herdr is down.
+17. **Fire-and-Forget + Mandatory Callback:** Masters send briefs and continue; never block on `hc wait`/polling. Task takers must end with `hc send <master-pane> "DONE <id>-<role>"` or `ASSIST ...`; no reply means the task is not closed. Herdr (`hc`) is mandatory — if it is unavailable, stop and fix the runtime instead of falling back to shell.
 
 ## Resource Layout (`<AI_TOWN_ROOT>`)
 

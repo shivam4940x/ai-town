@@ -16,7 +16,8 @@
     "learning": "bun scripts/learning.ts status",
     "learning:review": "bun scripts/learning.ts review",
     "learning:apply": "bun scripts/learning.ts apply",
-    "learning:reject": "bun scripts/learning.ts reject"
+    "learning:reject": "bun scripts/learning.ts reject",
+    "skills:audit": "bun scripts/skill-audit.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

@@ -38,8 +38,16 @@ export function lintBriefContent(content: string, filePath = '<inline>'): BriefL
     errors.push('Missing "## Acceptance Criteria" section');
   }
   if (!/ASSIST|Max Retries/i.test(content)) {
-    warnings.push('Missing 2-Strike ASSIST loop-breaker instruction');
-  }
+      warnings.push('Missing 2-Strike ASSIST loop-breaker instruction');
+    }
+
+    if (!/^\s*-\s*\*\*Skills:\*\*/m.test(content)) {
+          warnings.push('Missing "**Skills:**" metadata (name the skills loaded, or "none" + why)');
+        }
+
+        if (!/^\s*-\s*\*\*Callback:\*\*/m.test(content)) {
+          errors.push('Missing "**Callback:**" metadata (task taker must reply to Master via hc send)');
+        }
 
   return { ok: errors.length === 0, filePath, errors, warnings };
 }

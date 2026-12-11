@@ -10,19 +10,25 @@ Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git*
 
 ## Included shared skills
 
-- `bitter-lesson-engineering` - audit prompts/rules/skills for brittle overprompting.
-- `council` - multi-perspective debate for tradeoffs/specs/decisions.
-- `first-principles` - deconstruct constraints/assumptions and rebuild from fundamentals.
-- `herdr-master` - Herdr (`hc`) master orchestration for parallel agent dispatch.
-- `multi-agent-fanout` - gated parallel multi-harness/subagent fanout pattern for broad research or critiques.
-- `profile` - view/draft ai-town personalization and DA/principal identity preferences safely.
-- `red-team` - adversarial stress test of plans/designs/diffs.
-- `root-cause-analysis` - structured RCA for bugs/incidents/regressions.
-- `science` - hypothesis-driven debugging and decisive experiments.
-- `self-learning` - capture/reuse durable lessons through ai-town's 4-tier memory with write-gate discipline.
-- `systems-thinking` - loops/delays/incentives/leverage-point analysis.
-- `token-economy` - **mandatory** low-token discipline (`rtk`, `caveman`, `graphify`, external harness routing, fanout gate) including the Harness Reuse Gate (reuse an existing harness before spawning).
-- `town-auto` - end-to-end autonomous Master execution loop with `ASSIST` problem-loop escalation and circuit breaker.
-- `town-dispatch` - ai-town task brief/report dispatch via Herdr with guardrails.
+Town skills (`skills/`):
 
-Add new shared ai-town skills under `skills/<name>/SKILL.md` and commit them when they are intended for town-wide reuse.
+- `asd-ste100` — Simplified Technical English for agent-parsed text.
+- `code-review` — two-axis review of changes since a fixed point.
+- `council` — multi-perspective debate for tradeoffs/specs/decisions.
+- `graphify` — query-first codebase map (`graphify-out/graph.json`).
+- `herdr-master` — Herdr (`hc`) master orchestration for parallel agent dispatch.
+- `multi-agent-fanout` — gated parallel multi-harness/subagent fanout pattern.
+- `profile` — view/draft/update ai-town personal/DA identity preferences safely.
+- `red-team` — adversarial stress test of plans/designs/diffs.
+- `root-cause-analysis` — structured RCA for bugs/incidents/regressions.
+- `scout-quickstart` — one-page read-only quick start for scout/reviewer panes.
+- `self-learning` — capture/reuse durable lessons through the 4-tier memory.
+- `token-economy` — mandatory low-token discipline (`rtk`, `caveman`, `graphify`, routing, fanout gate) and the Harness Reuse Gate.
+- `town-auto` — end-to-end autonomous Master execution loop with `ASSIST` circuit breaker.
+- `town-dispatch` — task brief/report dispatch via Herdr with guardrails.
+
+EGM skills (`plugins/egm/skills/`, loaded by harnesses that mount the plugin):
+
+- `egm-brainstorm`, `egm-core`, `egm-design`, `egm-draft`, `egm-lite`, `egm-review`.
+
+`bun scripts/guard.ts boot` prints the live catalog (name, trigger, path) from front-matter; use it as the source of truth when the list and a skill directory disagree.

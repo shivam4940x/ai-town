@@ -71,3 +71,13 @@ When local fixes keep failing or behavior emerges from interactions (multi-agent
 5. **Target leverage points** — information flow, rules, incentives, constraints, goals.
 6. **Propose intervention with expected second-order effects.** Define signals/metrics to verify.
 7. **Prefer small rule/automation over large process additions** when a loop fix works.
+
+## 6. Skill Selection
+
+Use the boot catalog (or `bun scripts/guard.ts boot`); it lists every skill with a trigger and path. Read only the `SKILL.md` files whose trigger matches the current task, max 3 total including `token-economy`. If the catalog is absent, list `skills/*/SKILL.md` and read only front-matter before opening a body. Record loaded vs considered skills in the brief/report so non-use is visible.
+
+## 7. Dispatch Discipline
+
+- **Fire-and-forget:** masters send briefs and continue; never block the master turn on `hc wait` or a polling loop.
+- **Mandatory callback:** every task taker ends with `hc send <master-pane> "DONE <id>-<role>"` or `"ASSIST <id>-<role>: <blocker>"`. The report is the durable record; the callback is the notification.
+- **Herdr is required:** if `hc` is unavailable, stop and fix the runtime. Do not run the town in shell fallback.

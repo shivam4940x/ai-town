@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, describe, it } from 'bun:test';
 import { listCheckpoints, restoreCheckpoint, snapshotCheckpoint } from '../scripts/lib/checkpoint.js';
 import { getRecentSpawns, recordSpawnLedgerEntry } from '../scripts/lib/spawn-ledger.js';
-import { readSkillIndex } from '../scripts/lib/guardrails-core.js';
+import { readSkillCatalog, readSkillIndex } from '../scripts/lib/guardrails-core.js';
 import { lintBriefContent } from '../scripts/lint-brief.js';
 import { completeTask, startTask } from '../scripts/town-loop.js';
 import { buildScorecard } from '../scripts/town-status.js';
@@ -170,7 +170,10 @@ describe('town-status scorecard and lint-brief', () => {
     const good = lintBriefContent(
       [
         '# Task 001: Valid Brief',
-        '- **Master Pane:** `t35`',
+        '- **Status:** idle',
+                '- **Skills:** none (trivial task)',
+                '- **Callback:** hc send t6p "DONE 001-builder"',
+                '- **Master Pane:** `t35`',
         '- **Target Repo / Paths:** `D:\\ai-town`',
         '- **Report Path:** `D:\\ai-town\\temp\\reports\\001-builder.md`',
         '- **Max Retries:** 2 before `ASSIST`',
@@ -184,6 +187,26 @@ describe('town-status scorecard and lint-brief', () => {
       ].join('\n'),
     );
     assert.equal(good.ok, true);
+    assert.equal(good.warnings.length, 0);
+
+    const noCallback = lintBriefContent(
+      [
+        '# Task 002: Missing Callback',
+        '- **Status:** idle',
+        '- **Skills:** none',
+        '- **Master Pane:** `t35`',
+        '- **Target Repo / Paths:** `D:\\ai-town`',
+        '- **Report Path:** `D:\\ai-town\\temp\\reports\\002-builder.md`',
+        '## Goal',
+        'Do work.',
+        '## Constraints',
+        'Stay scoped.',
+        '## Acceptance Criteria',
+        '- Tests pass.',
+      ].join('\n'),
+    );
+    assert.equal(noCallback.ok, false);
+    assert.ok(noCallback.errors.some((error) => error.includes('Callback')), 'missing Callback should fail lint');
   });
 });
 
@@ -447,10 +470,49 @@ describe('readSkillIndex', () => {
   });
 
   it('path field points to the SKILL.md file', () => {
-    const root = makeTempDir();
-    fs.mkdirSync(path.join(root, 'skills', 's1'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'skills', 's1', 'SKILL.md'), '---\nname: s1\ndescription: Test.\n---\n', 'utf8');
-    const index = readSkillIndex(root, 60);
-    assert.equal(index[0]!.path, path.join(root, 'skills', 's1', 'SKILL.md'));
+      const root = makeTempDir();
+      fs.mkdirSync(path.join(root, 'skills', 's1'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'skills', 's1', 'SKILL.md'), '---\nname: s1\ndescription: Test.\n---\n', 'utf8');
+      const index = readSkillIndex(root, 60);
+      assert.equal(index[0]!.path, path.join(root, 'skills', 's1', 'SKILL.md'));
+    });
   });
-});
+
+  describe('readSkillCatalog', () => {
+    it('includes EGM skills with folded block-scalar descriptions', () => {
+      const root = makeTempDir();
+      fs.mkdirSync(path.join(root, 'skills', 'foo'), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, 'skills', 'foo', 'SKILL.md'),
+        '---\nname: foo\ndescription: Foo skill.\n---\n# Foo\n',
+        'utf8',
+      );
+      const egmDir = path.join(root, 'plugins', 'egm', 'skills', 'egm-test');
+      fs.mkdirSync(egmDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(egmDir, 'SKILL.md'),
+        '---\nname: egm-test\ndescription: >-\n  Folded EGM description\n  that spans lines.\nmetadata:\n  logo: x\n---\n# EGM\n',
+        'utf8',
+      );
+      const catalog = readSkillCatalog(root, 200);
+      assert.equal(catalog.length, 2);
+      const egm = catalog.find((entry) => entry.name === 'egm-test');
+      assert.ok(egm);
+      assert.equal(egm.description, 'Folded EGM description that spans lines.');
+      assert.match(egm.path, /plugins[\\/]egm[\\/]skills[\\/]egm-test[\\/]SKILL\.md$/);
+    });
+
+    it('returns empty when no skill directories exist', () => {
+        const root = makeTempDir();
+        assert.deepEqual(readSkillCatalog(root), []);
+      });
+
+      it('covers the live town catalog', () => {
+        const root = path.resolve(import.meta.dir, '..');
+        const catalog = readSkillCatalog(root);
+        const names = new Set(catalog.map((entry) => entry.name));
+        assert.ok(names.has('token-economy'), 'token-economy missing from catalog');
+        assert.ok(names.has('egm-lite'), 'egm-lite missing from catalog');
+        assert.ok(catalog.length >= 20, `expected >=20 skills, got ${catalog.length}`);
+      });
+    });
