@@ -1,4 +1,4 @@
-import { UPSTREAM_BASE, NVIDIA_API_KEY } from '../nvidia-proxy-common.js';
+import { UPSTREAM_BASE, NVIDIA_API_KEY, writeProxyLog } from '../nvidia-proxy-common.js';
 import { optimizeChatPayload } from '../optimizer.js';
 import { optOverrideFromRequest } from './common.js';
 
@@ -16,7 +16,8 @@ export async function handleChatCompletions(req: Request): Promise<Response> {
           optOverrideFromRequest(req)
         );
         if (process.env.NVIDIA_OPT_DEBUG === '1' || metrics.savedChars > 0 || metrics.droppedGroups > 0) {
-          console.log(
+          writeProxyLog(
+            'info',
             `[opt] model=${parsed.model || 'unknown'} mode=${metrics.mode} chars=${metrics.charsIn}->${metrics.charsOut} saved=${metrics.savedChars} est_tok=${metrics.estTokensIn}->${metrics.estTokensOut} dropped=${metrics.droppedGroups}`
           );
         }

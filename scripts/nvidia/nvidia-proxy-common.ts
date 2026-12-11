@@ -44,6 +44,19 @@ export const DEFAULT_MODEL =
   agentEnv.NVIDIA_DEFAULT_MODEL ||
   'moonshotai/kimi-k3.1-pro';
 export const PORT = Number(process.env.NVIDIA_PROXY_PORT || rootEnv.NVIDIA_PROXY_PORT || agentEnv.NVIDIA_PROXY_PORT || 4000);
+export const PROXY_LOG_FILE = process.env.NVIDIA_PROXY_LOG_FILE || path.join(ROOT_DIR, 'proxy.log');
+
+export function writeProxyLog(level: 'info' | 'error', msg: string): void {
+  const line = `${new Date().toISOString()} ${msg}`;
+  if (level === 'error') console.error(line);
+  else console.log(line);
+  try {
+    fs.mkdirSync(path.dirname(PROXY_LOG_FILE), { recursive: true });
+    fs.appendFileSync(PROXY_LOG_FILE, `${line}\n`, 'utf8');
+  } catch {
+    // ignore log file write failure
+  }
+}
 
 export function resolveApiKey(): string {
   return process.env.NVIDIA_API_KEY || rootEnv.NVIDIA_API_KEY || agentEnv.NVIDIA_API_KEY || '';
@@ -148,4 +161,23 @@ export async function handleHealth(req: Request): Promise<Response | null> {
     return Response.json({ status: 'ok', timestamp: new Date().toISOString() });
   }
   return null;
+}
+
+/** Log any 3xx/4xx/5xx proxy response with a bounded, single-line body snippet. */
+export async function logErrorResponse(
+  req: Request,
+  res: Response,
+  durationMs: number,
+  logger: (msg: string) => void = (m) => writeProxyLog('error', m)
+): Promise<void> {
+  if (res.status < 300) return;
+  const pathname = new URL(req.url).pathname;
+  let snippet = '';
+  try {
+    const raw = (await res.clone().text()).replace(/\s+/g, ' ').trim();
+    if (raw) snippet = ` body=${raw.length > 300 ? `${raw.slice(0, 300)}...` : raw}`;
+  } catch {
+    // ignore unreadable body
+  }
+  logger(`[err] status=${res.status} ${req.method} ${pathname} (${durationMs}ms)${snippet}`);
 }

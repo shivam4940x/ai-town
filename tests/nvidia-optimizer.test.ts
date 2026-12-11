@@ -5,6 +5,7 @@ import {
   resetOptimizerStats,
   estimateTokens,
 } from '../scripts/nvidia/optimizer.js';
+import { logErrorResponse } from '../scripts/nvidia/nvidia-proxy-common.js';
 
 describe('nvidia proxy optimizer', () => {
   beforeEach(() => {
@@ -106,5 +107,20 @@ describe('nvidia proxy optimizer', () => {
 
     expect(res.metrics.droppedGroups).toBe(1);
     expect(res.messages.map((m) => m.role)).toEqual(['system', 'user']);
+  });
+
+  test('logs 3xx, 4xx, and 5xx responses and skips 2xx', async () => {
+    const logs: string[] = [];
+    const req = new Request('http://127.0.0.1:4099/v1/chat/completions', { method: 'POST' });
+
+    await logErrorResponse(req, new Response('ok', { status: 200 }), 5, (m) => logs.push(m));
+    await logErrorResponse(req, new Response('moved', { status: 302 }), 10, (m) => logs.push(m));
+    await logErrorResponse(req, new Response('bad request', { status: 400 }), 12, (m) => logs.push(m));
+    await logErrorResponse(req, new Response('upstream err', { status: 502 }), 25, (m) => logs.push(m));
+
+    expect(logs).toHaveLength(3);
+    expect(logs[0]).toContain('status=302 POST /v1/chat/completions (10ms) body=moved');
+    expect(logs[1]).toContain('status=400 POST /v1/chat/completions (12ms) body=bad request');
+    expect(logs[2]).toContain('status=502 POST /v1/chat/completions (25ms) body=upstream err');
   });
 });

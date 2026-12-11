@@ -1,4 +1,4 @@
-import { UPSTREAM_BASE, DEFAULT_MODEL, NVIDIA_API_KEY } from '../nvidia-proxy-common.js';
+import { UPSTREAM_BASE, DEFAULT_MODEL, NVIDIA_API_KEY, writeProxyLog } from '../nvidia-proxy-common.js';
 import { optimizeChatPayload, type OptConfig } from '../optimizer.js';
 
 export { DEFAULT_MODEL };
@@ -67,7 +67,8 @@ export async function callNimChat(
 ): Promise<Response> {
   const { messages: optMessages, tools: optTools, metrics } = optimizeChatPayload(messages, tools, optOverride);
   if (process.env.NVIDIA_OPT_DEBUG === '1' || metrics.savedChars > 0 || metrics.droppedGroups > 0) {
-    console.log(
+    writeProxyLog(
+      'info',
       `[opt] model=${model} mode=${metrics.mode} chars=${metrics.charsIn}->${metrics.charsOut} saved=${metrics.savedChars} est_tok=${metrics.estTokensIn}->${metrics.estTokensOut} dropped=${metrics.droppedGroups}`
     );
   }
