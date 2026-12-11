@@ -43,7 +43,7 @@ Harnesses act only within the roles set in `.personal/local.config.json`:
 
 ## Core Skills
 
-- **Route skills:** Load `token-economy`; add 1–2 matching skills (<=3 total). Catalog: `graphify` (codebase structure), `herdr-master`/`town-dispatch` (delegation), `town-auto` (autonomous loops), `multi-agent-fanout` (parallel research, consent-gated), `red-team`/`code-review`/`council` (critique), `root-cause-analysis` (incidents), `self-learning` (memory/learnings), `asd-ste100` (technical prose), `scout-quickstart` (read-only panes), `profile` (preferences). EGM: `egm-lite`/`egm-brainstorm`/`egm-review` for design/critique gates.
+- **Route skills:** Load `token-economy`; add 1–2 matching skills (<=3 total). Catalog: `graphify` (codebase structure), `agent-browser` (browser automation), `herdr-master`/`town-dispatch` (delegation), `town-auto` (autonomous loops), `multi-agent-fanout` (parallel research, consent-gated), `red-team`/`code-review`/`council` (critique), `root-cause-analysis` (incidents), `self-learning` (memory/learnings), `asd-ste100` (technical prose), `scout-quickstart` (read-only panes), `profile` (preferences). EGM: `egm-lite`/`egm-brainstorm`/`egm-review` for design/critique gates.
 - **Mandatory loads:** `token-economy` every task; `town-auto` for Master loops; `herdr-master` before `hc` delegation; `self-learning` when storing lessons. Full catalog: `bun scripts/cli/guard.ts boot` or each skill's front-matter.
 - **Harness Reuse Gate:** Enumerate live panes (`hc ls --table`, `bun scripts/cli/town-status.ts`) before any spawn; reuse the owner pane; never spawn for trivial work (`skills/token-economy/SKILL.md` §2.5).
 

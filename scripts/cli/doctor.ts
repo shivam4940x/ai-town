@@ -29,7 +29,7 @@ const ROOT = getRootDir(import.meta.url);
 // Core CLIs: only bun + git are strictly required.
 const CORE_CLIS = ['bun', 'git'];
 // Optional / harness-dependent.
-const OPTIONAL_CLIS = ['node', 'npx'];
+const OPTIONAL_CLIS = ['node', 'npx', 'agent-browser'];
 
 const REQUIRED_DECLINE_GUARD = new Set([
   'bun', 'git', 'installed harnesses', '.env (AI_TOWN_ROOT)', '.personal/local.config.json',
@@ -50,6 +50,7 @@ const INSTALL_HINTS: Record<string, { win32: string; posix: string }> = {
   git: { win32: 'winget install Git.Git', posix: 'brew install git (or apt install git)' },
   node: { win32: 'winget install OpenJS.NodeJS.LTS', posix: 'brew install node (or nvm install --lts)' },
   npx: { win32: 'winget install OpenJS.NodeJS.LTS', posix: 'brew install node (includes npx)' },
+  'agent-browser': { win32: 'npm install -g agent-browser; agent-browser install', posix: 'npm install -g agent-browser && agent-browser install' },
   hc: { win32: 'Install Herdr from https://herdr.dev', posix: 'Install Herdr from https://herdr.dev' },
   rtk: { win32: 'winget install rtk-ai.rtk', posix: 'brew install rtk' },
   claude: { win32: 'irm https://claude.ai/install.ps1 | iex', posix: 'curl -fsSL https://claude.ai/install.sh | bash' },

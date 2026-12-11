@@ -6,6 +6,7 @@
 - **Dispatch:** fire-and-forget `hc send`; mandatory worker callback via `hc send <master>` (DONE/ASSIST); Herdr required 
 - **Skills:** Load `token-economy` + 1–2 matching skills (≤3 total); catalog from `bun scripts/cli/guard.ts boot` or `AGENTS.md`; EGM for design/critique gates
 - **MCP:** `agent-browser` for browser, `postman` for API, `caveman` for compression
+- **Browser:** `agent-browser` MCP for browsing; CLI fallback `agent-browser open` / `snapshot -i` with refs
 - **Agents:** `Agent` tool for parallel research/review; `Workflow` only with explicit user opt-in
 - **Artifacts:** Write plans/tasks/reports/responses under `temp/` with date-time naming
 - **Token Economy:** `graphify`-first, targeted reads, `rtk`, caveman ultra, reuse-first
