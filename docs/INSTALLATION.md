@@ -37,7 +37,13 @@ AI Town has zero lock-in: install any harness you want as `master` (Coordinator/
 - **agent-browser**: Browser automation CLI and MCP server (`agent-browser mcp`, core tools). Install globally with `npm install -g agent-browser`, run `agent-browser install` for Chrome, and confirm `agent-browser doctor` passes. The town template wires it into `mcp/mcp.json` as `agent-browser` -> `agent-browser mcp --tools core`.
 - **Context7**: Remote HTTP MCP (`https://mcp.context7.com/mcp`) — no local install required.
 
-## 5. Post-Install Setup & Verification
+## 5. Optional Spec-Driven Development CLI
+
+| Tool | Purpose | Windows | macOS / Linux | Official Origin |
+| :--- | :--- | :--- | :--- | :--- |
+| **Spec Kit (`specify`)** | Spec-Driven Development workflow (optional - requires `uv` first) | `uv tool install specify-cli` | `uv tool install specify-cli` | [github.com/github/spec-kit](https://github.com/github/spec-kit) |
+
+## 6. Post-Install Setup & Verification
 
 ```sh
 bun scripts/cli/bootstrap.ts

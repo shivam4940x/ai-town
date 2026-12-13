@@ -29,7 +29,7 @@ const ROOT = getRootDir(import.meta.url);
 // Core CLIs: only bun + git are strictly required.
 const CORE_CLIS = ['bun', 'git'];
 // Optional / harness-dependent.
-const OPTIONAL_CLIS = ['node', 'npx', 'agent-browser'];
+const OPTIONAL_CLIS = ['node', 'npx', 'agent-browser', 'specify'];
 
 const REQUIRED_DECLINE_GUARD = new Set([
   'bun', 'git', 'installed harnesses', '.env (AI_TOWN_ROOT)', '.personal/local.config.json',
@@ -64,6 +64,7 @@ const INSTALL_HINTS: Record<string, { win32: string; posix: string }> = {
   codex: { win32: 'npm install -g @openai/codex', posix: 'npm install -g @openai/codex' },
   agy: { win32: 'Install Google Antigravity desktop/CLI', posix: 'Install Google Antigravity desktop/CLI' },
   'nvidia-proxy': { win32: 'bun scripts/cli/nvidia-proxy-ctl.ts start', posix: 'bun scripts/cli/nvidia-proxy-ctl.ts start' },
+  'specify': { win32: 'uv tool install specify-cli', posix: 'uv tool install specify-cli' },
 };
 
 function getInstallHint(name: string): string | undefined {
