@@ -29,7 +29,7 @@ Never guess terminal IDs, never fabricate harness availability, and never poll w
 - **Specialist harness advantage:** Deep refactoring, strict adversarial review, or fast boilerplate generation.
 - **Long-running commands:** Dev servers, full test runs, migrations, or builds.
 
-**Never re-spawn what is already running.** If a harness owns the task, reuse it (`hc send <pane>`); spawn a new pane only when no live one fits the repo, role, and capability. One task per harness, one `graph-refresh` per repo at a time.
+**Never re-spawn what is already running.** If a harness owns the task, reuse it (`hc send <pane>`) only when the task/repo/role, model tier, model, and context still fit; otherwise spawn a new pane with the chosen model. Never reuse an idle opencode session blindly. Choose tiers with `bun scripts/cli/model-router.ts resolve --agent <harness> --tier <fast|medium|high|auto> --brief <brief>`; fast is for well-defined low-blast-radius writes, high for architecture/security/complex debugging. Spawn a new pane/session when the tier/model/context changes.
 
 ## 2. Harness Routing Matrix
 

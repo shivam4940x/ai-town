@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "defaultTier": "fast",
+  "tiers": {
+    "fast": {
+      "description": "Well-defined, low-blast-radius work: single-file edits, docs, formatting, renames, test updates, boilerplate, summaries. No architecture or security ambiguity.",
+      "policy": "Cheapest available free/cheap model; fresh session; do not reuse a high-cost or long-context session."
+    },
+    "medium": {
+      "description": "Clear-scope multi-file work: bounded refactors, bug fixes with tests, moderate reasoning.",
+      "policy": "Mid-tier model; fresh session; escalate to high only if verification shows real ambiguity."
+    },
+    "high": {
+      "description": "Smart/ambiguous work: architecture, multi-system changes, security, complex debugging, migrations, performance.",
+      "policy": "High-tier model; fresh session; Master owns design/decisions; workers must report uncertainty."
+    }
+  },
+  "providers": {
+    "opencode": { "kind": "opencode", "baseUrl": null },
+    "kilo": { "kind": "kilo", "baseUrl": null },
+    "pi": { "kind": "pi", "provider": "nvidia" },
+    "claude": { "kind": "claude", "baseUrl": "http://127.0.0.1:4000" },
+    "agy": { "kind": "agy" },
+    "hermes": { "kind": "hermes", "baseUrl": "http://127.0.0.1:4000/v1" },
+    "cline": { "kind": "cline", "configured": false }
+  },
+  "agents": {
+    "opencode": {
+      "fast": "opencode-go/muse-ember-1.1-free",
+      "medium": "opencode-go/minimax-m3.1-flash",
+      "high": "opencode-go/kimi-k3.1-pro"
+    },
+    "kilo": {
+      "fast": "kilo/kilo-auto/free",
+      "medium": "kilo/minimax/minimax-m3.1-flash",
+      "high": "kilo/~moonshotai/kimi-pro-latest"
+    },
+    "pi": {
+      "fast": "nvidia/nemotron-3.5-bolt-e4b",
+      "medium": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "high": "nvidia/nemotron-3-ultra-550b-a55b"
+    },
+    "claude": {
+      "fast": "claude-haiku-5-5",
+      "medium": "claude-sonnet-5-5",
+      "high": "claude-opus-5"
+    },
+    "agy": {
+      "fast": "gemini-4-hydrogen-low",
+      "medium": "gemini-4-hydrogen-medium",
+      "high": "gemini-4-hydrogen-high"
+    },
+    "hermes": {
+      "fast": "nvidia/nemotron-3.5-bolt-e4b",
+      "medium": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+      "high": "nvidia/nemotron-3-ultra-550b-a55b"
+    },
+    "cline": {
+      "fast": null,
+      "medium": null,
+      "high": null
+    }
+  },
+  "notes": {
+    "cline": "No Cline model config found in this environment. Use --model <cline-model-id> or configure a Cline provider; do not invent an ID.",
+    "opencode": "opencode-go free/low-cost models for fast/medium; high uses opencode-go/kimi-k3.1-pro. Verify free tier/pricing before relying on it.",
+    "nvidia": "Fast/medium/high route through http://127.0.0.1:4000/v1 when the harness points at the NVIDIA proxy."
+  }
+}

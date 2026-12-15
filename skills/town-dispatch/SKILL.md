@@ -62,6 +62,9 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 - **Skills:** <skill names loaded, or `none` + why>
 - **Reuse:** `<pane-id>` reused, or `new spawn: <reason>`
 - **Master Pane:** `<HC_TERMINAL_ID>`
+- **Model Tier:** `fast|medium|high`
+- **Model:** `<model from model-router>`
+- **Session:** `new` (no `--continue`/`-c`); reuse only if same tier/model/context and budget
 - **Callback:** `hc send <master-pane> "DONE <id>-<role>"` or `"ASSIST <id>-<role>: <blocker>"` — mandatory; no reply means the task is not closed.
 - **Target Repo / Paths:** <absolute path(s)>
 - **Project Memory:** `<name>` or `none`
@@ -129,7 +132,7 @@ Dispatch rule: brief without Status line is not dispatchable. Sender sets status
 
 ## Herdr (`hc`) Dispatch Rules
 
-0. **Reuse before spawn (mandatory):** run `hc ls --table` and `bun scripts/cli/town-status.ts` first. If pane already owns this task/repo/role, `hc send` it the brief instead of launching another. Spawn only when no live pane fits, never spawn for command/status check Master can run directly.
+0. **Reuse before spawn (mandatory):** run `hc ls --table` and `bun scripts/cli/town-status.ts` first. If pane already owns this task/repo/role, `hc send` it the brief instead of launching another. Spawn only when no live pane fits, never spawn for command/status checks Master can run directly. Model/context fit is part of reuse: same tier/model and within budget; otherwise spawn a new pane/session with the explicit model. Do not blindly reuse an idle opencode session.
 1. **Launch in background (`--bg`)** when spawning harness pane (add `--exclude-tools edit,write` for read-only scout if supported):
    ```sh
    hc run --bg --name <agent> --cwd <AI_TOWN_ROOT_or_project_repo> <agent>

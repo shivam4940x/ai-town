@@ -1,7 +1,7 @@
 ---
 name: town-auto
 description: End-to-end autonomous execution loop for AI Town Master. Analyzes tasks, recalls project/town memory, builds a wave plan, dispatches subagents and Herdr harness templates, resolves worker problem-loops (ASSIST protocol with circuit breaker), verifies outputs, refreshes Graphify, and persists verified learnings.
-related_skills: token-economy, multi-agent-fanout, town-dispatch, herdr-master, self-learning, graphify
+related_skills: token-economy, multi-agent-fanout, town-dispatch, herdr-master, model-routing, self-learning, graphify
 ---
 
 # Town Auto (Autonomous Execution Loop)
@@ -38,11 +38,11 @@ When the user gives a task to the configured **`master`**, run end-to-end in aut
    ```sh
    bun scripts/cli/town-loop.ts start --id <id> --role <role> --harness <harness> --pane <name> --goal "<short goal>" [--worktree <path>]
    ```
-4. Spawn workers via `hc` — **reuse first:** if `hc ls --table` shows a fitting idle/`done` pane (same task, repo, role), hand it the brief with `hc send` and skip the spawn. Only use `hc run` below when no live pane fits, and record the reason in the plan. (Use direct argv on Windows where `sh` is absent from PATH, e.g. `pi --tools read,bash,grep,find,ls`, `opencode --auto`, `kilo --auto`; or use `hc` templates where `sh` is available):
+4. Choose harness/model/tier before spawn: `bun scripts/cli/model-router.ts resolve --agent <harness> --tier <fast|medium|high|auto> --brief <brief> --json`. Reuse a pane only when it is the same task/repo/role, same tier/model, and context is within budget; otherwise `hc run` a new worker with the model and a fresh session. Do not use bare `opencode --auto` for scoped writes. (Windows direct argv examples: `pi --tools read,bash,grep,find,ls --model <id>`, `opencode run --model <id> --auto`, `kilo run --model <id> --auto`; or use `hc` templates where `sh` is available):
    ```sh
-   hc run --bg --name <worker> --cwd <repo-or-worktree> <harness-and-flags...>
-   hc wait <worker>
-   hc send <worker> "Read <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md, execute within your role, write report (with ## Verification) to <AI_TOWN_ROOT>/temp/reports/<id>-<role>.md, record verification via bun scripts/cli/verify-task.ts --id <id> --record ..., and notify Master ($HC_TERMINAL_ID) via hc send with DONE or ASSIST."
+   bun scripts/cli/model-router.ts resolve --agent opencode --tier fast --brief <brief> --hc --name <worker> --cwd <repo-or-worktree>
+   # prints: hc run --bg --name <worker> --cwd ... opencode run --model <fast-model> --auto ...
+   hc send <worker> "Read <brief>, execute within your role, write report (with ## Verification) to <report>, record verification via bun scripts/cli/verify-task.ts --id <id> --record ..., and notify Master ($HC_TERMINAL_ID) via hc send with DONE or ASSIST."
    ```
    (Use `invoke_subagent` / `run_workflow` only for in-process Goldfish or read-only research when web/MCP is required and fanout rules allow.)
 5. Supervise with `hc wait --children any` (one wait per tool call; never sleep/poll). Run `bun scripts/cli/town-loop.ts reconcile` if a pane disappears or stalls.

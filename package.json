@@ -5,6 +5,7 @@
   "scripts": {
     "start": "bun scripts/cli/start.ts",
     "proxy": "bun scripts/cli/nvidia-proxy-ctl.ts",
+    "model-router": "bun scripts/cli/model-router.ts",
     "test": "bun test ./tests/",
     "typecheck": "bunx tsc --noEmit",
     "sync": "bun scripts/cli/sync-configs.ts",

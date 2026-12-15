@@ -1,7 +1,7 @@
 ---
 name: token-economy
 description: Default low-token operating discipline for AI Town. Use on every task to minimize token spend via deterministic tools, RTK, Caveman, Graphify, targeted line reads, external Herdr harness routing, and strict gating on multi-agent fanouts.
-related_skills: multi-agent-fanout, graphify, town-auto
+related_skills: multi-agent-fanout, graphify, town-auto, model-routing
 ---
 
 # Token Economy (Default Lean Mode)
@@ -25,6 +25,11 @@ Operate at **minimum token burn** by default. Spend extra tokens only when stake
 - When delegation is needed, prefer routing heavy file reading, audits, or secondary critiques via Herdr (`hc`) to lighter/external harnesses (`pi`, `kilo`, `hermes`, `opencode`) over burning primary coordinator `invoke_subagent` tokens.
 - Keep one worker active at a time by default unless parallel speed is explicitly requested.
 
+### 2.1 Model Tier & Fresh Session (Mandatory)
+
+- Every brief carries `Model Tier` (`fast`/`medium`/`high`), `Model`, and `Session: new`. Resolve with `bun run model-router resolve --agent <harness> --tier <tier|auto> --brief <brief> --json`; fast = cheap/well-defined, high = strong/ambiguous. Full tier/model tables are in `skills/model-routing`.
+- Fresh session by default; no `--continue`/`-c` on tier/model/context change. Reuse only same tier/model/context; never blindly reuse idle opencode. No silent upgrades: ambiguity/blocker -> `ASSIST`; Master may reassign high in a new session.
+
 ### 2.5 Harness Reuse Before Spawn (Mandatory)
 
 A harness is expensive: it re-reads context, re-derives conclusions, and burns a slot another worker could use. Before any `hc run`, role-template spawn, or `invoke_subagent`:
@@ -40,7 +45,7 @@ Hard rules:
 - **One harness per task.** Never start a second worker for work that already has one — extend the existing one instead.
 - **No concurrent graph refreshes.** One `graph-refresh` per repo, sequentially after the writer hands off. Reuse the same refresh pane for consecutive repos when it is idle rather than spawning a new one per repo.
 - **No spawns for trivia.** Commands, status checks, single-file reads, `git`/`docker` queries, and anything the current agent can run directly must not consume a harness.
-- **Reuse beats restart.** A finished pane is cheaper to re-task than a fresh one; only restart when its context is contaminated by a different repo or task.
+- **Reuse beats restart, but only on fit.** A finished pane is cheaper to re-task than a fresh one; restart when its context/model tier is contaminated by a different repo/task or when the tier changed.
 
 ## 3. Multi-Agent Fanout Gate (Cost Control)
 

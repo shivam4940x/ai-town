@@ -48,6 +48,11 @@ export const FAST_MODEL =
   rootEnv.NVIDIA_FAST_MODEL ||
   agentEnv.NVIDIA_FAST_MODEL ||
   'nvidia/nemotron-3.5-lightning-30b-a3b';
+export const MEDIUM_MODEL =
+  process.env.NVIDIA_MEDIUM_MODEL ||
+  rootEnv.NVIDIA_MEDIUM_MODEL ||
+  agentEnv.NVIDIA_MEDIUM_MODEL ||
+  'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
 export const PORT = Number(process.env.NVIDIA_PROXY_PORT || rootEnv.NVIDIA_PROXY_PORT || agentEnv.NVIDIA_PROXY_PORT || 4000);
 
 function loadModelAliases(): Map<string, string> {
@@ -73,7 +78,8 @@ export function resolveRequestedModel(requested?: string): string {
   if (!raw) return DEFAULT_MODEL;
   const lower = raw.toLowerCase();
   if (MODEL_ALIASES.has(lower)) return MODEL_ALIASES.get(lower)!;
-  if (lower.startsWith('claude') && lower.includes('haiku')) return FAST_MODEL;
+  if (lower.includes('haiku')) return FAST_MODEL;
+  if (lower.includes('sonnet')) return MEDIUM_MODEL;
   if (lower.startsWith('claude')) return DEFAULT_MODEL;
   return raw;
 }

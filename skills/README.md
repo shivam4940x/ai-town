@@ -20,6 +20,7 @@ Town skills (`skills/`):
 - `graphify` — query-first codebase map (`graphify-out/graph.json`).
 - `herdr-master` — Herdr (`hc`) master orchestration for parallel agent dispatch.
 - `multi-agent-fanout` — gated parallel multi-harness/subagent fanout pattern.
+- `model-routing` — fast/medium/high model tiers across all harnesses, fresh sessions, and reuse rules.
 - `profile` — view/draft/update ai-town personal/DA identity preferences safely.
 - `red-team` — adversarial stress test of plans/designs/diffs.
 - `root-cause-analysis` — structured RCA for bugs/incidents/regressions.

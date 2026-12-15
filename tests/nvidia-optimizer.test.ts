@@ -5,7 +5,7 @@ import {
   resetOptimizerStats,
   estimateTokens,
 } from '../scripts/nvidia/optimizer.js';
-import { logErrorResponse, resolveRequestedModel, DEFAULT_MODEL, FAST_MODEL } from '../scripts/nvidia/nvidia-proxy-common.js';
+import { logErrorResponse, resolveRequestedModel, DEFAULT_MODEL, FAST_MODEL, MEDIUM_MODEL } from '../scripts/nvidia/nvidia-proxy-common.js';
 import { executeWithRateLimitAndFallback } from '../scripts/nvidia/rate-limit.js';
 
 describe('nvidia proxy optimizer', () => {
@@ -125,9 +125,10 @@ describe('nvidia proxy optimizer', () => {
     expect(logs[2]).toContain('status=502 POST /v1/chat/completions (25ms) body=upstream err');
   });
 
-  test('resolves model aliases and routes claude-haiku to FAST_MODEL', () => {
+  test('resolves model aliases and routes claude tiers to fast/medium/default', () => {
     expect(resolveRequestedModel('claude-3-5-haiku-20241022')).toBe(FAST_MODEL);
-    expect(resolveRequestedModel('claude-sonnet-4-20250514')).toBe(DEFAULT_MODEL);
+    expect(resolveRequestedModel('claude-sonnet-4-20250514')).toBe(MEDIUM_MODEL);
+    expect(resolveRequestedModel('claude-opus-4')).toBe(DEFAULT_MODEL);
     expect(resolveRequestedModel('lightning')).toBe('nvidia/nemotron-3.5-lightning-30b-a3b');
     expect(resolveRequestedModel('kimi')).toBe('moonshotai/kimi-k3.1-pro');
     expect(resolveRequestedModel('minimaxai/minimax-m3.1-flash')).toBe('minimaxai/minimax-m3.1-flash');
