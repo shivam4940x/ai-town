@@ -10,6 +10,8 @@
     "sync": "bun scripts/cli/sync-configs.ts",
     "check": "bun scripts/cli/sync-configs.ts --check",
     "doctor": "bun scripts/cli/doctor.ts",
+  "help": "bun scripts/cli/ask-help.ts",
+  "write-temp": "bun scripts/cli/write-temp.ts",
     "bootstrap": "bun scripts/cli/bootstrap.ts",
     "graph": "bun scripts/cli/memory-graph.ts build",
     "graph:stats": "bun scripts/cli/memory-graph.ts stats",

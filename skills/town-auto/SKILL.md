@@ -49,7 +49,7 @@ When the user gives a task to the configured **`master`**, run end-to-end in aut
 
 ## Phase 3 — Problem-Loop & Assistance Protocol (`ASSIST`)
 
-Workers follow the **2-Strike Loop-Breaker**: after 2 consecutive failed attempts on the same blocker, or on missing permissions/spec contradictions, the worker stops, writes `## Assistance Request` to `temp/reports/<id>-<role>.md`, and sends `ASSIST <id>-<role>: <blocker>` to Master.
+Workers follow the **2-Strike Loop-Breaker**: self-heal an obvious missing parent directory/temp path once and retry once (not a strike); after 2 consecutive failed attempts on the same blocker, or immediately on missing permissions/spec contradictions, stop. Ask a peer pane first for technical/context help; use Master for permissions/scope. Then write `## Assistance Request` to `temp/reports/<id>-<role>.md` and send `ASSIST <id>-<role>: <blocker>` to Master.
 
 When Master receives `ASSIST`, or sees `blocked` / `error` in `hc ls`:
 1. Record the escalation and check the circuit breaker:

@@ -67,7 +67,7 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 - **Project Memory:** `<name>` or `none`
 - **Report Path:** `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`
 - **Graph Refresh:** `none` or `<repo-root>` (dispatch after writer; scouts write `graphify-out/`)
-- **Loop Breaker:** Max 2 failed attempts before `## Assistance Request` + `ASSIST <id>-<role>: <blocker>` to Master.
+- **Loop Breaker:** Self-heal a missing parent dir/temp path once, then max 2 failed attempts before `## Assistance Request` + `ASSIST ...` to Master. Ask a peer pane first for technical/context help; Master for permissions/scope. See `skills/agent-communication`.
 
 ## Goal
 <Clear, single-purpose objective.>

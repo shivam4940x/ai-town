@@ -13,6 +13,7 @@ Shared ai-town skills live in `<AI_TOWN_ROOT>/skills/` and are **tracked in git*
 Town skills (`skills/`):
 
 - `agent-browser` — browser automation CLI/MCP with ref-based snapshots and isolated sessions.
+- `agent-communication` — peer help, 2-strike escalation, and safe temp writes.
 - `asd-ste100` — Simplified Technical English for agent-parsed text.
 - `code-review` — two-axis review of changes since a fixed point.
 - `council` — multi-perspective debate for tradeoffs/specs/decisions.
