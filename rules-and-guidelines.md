@@ -16,16 +16,8 @@
 ## 2. Default Unassigned Roles & Onboarding Gate
 
 1. **Zero Default Roles:** Out of the box, **no harness holds any role** (`.personal/local.config.json` initializes with `"roles": {}`). No agent may self-assign a role or assume another harness is `master`.
-2. **Agent-Agnostic Onboarding Gate:** If `roles` in `.personal/local.config.json` is missing or empty (`{}`), **all multi-agent dispatch is halted**. Whichever supported harness the developer starts in must walk them through configuring `.personal/local.config.json` (or the user can run `bun scripts/cli/bootstrap.ts --master <harness>`):
-   - **Master & Role Assignments (`roles`):** Assign `"master"` to one or more installed harnesses (e.g. `"claude": "master"`, `"opencode": "master"`, `"agy": "master"`, etc.) and optionally assign `"builder"`, `"scout"`, `"ops"`, or `"co-lead"` — single roles (`"builder"`) or multi-roles (`["master", "builder"]` or `"builder,scout"`) are both supported.
-   - **Agent Support (`agents`, `projectsRoot`, `extraAllowedPaths`):** Declare active harnesses and allowed workspace roots.
-   - **Personalizations (`personalization`):** Set `ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, and custom workflow `notes`.
-3. **Sync After Setup:** Immediately after editing `.personal/local.config.json`, run:
-   ```sh
-   bun scripts/cli/sync-configs.ts
-   bun scripts/cli/doctor.ts
-   ```
-   `sync-configs.ts` automatically adapts generated harness permissions (`opencode`, `kilo`, `pi`, etc.) to match the roles configured in `.personal/local.config.json`.
+2. **Agent-Agnostic Onboarding Gate:** If `roles` is missing or empty (`{}`), **all multi-agent dispatch is halted**. Configure `.personal/local.config.json` (or run `bun scripts/cli/bootstrap.ts --master <harness>`) using the four steps in `AGENTS.md` → "Default Unassigned Roles & Onboarding Gate" (roles, harness support, personalizations, sync/check).
+3. **Sync After Setup:** After editing that file, run `bun scripts/cli/sync-configs.ts` then `bun scripts/cli/doctor.ts`; `sync-configs.ts` rewrites generated permissions (`opencode`, `kilo`, `pi`, etc.) from the configured roles.
 
 ---
 
@@ -40,6 +32,8 @@ Once assigned in `.personal/local.config.json`, each role operates strictly with
 | **Scout / Reviewer (`scout`)** | **Read-Only** (search, read, inspect); on an explicit Graph Refresh brief, write only the target repo's `graphify-out/` | Read assigned brief; **Write** own report (`temp/reports/`) | **Read-Only** (never write) | **Read-Only** | Read-only inspection commands, graph write commands only on an explicit Graph Refresh brief, and `hc send` only |
 | **Ops / Memory (`ops`)** | **Read-Only** | **Read / Write** | **Read / Write** (distillation & notes) | **Read / Write** (skill/doc hygiene) | Scoped to memory/skill maintenance & `hc send` |
 | **Co-Lead / Refactor (`co-lead`)** | **Read / Write** inside a dedicated `git worktree` or explicit Master handoff | Read assigned brief; **Write** own report (`temp/reports/`) | **Read-Only** unless explicitly granted | **Read-Only** | Scoped to assigned worktree tests/lint and `hc send`; graph writes are delegated |
+
+This matrix is authoritative for permissions; `AGENTS.md` → "Role Boundaries" summarizes responsibilities.
 
 ### Escalation Rule
 If a task requires permissions outside an agent's assigned role (e.g., a Scout needs a file fixed, or a Builder needs a new `extraAllowedPaths` entry), **stop and report the blocker** in `temp/reports/<id>-<role>.md` rather than bypassing boundaries.
@@ -57,12 +51,6 @@ If a task requires permissions outside an agent's assigned role (e.g., a Scout n
 5. **No Nested `tmux` in Herdr:** Never launch `tmux` inside Herdr (`hc`) panes so Herdr's pane status indicators remain accurate.
 6. **User Response Logging & Side-Panel Delivery (All Harnesses, Repo-Wide Rule):** Applies to every AI harness in `ai-town`: save every final user-facing response (only when a human user interacts) under `temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md` (or `dd-mm-yyyy/hh-mm-ss.md` when untitled; hyphens replace `:` for Windows filename compatibility). **Do NOT record A2A (agent-to-agent) responses** (`hc send`, subagent replies, `temp/tasks/`, `temp/reports/`) here. When open via `hc`, also send/display user-facing outputs in the adjacent panel so they are easy to copy.
 7. **Scan Hygiene & Permission Gate:** All recursive scans, greps, globs, and file enumerations must exclude generated, cached, dependency, build-output, VCS, and IDE metadata directories by default — including `.git/`, `node_modules/`, `build/`, `.dart_tool/`, `dist/`, `out/`, `target/`, `bin/`, `obj/`, `.venv/`, `venv/`, `__pycache__/`, `.next/`, `.turbo/`, `coverage/`, `.idea/`, `.vscode/`, `Pods/`, and `DerivedData/`. A task that genuinely needs one of these paths must name the exact directory and reason in the brief, and the agent must obtain **explicit human permission before any access** (a broad brief or role grant is not approval). Report every such access, the approver, and the reason in `temp/reports/<id>-<role>.md`. Masters must reject briefs or reports that violate this guardrail.
-Unique to this charter, keep here:
-
-- **Secret & Privacy Isolation:** Never read, print, or copy `.env` secrets, `*auth.json`, `*credentials*`, `*.key`, or `*.pem` files into prompts, reports, or tracked files. Never commit `.personal/local.config.json`, `.env`, `temp/`, `sessions/pi/*`, `memory/**/agent-memory-db/`, or real project folders under `memory/projects/*` (only `memory/projects/_example/` is tracked).
-- **No Hardcoded Machine Paths:** All tracked configs, templates, skills, and docs must stay portable using `<AI_TOWN_ROOT>`, `<PROJECTS_ROOT>`, `{{AI_TOWN_ROOT}}`, `{{HOME}}`, `{{PROJECTS_ROOT}}`, and `{{EXE_EXT}}`.
-- **No Nested `tmux` in Herdr:** Never launch `tmux` inside Herdr (`hc`) panes so Herdr's pane status indicators remain accurate.
-
 Cross-index: configuration gate (1), single-writer (2), memory write-gate (3), handoff/temp artifacts (4), response logging (5), device check (6), scan hygiene (7), graph refresh (8), graphify agent-only (9), token economy/fanout (10), graph-first (11), reuse-first (12), plan-mode temp (13), caveman (14), size cap/ASD-STE100 (15), herdr-first (16).
 
 ---
@@ -70,17 +58,10 @@ Cross-index: configuration gate (1), single-writer (2), memory write-gate (3), h
 ## 5. Personalizations & Harness Support
 
 ### Personalizations (`.personal/local.config.json` → `personalization`)
-All agents must read and honor the user's configured preferences when present:
-- **`ownerName`:** Optional attribution/addressing preference.
-- **`defaultBranch`:** Base branch used for diffs, reviews, and PRs (default: `main`).
-- **`commitStyle`:** Commit message convention (default: `conventional`).
-- **`preferredSkills`:** Skills to prioritize automatically (e.g., `town-dispatch`, or locally installed optional skills).
-- **`notes`:** Free-form local conventions (formatting, test runner preferences, review strictness).
+All agents must read and honor the configured preferences: `ownerName`, `defaultBranch`, `commitStyle`, `preferredSkills`, and `notes` (definitions in `AGENTS.md` → "Personalizations & Harness Support").
 
 ### Harness Sync (`scripts/cli/sync-configs.ts`)
-- Core configs (`opencode`, `kilo`, `pi`) and MCP definitions (`mcp/mcp.json`) are rendered from repo templates into the user's home directory, with permissions shaped by `.personal/local.config.json` (`roles`).
-- Optional/external configs (`herdr-app`, `hermes`, `claude-code`) are synced when installed/active and skipped cleanly otherwise.
-- Never edit generated home configs directly—update the repo templates (or `.personal/local.config.json`) and re-run `bun scripts/cli/sync-configs.ts`.
+Core configs (`opencode`, `kilo`, `pi`) and MCP definitions (`mcp/mcp.json`) render from repo templates into the user's home directory, with permissions shaped by `.personal/local.config.json` (`roles`). `sync-configs.ts` syncs optional/external configs (`herdr-app`, `hermes`, `claude-code`) when installed/active and skips them cleanly otherwise. Never edit generated home configs directly—update the repo templates (or `.personal/local.config.json`) and re-run `bun scripts/cli/sync-configs.ts`.
 
 ---
 
