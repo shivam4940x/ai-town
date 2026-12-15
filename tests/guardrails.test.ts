@@ -721,12 +721,10 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
       userPrefsDir: path.join(os.homedir(), '.ai-town'),
     };
 
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: 'builder', env: {} }));
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: 'co-lead', env: {} }));
     assert.throws(
-      () => checkToolExecuteBefore({ ...base, role: 'builder', env: {} }),
-      /Single-Writer Rule/,
-    );
-    assert.throws(
-      () => checkToolExecuteBefore({ ...base, role: 'co-lead', env: {} }),
+      () => checkToolExecuteBefore({ ...base, role: 'builder', env: { AI_TOWN_WORKTREE_REQUIRED: '1' } }),
       /Single-Writer Rule/,
     );
     assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: 'builder', env: { AI_TOWN_WORKTREE_REQUIRED: '0' } }));

@@ -112,9 +112,12 @@ describe('multi-role sync-configs permission union', () => {
 
 describe('multi-role guardrails and learning', () => {
   test('isWorktreeRequired handles multi-role strings and arrays', () => {
-    expect(isWorktreeRequired('scout,builder', {})).toBe(true);
-    expect(isWorktreeRequired(['master', 'builder'], {})).toBe(true);
-    expect(isWorktreeRequired('scout,ops', {})).toBe(false);
+    // Worktree isolation is opt-in since the guard removal; explicit env enables it.
+    const required = { AI_TOWN_WORKTREE_REQUIRED: '1' };
+    expect(isWorktreeRequired('scout,builder', required)).toBe(true);
+    expect(isWorktreeRequired(['master', 'builder'], required)).toBe(true);
+    expect(isWorktreeRequired('scout,ops', required)).toBe(false);
+    expect(isWorktreeRequired('scout,builder', {})).toBe(false);
   });
 
   test('memory write-gate allows multi-role values containing ops or master', () => {

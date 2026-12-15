@@ -347,14 +347,14 @@ export interface ToolExecuteBeforeInput {
 }
 
 /**
- * Resolve whether worktree isolation is required. Explicit env values win so
- * tests and advanced setups can opt out; otherwise builder/co-lead default on.
+ * Resolve whether worktree isolation is required. Opt-in via AI_TOWN_WORKTREE_REQUIRED=1;
+ * default off so builders can work directly on a branch in the main repo.
  */
 export function isWorktreeRequired(role: any, env: NodeJS.ProcessEnv = process.env) {
-  const explicit = env?.AI_TOWN_WORKTREE_REQUIRED;
-  if (explicit === '1') return true;
-  if (explicit === '0') return false;
-  return parseRoleList(role).some((r) => WORKTREE_REQUIRED_ROLES.has(r));
+  if (env?.AI_TOWN_WORKTREE_REQUIRED === '1') {
+    return parseRoleList(role).some((r) => WORKTREE_REQUIRED_ROLES.has(r));
+  }
+  return false;
 }
 
 /** Enforce secret confinement, junction containment, destructive shell guard, Memory Write-Gate, and worktree check. */
