@@ -72,7 +72,7 @@ export function resolveOptConfig(override?: Partial<OptConfig>): OptConfig {
     toolMaxChars: override?.toolMaxChars ?? Number(process.env.NVIDIA_TOOL_MAX_CHARS || (aggressive ? 900 : 1600)),
     toolDescMaxChars:
       override?.toolDescMaxChars ?? Number(process.env.NVIDIA_TOOL_DESC_MAX_CHARS || (aggressive ? 120 : 240)),
-    maxInputTokens: override?.maxInputTokens ?? Number(process.env.NVIDIA_MAX_INPUT_TOKENS || 48000),
+    maxInputTokens: override?.maxInputTokens ?? Number(process.env.NVIDIA_MAX_INPUT_TOKENS || 96000),
     toolAllowlist: override?.toolAllowlist ?? parseCsvEnv(process.env.NVIDIA_TOOL_ALLOWLIST),
     toolBlocklist: override?.toolBlocklist ?? parseCsvEnv(process.env.NVIDIA_TOOL_BLOCKLIST),
   };
@@ -273,14 +273,15 @@ export function optimizeChatPayload(
   // Stage C: Slim tool schemas.
   const optimizedTools = slimTools(tools, cfg);
 
-  // Stage D: Atomic budget guard (drop oldest non-system groups if over token budget).
+  // Stage D: Atomic budget guard (pin initial user task turn if present; drop oldest middle groups).
   let droppedGroups = 0;
   let activeGroups = groups;
+  const pinFirstUser = activeGroups[0]?.[0]?.role === 'user';
   while (
-    activeGroups.length > 1 &&
+    activeGroups.length > (pinFirstUser ? 2 : 1) &&
     estimateTokens([...systemMsgs, ...activeGroups.flat()], optimizedTools) > cfg.maxInputTokens
   ) {
-    activeGroups = activeGroups.slice(1);
+    activeGroups = pinFirstUser ? [activeGroups[0]!, ...activeGroups.slice(2)] : activeGroups.slice(1);
     droppedGroups++;
   }
 
