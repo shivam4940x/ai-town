@@ -110,6 +110,21 @@ describe('nvidia proxy optimizer', () => {
     expect(res.messages.map((m) => m.role)).toEqual(['system', 'user']);
   });
 
+  test('pins initial user task turn when dropping older middle turns', () => {
+    const msgs = [
+      { role: 'system', content: 'sys' },
+      { role: 'user', content: 'INITIAL_TASK_BRIEF' },
+      { role: 'assistant', content: 'reading...' },
+      { role: 'user', content: 'A'.repeat(2000) },
+      { role: 'user', content: 'latest step' },
+    ];
+    const targetTokens = estimateTokens([msgs[0]!, msgs[1]!, msgs[4]!]);
+    const res = optimizeChatPayload(msgs, undefined, { maxInputTokens: targetTokens + 30 });
+
+    expect(res.metrics.droppedGroups).toBe(2);
+    expect(res.messages.map((m) => m.content)).toEqual(['sys', 'INITIAL_TASK_BRIEF', 'latest step']);
+  });
+
   test('logs 3xx, 4xx, and 5xx responses and skips 2xx', async () => {
     const logs: string[] = [];
     const req = new Request('http://127.0.0.1:4099/v1/chat/completions', { method: 'POST' });
