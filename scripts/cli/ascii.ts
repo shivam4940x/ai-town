@@ -7,17 +7,26 @@ import {
   banner,
   bar,
   card,
+  diagramCanvas,
   dim,
+  erTableBox,
+  fkJoin,
+  flowConnector,
   gradient,
+  layerBox,
   resolveTheme,
   sparkline,
+  splitBoxes,
   statusPill,
   table,
+  treeBranch,
   type BorderStyle,
   type ColorMode,
+  type DiagramBorder,
   type GradientDirection,
   type ThemeName,
   type Tone,
+  type TreeItem,
 } from '../lib/ascii-ui.js';
 
 function readStdinSync(): string {
@@ -56,11 +65,19 @@ function parseBorder(raw?: string): BorderStyle {
     raw === 'rounded' ||
     raw === 'heavy' ||
     raw === 'double' ||
-    raw === 'minimal'
+    raw === 'minimal' ||
+    raw === 'ascii'
   ) {
     return raw;
   }
   return 'rail';
+}
+
+function parseDiagramBorder(raw?: string): DiagramBorder {
+  if (raw === 'ascii' || raw === 'minimal' || raw === 'rounded' || raw === 'heavy' || raw === 'double') {
+    return raw;
+  }
+  return 'ascii';
 }
 
 function parseTone(raw?: string): Tone {
@@ -78,12 +95,13 @@ function printUsage(): void {
 
 Commands:
   banner <text>        Block header [--subtitle "..."] [--style block|slim]
-  card                 Framed card --title "..." [--line "..."] [--badge "OK:ok"] [--border rail|clean|rounded|heavy|double|minimal]
+  card                 Framed card --title "..." [--line "..."] [--badge "OK:ok"] [--border rail|clean|rounded|heavy|double|minimal|ascii]
   table                Aligned grid --json '{"headers":[...],"rows":[[...]]}' (or stdin JSON)
   bar                  Progress bar --value <n> --max <n> [--label "..."] [--width 24]
   spark <n1,n2,...>    Sparkline from comma-separated numbers
   colorize             Apply gradient to stdin ASCII art [--direction h|v|diag]
-  demo                 Preview all primitives and themes
+  diagram <subcmd>     Architecture/schema mode: layer|split|flow|tree|er|fkjoin [--json '...' ]
+  demo [diagram]       Preview all primitives (or full architecture diagram)
 
 Global options:
   --theme cyber|sunset|matrix|mono   Color palette (default: sunset)
@@ -133,6 +151,137 @@ function runDemo(theme: ThemeName, color: ColorMode, width: number): string {
   parts.push('');
   parts.push(dim('bun run ascii demo  ·  --plain for Markdown', theme, color));
   return parts.join('\n');
+}
+
+function runDiagramDemo(theme: ThemeName, color: ColorMode, width: number): string {
+  const w = width === 80 ? 101 : width;
+  const opts = { width: w, border: 'ascii' as const, theme, color };
+  return diagramCanvas(
+    [
+      {
+        kind: 'box',
+        content: layerBox(
+          'FRONTEND',
+          [
+            '[routes/registration/llp/$id/]',
+            '  ├── index.tsx (roadmap)',
+            '  └── steps/$step.tsx -> PartnersStep -> DpinSection',
+          ],
+          { ...opts, subtitle: 'ALL/frontend' },
+        ),
+      },
+      {
+        kind: 'connector',
+        content: flowConnector([{ down: ['PUT /api/v1/llp/{id}/steps/2'], up: ['GET /api/v1/llp/{id}'] }], opts),
+      },
+      {
+        kind: 'box',
+        content: layerBox(
+          'BACKEND',
+          [
+            '[features/llp/router.py] -> LlpStepService.submit_step_data()',
+            '  └── _upsert_partners_and_extract_docs() -> llp_partners_v2',
+          ],
+          { ...opts, subtitle: 'ALL/backend/api' },
+        ),
+      },
+      {
+        kind: 'box',
+        content: splitBoxes(
+          [
+            {
+              body: [
+                'TABLE: llp_partners_v2',
+                '• id (UUID PK)',
+                '• has_dpin (Boolean)',
+                '• dpin_number (String(8))',
+              ],
+              width: 51,
+            },
+            {
+              body: [
+                'TABLE: LlpRegistrationStep (v1)',
+                '• data (JSONB): dpin_details',
+              ],
+              width: 47,
+            },
+          ],
+          opts,
+        ),
+      },
+    ],
+    opts,
+  );
+}
+
+function runDiagramCli(argv: string[], theme: ThemeName, color: ColorMode, width: number): number {
+  const sub = argv[1];
+  const dWidth = width === 80 && !argv.includes('--width') ? 101 : width;
+  const border = parseDiagramBorder(getFlag(argv, '--border'));
+  const opts = { width: dWidth, border, theme, color };
+  const readPayload = <T>(): T | null => {
+    const raw = getFlag(argv, '--json') ?? readStdinSync().trim();
+    if (!raw) return null;
+    return JSON.parse(raw) as T;
+  };
+
+  switch (sub) {
+    case 'layer': {
+      const title = getFlag(argv, '--title') ?? 'LAYER';
+      const subtitle = getFlag(argv, '--subtitle');
+      const lines = getAllFlags(argv, '--line');
+      const body = lines.length ? lines : readStdinSync().replace(/\r?\n$/, '').split(/\r?\n/).filter(Boolean);
+      console.log(layerBox(title, body, { ...opts, subtitle }));
+      return 0;
+    }
+    case 'split': {
+      const data = readPayload<{ columns: Array<{ title?: string; subtitle?: string; body: string[]; width?: number; footer?: string[] }>; gap?: number }>();
+      if (!data) {
+        console.error('Error: pass --json \'{"columns":[...]}\' or stdin.');
+        return 1;
+      }
+      console.log(splitBoxes(data.columns ?? [], { ...opts, gap: data.gap }));
+      return 0;
+    }
+    case 'flow': {
+      const data = readPayload<{ lanes: Array<{ down?: string[]; up?: string[] }>; downCol?: number; upCol?: number }>();
+      if (!data) {
+        console.error('Error: pass --json \'{"lanes":[...]}\' or stdin.');
+        return 1;
+      }
+      console.log(flowConnector(data.lanes ?? [], { ...opts, downCol: data.downCol, upCol: data.upCol }));
+      return 0;
+    }
+    case 'tree': {
+      const data = readPayload<{ items: TreeItem[] }>();
+      if (!data) {
+        console.error('Error: pass --json \'{"items":[...]}\' or stdin.');
+        return 1;
+      }
+      console.log(treeBranch(data.items ?? [], opts));
+      return 0;
+    }
+    case 'er': {
+      const data = readPayload<{ header: string[]; fields: Array<{ name: string; type?: string; note?: string; fk?: boolean }>; branches?: TreeItem[] }>();
+      if (!data) {
+        console.error('Error: pass --json \'{"header":[...],"fields":[...]}\' or stdin.');
+        return 1;
+      }
+      console.log(erTableBox(data.header ?? [], data.fields ?? [], data.branches ?? [], opts));
+      return 0;
+    }
+    case 'fkjoin': {
+      const fromCol = Number(getFlag(argv, '--from') ?? '20');
+      const toCol = Number(getFlag(argv, '--to') ?? '70');
+      const label = getFlag(argv, '--label');
+      console.log(fkJoin(fromCol, toCol, { ...opts, label }));
+      return 0;
+    }
+    default: {
+      console.error(`Unknown diagram subcommand: ${sub ?? '(none)'}. Use layer|split|flow|tree|er|fkjoin.`);
+      return 1;
+    }
+  }
 }
 
 export function runAsciiCli(argv: string[]): number {
@@ -214,8 +363,12 @@ export function runAsciiCli(argv: string[]): number {
       console.log(gradient(input, theme, { direction, color }));
       return 0;
     }
+    case 'diagram': {
+      return runDiagramCli(argv, theme, color, width);
+    }
     case 'demo': {
-      console.log(runDemo(theme, color, width));
+      const sub = argv[1];
+      console.log(sub === 'diagram' ? runDiagramDemo(theme, color, width) : runDemo(theme, color, width));
       return 0;
     }
     default: {

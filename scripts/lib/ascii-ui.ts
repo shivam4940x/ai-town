@@ -3,7 +3,8 @@
 
 export type ThemeName = 'sunset' | 'cyber' | 'matrix' | 'mono';
 export type ColorMode = 'auto' | 'always' | 'never';
-export type BorderStyle = 'rail' | 'clean' | 'rounded' | 'heavy' | 'double' | 'minimal';
+export type BorderStyle = 'rail' | 'clean' | 'rounded' | 'heavy' | 'double' | 'minimal' | 'ascii';
+export type DiagramBorder = 'ascii' | 'minimal' | 'rounded' | 'heavy' | 'double';
 export type Tone = 'ok' | 'warn' | 'err' | 'info' | 'muted';
 export type GradientDirection = 'h' | 'v' | 'diag';
 
@@ -80,13 +81,14 @@ const TONE_ICON: Record<Tone, string> = {
 };
 
 const BOX_BORDERS: Record<
-  'rounded' | 'heavy' | 'double' | 'minimal',
+  DiagramBorder,
   { tl: string; tr: string; bl: string; br: string; h: string; v: string; l: string; r: string; t: string; b: string; x: string }
 > = {
   rounded: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '─', v: '│', l: '├', r: '┤', t: '┬', b: '┴', x: '┼' },
   heavy: { tl: '┏', tr: '┓', bl: '┗', br: '┛', h: '━', v: '┃', l: '┣', r: '┫', t: '┳', b: '┻', x: '╋' },
   double: { tl: '╔', tr: '╗', bl: '╚', br: '╝', h: '═', v: '║', l: '╠', r: '╣', t: '╦', b: '╩', x: '╬' },
   minimal: { tl: '┌', tr: '┐', bl: '└', br: '┘', h: '─', v: '│', l: '├', r: '┤', t: '┬', b: '┴', x: '┼' },
+  ascii: { tl: '+', tr: '+', bl: '+', br: '+', h: '-', v: '|', l: '+', r: '+', t: '+', b: '+', x: '+' },
 };
 
 const ANSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
@@ -211,31 +213,43 @@ function padLeft(text: string, targetWidth: number): string {
   return w >= targetWidth ? text : ' '.repeat(targetWidth - w) + text;
 }
 
-function wrapText(line: string, maxWidth: number): string[] {
+function wrapText(line: string, maxWidth: number, indent = 0): string[] {
   if (maxWidth <= 1) return [truncateLine(line, Math.max(1, maxWidth))];
   if (visibleWidth(line) <= maxWidth) return [line];
   // If line contains ANSI styling, truncate safely instead of splitting mid-escape.
   if (ANSI_RE.test(line)) return [truncateLine(line, maxWidth)];
 
+  const contIndent = indent > 0 && indent < maxWidth - 4 ? ' '.repeat(indent) : '';
   const words = line.split(/(\s+)/);
   const out: string[] = [];
   let current = '';
   for (const token of words) {
     if (!token) continue;
-    if (visibleWidth(current + token) <= maxWidth) {
+    const limit = out.length === 0 ? maxWidth : maxWidth;
+    if (visibleWidth(current + token) <= limit) {
       current += token;
     } else {
       if (current.trimEnd()) out.push(current.trimEnd());
-      if (visibleWidth(token.trimStart()) > maxWidth) {
-        out.push(truncateLine(token.trimStart(), maxWidth));
+      const trimmed = token.trimStart();
+      if (visibleWidth(contIndent + trimmed) > maxWidth) {
+        out.push(truncateLine(contIndent + trimmed, maxWidth));
         current = '';
       } else {
-        current = token.trimStart();
+        current = contIndent + trimmed;
       }
     }
   }
   if (current.trimEnd() || out.length === 0) out.push(current.trimEnd());
   return out;
+}
+
+function centerText(text: string, width: number): string {
+  const clean = truncateLine(text, width);
+  const w = visibleWidth(clean);
+  if (w >= width) return clean;
+  const left = Math.floor((width - w) / 2);
+  const right = width - w - left;
+  return `${' '.repeat(left)}${clean}${' '.repeat(right)}`;
 }
 
 // Crisp 5-row uppercase block font for banners.
@@ -566,4 +580,284 @@ export function sparkline(
     .join('');
 
   return fg(THEMES[theme].accent, raw, shouldUseColor(color, theme));
+}
+
+// ---------------------------------------------------------------------------
+// Diagram Mode (layered architecture, ER/schema, and flow visuals)
+// ---------------------------------------------------------------------------
+
+export interface DiagramOpts {
+  width?: number;         // exact OUTER width incl. borders (default 101)
+  border?: DiagramBorder; // default 'ascii'
+  theme?: ThemeName;
+  color?: ColorMode;
+  pad?: number;           // inner left/right pad (default 1)
+}
+
+export interface TreeItem {
+  glyph?: '├' | '└' | '│' | '▼';
+  text: string;
+  depth?: number;
+  cardinality?: string;   // e.g. '1:N' | 'M:N' | '1:1'
+}
+
+const DIAGRAM_WIDTH = 101;
+
+function resolveDiagramOpts(opts: DiagramOpts = {}) {
+  const theme = opts.theme ?? DEFAULT_THEME;
+  const color = opts.color ?? 'auto';
+  const enabled = shouldUseColor(color, theme);
+  const border = opts.border ?? 'ascii';
+  const pad = Math.max(0, opts.pad ?? 1);
+  const width = Math.max(24, opts.width ?? DIAGRAM_WIDTH);
+  const box = BOX_BORDERS[border];
+  const b = (s: string) => fg(THEMES[theme].border, s, enabled);
+  return { theme, color, enabled, border, pad, width, box, b };
+}
+
+function wrapLinesWithIndent(lines: string[], innerWidth: number): string[] {
+  const out: string[] = [];
+  for (const raw of lines) {
+    for (const seg of raw.split(/\r?\n/)) {
+      if (!seg) {
+        out.push('');
+        continue;
+      }
+      const leading = seg.match(/^(\s*(?:•\s*|[├└│]\s*(?:──\s*)?)?)/)?.[1]?.length ?? 0;
+      const indent = leading > 0 && leading < innerWidth - 8 ? leading : 0;
+      out.push(...wrapText(seg, innerWidth, indent));
+    }
+  }
+  return out.length > 0 ? out : [''];
+}
+
+/** Render a full-width diagram layer with a centered title band and padded body. */
+export function layerBox(
+  title: string,
+  body: string[],
+  opts: DiagramOpts & { subtitle?: string | undefined; centerTitle?: boolean | undefined } = {},
+): string {
+  const { theme, enabled, pad, width, box, b } = resolveDiagramOpts(opts);
+  const innerWidth = Math.max(4, width - 2 - pad * 2);
+  const hRule = `${b(box.tl)}${b(box.h.repeat(width - 2))}${b(box.tr)}`;
+  const sepRule = `${b(box.l)}${b(box.h.repeat(width - 2))}${b(box.r)}`;
+  const bRule = `${b(box.bl)}${b(box.h.repeat(width - 2))}${b(box.br)}`;
+  const padStr = ' '.repeat(pad);
+
+  const rawHeader = opts.subtitle ? `${title.trim()}  (${opts.subtitle.trim()})` : title.trim();
+  const headerText = (opts.centerTitle ?? true)
+    ? centerText(rawHeader, innerWidth)
+    : padRight(truncateLine(rawHeader, innerWidth), innerWidth);
+  const styledHeader = fg(THEMES[theme].text, headerText, enabled, true);
+  const headerRow = `${b(box.v)}${padStr}${styledHeader}${padStr}${b(box.v)}`;
+
+  const wrapped = wrapLinesWithIndent(body, innerWidth);
+  const bodyRows = wrapped.map(
+    (line) => `${b(box.v)}${padStr}${padRight(truncateLine(line, innerWidth), innerWidth)}${padStr}${b(box.v)}`,
+  );
+
+  return [hRule, headerRow, sepRule, ...bodyRows, bRule].join('\n');
+}
+
+/** Render 2+ boxes side-by-side, top-aligned with independent heights and a fixed gutter. */
+export function splitBoxes(
+  columns: Array<{ title?: string; subtitle?: string; body: string[]; width?: number; footer?: string[] }>,
+  opts: DiagramOpts & { gap?: number | undefined } = {},
+): string {
+  if (columns.length === 0) return '';
+  const totalWidth = Math.max(24, opts.width ?? DIAGRAM_WIDTH);
+  const gap = Math.max(1, opts.gap ?? 3);
+  const gapsTotal = (columns.length - 1) * gap;
+  const avail = Math.max(columns.length * 16, totalWidth - gapsTotal);
+
+  const explicitSum = columns.reduce((acc, c) => acc + (c.width ?? 0), 0);
+  const unspecCount = columns.filter((c) => !c.width).length;
+  const defaultColW = unspecCount > 0 ? Math.floor(Math.max(16, avail - explicitSum) / unspecCount) : 0;
+
+  const colWidths = columns.map((c, idx) => {
+    if (c.width) return c.width;
+    if (idx === columns.length - 1 && explicitSum === 0) {
+      return avail - defaultColW * (columns.length - 1);
+    }
+    return defaultColW;
+  });
+
+  const renderedCols = columns.map((col, idx) => {
+    const w = colWidths[idx]!;
+    const boxLines = col.title
+      ? layerBox(col.title, col.body, { ...opts, width: w, subtitle: col.subtitle, centerTitle: false }).split('\n')
+      : (() => {
+          const { pad, box, b } = resolveDiagramOpts({ ...opts, width: w });
+          const innerW = Math.max(4, w - 2 - pad * 2);
+          const padStr = ' '.repeat(pad);
+          const top = `${b(box.tl)}${b(box.h.repeat(w - 2))}${b(box.tr)}`;
+          const bot = `${b(box.bl)}${b(box.h.repeat(w - 2))}${b(box.br)}`;
+          const rows = wrapLinesWithIndent(col.body, innerW).map(
+            (l) => `${b(box.v)}${padStr}${padRight(truncateLine(l, innerW), innerW)}${padStr}${b(box.v)}`,
+          );
+          return [top, ...rows, bot];
+        })();
+
+    const footerLines = (col.footer ?? []).flatMap((f) => wrapText(f, w));
+    return { lines: [...boxLines, ...footerLines], width: w };
+  });
+
+  const maxH = Math.max(...renderedCols.map((c) => c.lines.length));
+  const gutter = ' '.repeat(gap);
+  const out: string[] = [];
+  for (let r = 0; r < maxH; r++) {
+    const row = renderedCols.map((c) => padRight(c.lines[r] ?? '', c.width)).join(gutter);
+    out.push(truncateLine(padRight(row, totalWidth), totalWidth));
+  }
+  return out.join('\n');
+}
+
+/** Render labeled vertical flow connectors between layers (down lane left, up lane right). */
+export function flowConnector(
+  lanes: Array<{ down?: string[]; up?: string[] }>,
+  opts: DiagramOpts & { downCol?: number | undefined; upCol?: number | undefined } = {},
+): string {
+  const { width } = resolveDiagramOpts(opts);
+  const downCol = Math.max(2, opts.downCol ?? 17);
+  const upCol = Math.max(downCol + 12, opts.upCol ?? Math.floor(width * 0.72));
+  const out: string[] = [];
+
+  for (const lane of lanes) {
+    const downs = lane.down ?? [];
+    const ups = lane.up ?? [];
+    const hasDown = downs.length > 0;
+    const hasUp = ups.length > 0;
+    const rows = Math.max(downs.length, ups.length, 1);
+
+    // Top arrow row for upward lane, stem for downward lane
+    const topDown = hasDown ? '│' : ' ';
+    const topUp = hasUp ? '▲' : ' ';
+    out.push(
+      truncateLine(
+        `${' '.repeat(downCol)}${topDown}${' '.repeat(Math.max(1, upCol - downCol - 1))}${topUp}`,
+        width,
+      ),
+    );
+
+    for (let r = 0; r < rows; r++) {
+      const dLabel = downs[r] ? ` ${downs[r]}` : '';
+      const uLabel = ups[r] ? ` ${ups[r]}` : '';
+      const left = `${' '.repeat(downCol)}${hasDown ? '│' : ' '}${dLabel}`;
+      const paddedLeft = padRight(truncateLine(left, upCol), upCol);
+      const line = `${paddedLeft}${hasUp ? '│' : ' '}${uLabel}`;
+      out.push(truncateLine(line, width));
+    }
+
+    const botDown = hasDown ? '▼' : ' ';
+    const botUp = hasUp ? '│' : ' ';
+    out.push(
+      truncateLine(
+        `${' '.repeat(downCol)}${botDown}${' '.repeat(Math.max(1, upCol - downCol - 1))}${botUp}`,
+        width,
+      ),
+    );
+  }
+  return out.join('\n');
+}
+
+/** Render tree or cardinality fan-out branches (e.g. '├── 1:N ──> target'). */
+export function treeBranch(items: TreeItem[], opts: DiagramOpts = {}): string {
+  const { width } = resolveDiagramOpts(opts);
+  return items
+    .map((item) => {
+      const indent = ' '.repeat(Math.max(0, item.depth ?? 0) * 3);
+      const glyph = item.glyph ?? '├';
+      const prefix = glyph === '│' || glyph === '▼' ? `${glyph} ` : `${glyph}── `;
+      const cardTag = item.cardinality ? `${item.cardinality} ──> ` : '';
+      return truncateLine(`${indent}${prefix}${cardTag}${item.text}`, width);
+    })
+    .join('\n');
+}
+
+/** Render a compact pipe table for embedding inside a layerBox or splitBoxes body. */
+export function inlineTable(
+  headers: string[],
+  rows: string[][],
+  opts: { border?: DiagramBorder } = {},
+): string {
+  const colCount = Math.max(headers.length, ...rows.map((r) => r.length), 1);
+  const widths = new Array<number>(colCount).fill(1);
+  for (let c = 0; c < colCount; c++) {
+    widths[c] = Math.max(widths[c]!, visibleWidth(headers[c] ?? ''));
+    for (const row of rows) {
+      widths[c] = Math.max(widths[c]!, visibleWidth(row[c] ?? ''));
+    }
+  }
+  const pipe = opts.border === 'ascii' || !opts.border ? '|' : BOX_BORDERS[opts.border].v;
+  const hChar = opts.border === 'ascii' || !opts.border ? '-' : BOX_BORDERS[opts.border].h;
+  const formatRow = (cells: string[]) =>
+    widths.map((w, c) => padRight(cells[c] ?? '', w)).join(` ${pipe} `);
+  const sep = widths.map((w) => hChar.repeat(w)).join(`${hChar}${pipe}${hChar}`);
+  return [formatRow(headers), sep, ...rows.map(formatRow)].join('\n');
+}
+
+/** Render an ER/table field-list box with header metadata, field bullets, and optional fan-out. */
+export function erTableBox(
+  header: string[],
+  fields: Array<{ name: string; type?: string; note?: string; fk?: boolean }>,
+  branches: TreeItem[] = [],
+  opts: DiagramOpts = {},
+): string {
+  const { width, pad, box, b } = resolveDiagramOpts(opts);
+  const innerW = Math.max(4, width - 2 - pad * 2);
+  const padStr = ' '.repeat(pad);
+  const top = `${b(box.tl)}${b(box.h.repeat(width - 2))}${b(box.tr)}`;
+  const sep = `${b(box.l)}${b(box.h.repeat(width - 2))}${b(box.r)}`;
+  const bot = `${b(box.bl)}${b(box.h.repeat(width - 2))}${b(box.br)}`;
+
+  const headerRows = wrapLinesWithIndent(header, innerW).map(
+    (l) => `${b(box.v)}${padStr}${padRight(truncateLine(l, innerW), innerW)}${padStr}${b(box.v)}`,
+  );
+  const fieldLines = fields.map((f) => {
+    const typePart = f.type ? ` (${f.type})` : '';
+    const notePart = f.note ? ` ${f.fk ? '->' : '─'} ${f.note}` : '';
+    return `• ${f.name}${typePart}${notePart}`;
+  });
+  const bodyRows = wrapLinesWithIndent(fieldLines, innerW).map(
+    (l) => `${b(box.v)}${padStr}${padRight(truncateLine(l, innerW), innerW)}${padStr}${b(box.v)}`,
+  );
+
+  const out = [top, ...headerRows, sep, ...bodyRows, bot];
+  if (branches.length > 0) {
+    out.push(...treeBranch(branches, { ...opts, width }).split('\n'));
+  }
+  return out.join('\n');
+}
+
+/** Render a cross-box FK elbow connector from left column to right target column. */
+export function fkJoin(
+  fromCol: number,
+  toCol: number,
+  opts: DiagramOpts & { label?: string | undefined; corner?: '┘' | '└' | undefined; marker?: '▲' | '▼' | undefined } = {},
+): string {
+  const { width } = resolveDiagramOpts(opts);
+  const start = Math.max(0, Math.min(fromCol, toCol));
+  const end = Math.min(width - 1, Math.max(fromCol, toCol));
+  const corner = opts.corner ?? '┘';
+  const marker = opts.marker ?? '▲';
+  const span = Math.max(1, end - start);
+  const horiz = `${' '.repeat(start)}${'─'.repeat(span)}${corner}`;
+  const stem = `${' '.repeat(end)}│${opts.label ? ` ${opts.label}` : ''}`;
+  const tip = `${' '.repeat(end)}${marker}`;
+  return [tip, stem, horiz].map((l) => truncateLine(l, width)).join('\n');
+}
+
+/** Stack diagram sections while enforcing an exact outer width on every line. */
+export function diagramCanvas(
+  sections: Array<{ kind: 'box' | 'connector' | 'raw'; content: string }>,
+  opts: DiagramOpts = {},
+): string {
+  const width = Math.max(24, opts.width ?? DIAGRAM_WIDTH);
+  const out: string[] = [];
+  for (const section of sections) {
+    for (const line of section.content.split(/\r?\n/)) {
+      out.push(truncateLine(line, width));
+    }
+  }
+  return out.join('\n');
 }

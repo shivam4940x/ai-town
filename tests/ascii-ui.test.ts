@@ -6,11 +6,19 @@ import {
   banner,
   bar,
   card,
+  diagramCanvas,
+  erTableBox,
+  fkJoin,
+  flowConnector,
   gradient,
+  inlineTable,
+  layerBox,
   sparkline,
+  splitBoxes,
   statusPill,
   stripAnsi,
   table,
+  treeBranch,
   visibleWidth,
 } from '../scripts/lib/ascii-ui.js';
 
@@ -107,6 +115,63 @@ describe('ascii-ui core engine', () => {
     assert.ok(out.includes('herdr'));
     assert.ok(out.includes('Next'));
     assert.ok(!out.includes('███'), 'demo should use a slim banner, not block letters');
+  });
+
+  it('renders diagram primitives with exact 101-col width and zero overflow', () => {
+    const layer = layerBox(
+      'FRONTEND',
+      ['  • very long line that must wrap cleanly without overflowing the 101-column outer border at all ever'],
+      { subtitle: 'ALL/frontend', width: 101, color: 'never' },
+    );
+    const layerLines = layer.split('\n');
+    assert.ok(layerLines[0]!.startsWith('+---'));
+    for (const l of layerLines) assert.equal(visibleWidth(l), 101);
+
+    const split = splitBoxes(
+      [
+        { body: ['TABLE: clients', '• id (UUID PK)', '• name', '• type'] },
+        { body: ['TABLE: chart_of_accounts', '• coa_code (PK)'] },
+      ],
+      { width: 101, gap: 3, color: 'never' },
+    );
+    for (const l of split.split('\n')) assert.equal(visibleWidth(l), 101);
+
+    const flow = flowConnector([{ down: ['PUT /steps/2'], up: ['GET /steps'] }], { width: 101, color: 'never' });
+    assert.ok(flow.includes('▼') && flow.includes('▲'));
+
+    const er = erTableBox(
+      ['TABLE: clients'],
+      [{ name: 'client_id', type: 'UUID PK' }, { name: 'control_coa_code', note: 'chart_of_accounts.coa_code', fk: true }],
+      [{ glyph: '├', cardinality: '1:N', text: 'client_documents' }],
+      { width: 60, color: 'never' },
+    );
+    assert.ok(er.includes('TABLE: clients') && er.includes('├── 1:N ──> client_documents'));
+
+    const pipe = inlineTable(['Col', 'Type'], [['id', 'UUID']], { border: 'ascii' });
+    assert.ok(pipe.includes('Col | Type') && pipe.includes('----|-----'));
+
+    const join = fkJoin(10, 40, { label: 'FK (RESTRICT)', width: 101, color: 'never' });
+    assert.ok(join.includes('▲') && join.includes('┘'));
+
+    const tree = treeBranch([{ glyph: '└', cardinality: 'M:N', text: 'client_addresses' }], { width: 101 });
+    assert.equal(tree, '└── M:N ──> client_addresses');
+
+    const canvas = diagramCanvas([{ kind: 'box', content: layer }], { width: 101 });
+    for (const l of canvas.split('\n')) assert.ok(visibleWidth(l) <= 101);
+  });
+
+  it('runs CLI demo diagram --plain with exact <= 101 width', () => {
+    const proc = Bun.spawnSync(
+      [process.execPath, path.join(REPO_ROOT, 'scripts/cli/ascii.ts'), 'demo', 'diagram', '--plain'],
+      { cwd: REPO_ROOT, stdout: 'pipe', stderr: 'pipe' },
+    );
+    assert.equal(proc.exitCode, 0, proc.stderr.toString('utf8'));
+    const out = proc.stdout.toString('utf8');
+    assert.equal(out.includes('\x1b['), false);
+    assert.ok(out.includes('FRONTEND  (ALL/frontend)'));
+    for (const l of out.trimEnd().split('\n')) {
+      assert.ok(visibleWidth(l) <= 101, `line exceeded 101 cols: ${l}`);
+    }
   });
 });
 
