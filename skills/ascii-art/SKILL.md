@@ -1,0 +1,34 @@
+---
+name: ascii-art
+description: Render stylish pure-ASCII/Unicode banners, status cards, aligned tables, progress bars, sparklines, and ANSI-colored terminal visuals via bun scripts/cli/ascii.ts. Use for terminal UI, status dashboards, CLI headers, and crisp Unicode visuals without Mermaid.
+related_skills: token-economy, lavish
+---
+
+# Pure-ASCII Visuals (`ascii-art`)
+
+Render aligned, stylish terminal and Unicode visuals with `scripts/cli/ascii.ts` instead of hand-drawing boxes.
+
+## Rules
+
+1. Run `bun scripts/cli/ascii.ts` for all multi-line banners, cards, tables, and charts. Do not hand-draw box borders.
+2. Match output mode to destination:
+   - Live terminal stdout: use `--theme sunset` by default (`--theme sunset|cyber|matrix|mono`) for 24-bit ANSI gradients.
+   - Markdown files (`README.md`, `temp/plans/`, `temp/reports/`) and chat replies: pass `--plain` or `--theme mono` so ANSI codes never leak.
+3. Keep max width at `80-88` columns to fit split Herdr panes.
+4. Avoid font-ligature glyphs because Herdr disables ligatures.
+5. Follow the visual ladder:
+   - Short answer or handoff: caveman ultra text.
+   - Terminal dashboard, banner, status card, or mini-chart: `ascii-art`.
+   - Interactive HTML review or large code diff: `lavish`.
+
+## Commands
+
+```bash
+bun run ascii demo
+bun run ascii banner "AI TOWN" --subtitle "Status" --theme cyber
+bun run ascii card --title "Wave 1" --line "Tests: 100%" --badge "OK:ok" --theme sunset
+bun run ascii table --json '{"headers":["Pane","Role"],"rows":[["p1","scout"]]}' --plain
+bun run ascii bar --value 75 --max 100 --label "Build"
+bun run ascii spark 10,24,38,32,65,90 --theme matrix
+cat art.txt | bun run ascii colorize --theme cyber --direction diag
+```

@@ -23,6 +23,7 @@ import { summarizeState } from './town-loop.js';
 import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, type StrayDbFinding } from '../lib/memory.js';
 import { syncConfigs } from './sync-configs.js';
 import { scanConflicts } from './scan-conflicts.js';
+import { banner, card, DEFAULT_THEME, gradient, statusPill, table, type Tone } from '../lib/ascii-ui.js';
 
 const ROOT = getRootDir(import.meta.url);
 
@@ -434,13 +435,21 @@ function checkTownLoopState(): Check {
   };
 }
 
+function checkTone(state: Check['state']): Tone {
+  if (state === 'pass') return 'ok';
+  if (state === 'warn') return 'warn';
+  if (state === 'fail') return 'err';
+  return 'info';
+}
+
 function printSection(title: string, entries: Record<string, Check>) {
-  console.log(`\n${title}`);
-  for (const [name, info] of Object.entries(entries)) {
-    const badge = `[${legacyStatus(info)}]`.padEnd(10);
-    const label = name.padEnd(24);
-    console.log(`  ${badge} ${label} ${info.detail}`);
-  }
+  console.log(`\n${gradient(`◆ ${title}`, DEFAULT_THEME, { bold: true })}`);
+  const rows = Object.entries(entries).map(([name, info]) => [
+    statusPill(legacyStatus(info), checkTone(info.state)),
+    name,
+    info.detail,
+  ]);
+  console.log(table(['Status', 'Check', 'Detail'], rows, { theme: DEFAULT_THEME, maxWidth: 88 }));
 }
 
 // ── Decline / Undecline command ───────────────────────────────────────────
@@ -622,24 +631,26 @@ atomicWriteJson(statusPath, statusPayload);
 if (jsonOutput) {
   console.log(JSON.stringify(statusPayload, null, 2));
 } else {
-  console.log(`AI Town Doctor - ${ROOT}`);
+  console.log(banner('AI TOWN DOCTOR', { subtitle: ROOT, style: 'slim', theme: DEFAULT_THEME, width: 88 }));
   printSection('Core CLIs (Required: bun, git)', coreClis);
-  printSection('Optional CLIs (node, npx - required only for opencode or npm-based MCPs)', optionalClis);
-  printSection('Supported Harnesses (Pick Master + Optional Workers)', harnesses);
-  console.log('\nOptional Integrations');
-  console.log(`  [${legacyStatus(hcCheck).padEnd(8)}] ${'hc'.padEnd(24)} ${hcCheck.detail}`);
-  console.log(`  [${legacyStatus(rtkCheck).padEnd(8)}] ${'rtk'.padEnd(24)} ${rtkCheck.detail}`);
-  console.log(`  [${legacyStatus(nvidiaProxyCheck).padEnd(8)}] ${'nvidia-proxy'.padEnd(24)} ${nvidiaProxyCheck.detail}`);
+  printSection('Optional CLIs (node, npx)', optionalClis);
+  printSection('Supported Harnesses', harnesses);
+  printSection('Integrations', { hc: hcCheck, rtk: rtkCheck, 'nvidia-proxy': nvidiaProxyCheck });
   printSection('Setup', setup);
+
   const missingHints = checks.filter((c) => typeof c.installHint === 'string' && c.installHint.length > 0);
   if (missingHints.length > 0) {
-    console.log('\nInstall Missing Tools (see docs/INSTALLATION.md):');
-    for (const item of missingHints) {
-      console.log(`  - ${item.name}: ${item.installHint}`);
-    }
+    console.log('');
+    console.log(
+      card(
+        'Install Missing Tools (docs/INSTALLATION.md)',
+        missingHints.map((item) => `${item.name}: ${item.installHint}`),
+        { border: 'rounded', theme: DEFAULT_THEME, width: 88, badge: { text: `${missingHints.length} MISSING`, tone: 'warn' } },
+      ),
+    );
   }
   if (declined.length > 0) {
-    console.log(`\nDeclined checks: ${declined.join(', ')} (run "bun scripts/cli/doctor.ts --undecline <name>" to restore)`);
+    console.log(`\n${statusPill('DECLINED', 'info')} ${declined.join(', ')} (restore: bun scripts/cli/doctor.ts --undecline <name>)`);
   }
-  console.log(`\nWrote device status to ${statusPath}`);
+  console.log(`\n${statusPill(requiredReady ? 'READY' : 'ACTION NEEDED', requiredReady ? 'ok' : 'warn')} Wrote device status to ${statusPath}`);
 }

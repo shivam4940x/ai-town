@@ -15,6 +15,7 @@ import {
   type LearningNode,
   type LearningNodeKind,
 } from '../lib/learning-graph.js';
+import { banner, bar, card, DEFAULT_THEME, sparkline, statusPill } from '../lib/ascii-ui.js';
 
 const USAGE = `Usage: bun scripts/cli/memory-graph.ts [command] [options]
 
@@ -238,18 +239,30 @@ export function writeGraph(root: string, outDir: string, graph: LearningGraph): 
 }
 
 function printStats(graph: LearningGraph): void {
-  console.log(`Nodes: ${graph.stats.nodes}  Edges: ${graph.stats.edges}  Density: ${graph.stats.density}`);
-  console.log(`Components: ${graph.stats.components}  Isolated: ${graph.stats.isolated} (${graph.stats.isolatedPct}%)  Stale: ${graph.stats.stale}`);
-  console.log(
-    `Kinds: ${Object.entries(graph.stats.byKind)
-      .sort()
-      .map(([kind, count]) => `${kind}=${count}`)
-      .join('  ')}`,
-  );
-  if (graph.stats.topTags.length) {
-    console.log(`Top tags: ${graph.stats.topTags.map((tag) => `${tag.tag}(${tag.count})`).join('  ')}`);
+  const s = graph.stats;
+  const kinds = Object.entries(s.byKind)
+    .sort()
+    .map(([kind, count]) => `${kind}=${count}`)
+    .join('  ');
+  const lines: string[] = [
+    `Nodes   : ${s.nodes}   Edges:${s.edges}   Density: ${s.density}`,
+    `Graph   : ${s.components} components   Isolated: ${s.isolated} (${s.isolatedPct}%)   Stale: ${s.stale}`,
+    `Kinds   : ${kinds || '(none)'}`,
+  ];
+  if (s.topTags.length) {
+    lines.push(`Top tags: ${s.topTags.map((tag) => `${tag.tag}(${tag.count})`).join('  ')}`);
   }
-  for (const warning of graph.warnings) console.log(`WARNING: ${warning}`);
+  for (const warning of graph.warnings) {
+    lines.push(`${statusPill('WARN', 'warn')} ${warning}`);
+  }
+  console.log(
+    card('Learning Graph Stats', lines, {
+      border: 'rounded',
+      theme: DEFAULT_THEME,
+      width: 86,
+      badge: { text: s.stale > 0 ? `${s.stale} STALE` : 'FRESH', tone: s.stale > 0 ? 'warn' : 'ok' },
+    }),
+  );
 }
 
 function filterNodes(graph: LearningGraph, argv: string[]): LearningNode[] {
@@ -271,22 +284,29 @@ function printJourney(graph: LearningGraph, days: number): void {
   const cutoff = new Date(Date.now() - days * 24 * 3600 * 1000).toISOString().slice(0, 10);
   const timeline = graph.timeline.filter((day) => day.date >= cutoff);
   if (timeline.length === 0) {
-    console.log(`No learning recorded in the last ${days} days.`);
+    console.log(card('Learning Journey', [`No learning recorded in the last ${days} days.`], { theme: DEFAULT_THEME, width: 72 }));
     return;
   }
-  const max = Math.max(...timeline.map((day) => day.total));
+  const max = Math.max(...timeline.map((day) => day.total), 1);
+  console.log(
+    banner('LEARNING JOURNEY', {
+      subtitle: `Last ${days} days • trend ${sparkline(timeline.map((d) => d.total), { theme: DEFAULT_THEME })}`,
+      style: 'slim',
+      theme: DEFAULT_THEME,
+      width: 84,
+    }),
+  );
   for (const day of timeline) {
-    const width = Math.max(1, Math.round((day.total / max) * 24));
-    const bar = '█'.repeat(width);
     const detail = [
       day.skills ? `${day.skills} skill` : '',
       day.memories ? `${day.memories} memory` : '',
     ]
       .filter(Boolean)
       .join(', ');
-    console.log(`${day.date}  ${bar.padEnd(24)} ${String(day.total).padStart(2)}  ${detail}`);
+    const meter = bar(day.total, max, { label: day.date, width: 22, theme: DEFAULT_THEME });
+    console.log(`${meter} ${String(day.total).padStart(2)}${detail ? `  ${detail}` : ''}`);
   }
-  console.log('\nLegend: █ = learning events that day (skills + town lessons + Tier 3 memories + refreshed project memory).');
+  console.log('\nLegend: bar = learning events that day (skills + town lessons + Tier 3 + refreshed project memory).');
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -306,10 +326,20 @@ async function main(argv: string[]): Promise<number> {
       if (argv.includes('--json')) {
         console.log(JSON.stringify({ ...graph, files }, null, 2));
       } else {
-        console.log(`Learning graph built: ${graph.stats.nodes} nodes, ${graph.stats.edges} edges, ${graph.stats.components} components.`);
-        console.log(`  ${files.json}`);
-        console.log(`  ${files.report}`);
-        for (const warning of graph.warnings) console.log(`WARNING: ${warning}`);
+        const lines = [
+          `Nodes: ${graph.stats.nodes}   Edges: ${graph.stats.edges}   Components:${graph.stats.components}`,
+          `JSON  : ${files.json}`,
+          `Report: ${files.report}`,
+          ...graph.warnings.map((w) => `${statusPill('WARN', 'warn')}${w}`),
+        ];
+        console.log(
+          card('Learning Graph Built', lines, {
+            border: 'rounded',
+            theme: DEFAULT_THEME,
+            width: 86,
+            badge: { text: 'BUILT', tone: 'ok' },
+          }),
+        );
       }
       return 0;
     }

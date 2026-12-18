@@ -14,6 +14,7 @@ Town skills (`skills/`):
 
 - `agent-browser` — browser automation CLI/MCP with ref-based snapshots and isolated sessions.
 - `agent-communication` — peer help, 2-strike escalation, and safe temp writes.
+- `ascii-art` — pure-ASCII/Unicode banners, cards, tables, bars, and sparklines via `scripts/cli/ascii.ts`.
 - `asd-ste100` — Simplified Technical English for agent-parsed text.
 - `code-review` — two-axis review of changes since a fixed point.
 - `council` — multi-perspective debate for tradeoffs/specs/decisions.

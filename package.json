@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "start": "bun scripts/cli/start.ts",
+    "ascii": "bun scripts/cli/ascii.ts",
     "proxy": "bun scripts/cli/nvidia-proxy-ctl.ts",
     "model-router": "bun scripts/cli/model-router.ts",
     "test": "bun test ./tests/",

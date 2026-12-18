@@ -6,6 +6,7 @@ import { getRootDir, normalizePathForCompare } from '../lib/common.js';
 import { readEvents } from '../lib/event-log.js';
 import { getRecentSpawns } from '../lib/spawn-ledger.js';
 import { summarizeState } from './town-loop.js';
+import { bar, card as renderCard, DEFAULT_THEME, statusPill, table } from '../lib/ascii-ui.js';
 
 export interface TownScorecard {
   generatedAt: string;
@@ -113,16 +114,43 @@ const isCli =
 if (isCli) {
   const root = getRootDir(import.meta.url);
   const asJson = process.argv.includes('--json');
-  const card = buildScorecard(root);
+  const scorecard = buildScorecard(root);
   if (asJson) {
-    console.log(JSON.stringify(card, null, 2));
+    console.log(JSON.stringify(scorecard, null, 2));
   } else {
-    console.log(
-      `[town-status] tasks=${card.tasks.total} (running=${card.tasks.running}, assist=${card.tasks.assistRequested}, done=${card.tasks.done}, failed=${card.tasks.failed}, orphaned=${card.tasks.orphaned})`,
-    );
-    console.log(
-      `[town-status] rates: completion=${card.rates.completionRate} assist=${card.rates.assistRate} orphan=${card.rates.orphanRate} verifyPass=${card.rates.verifyPassRate ?? 'n/a'} medianDuration=${card.medianDurationSeconds ?? 'n/a'}s`,
-    );
-    console.log(`[town-status] events=${card.events.total} (corrupt=${card.events.corruptLines})`);
+    const t = scorecard.tasks;
+    const r = scorecard.rates;
+    const hasAlert = t.assistRequested > 0 || t.failed > 0 || scorecard.events.corruptLines > 0;
+    const badge = hasAlert
+      ? { text: t.assistRequested > 0 ? `${t.assistRequested} ASSIST` : 'ATTENTION', tone: 'warn' as const }
+      : { text: t.running > 0 ? `${t.running} ACTIVE` : 'HEALTHY', tone: 'ok' as const };
+
+    const lines: string[] = [
+      `Tasks   : ${t.total} total  ${statusPill(`${t.running} RUN`, 'info')}  ${statusPill(`${t.done} DONE`, 'ok')}  ${statusPill(`${t.assistRequested} ASSIST`, t.assistRequested > 0 ? 'warn' : 'info')}  ${statusPill(`${t.failed} FAIL`, t.failed > 0 ? 'err' : 'info')}`,
+      bar(Math.round(r.completionRate * 100), 100, { label: 'Complete', width: 24, theme: DEFAULT_THEME }),
+      r.verifyPassRate !== null
+        ? bar(Math.round(r.verifyPassRate * 100), 100, { label: 'Verified', width: 24, theme: DEFAULT_THEME })
+        : 'Verified: n/a',
+      `Rates   : assist=${r.assistRate}  orphan=${r.orphanRate}  median=${scorecard.medianDurationSeconds ?? 'n/a'}s`,
+      `Events  : ${scorecard.events.total} logged  (corrupt=${scorecard.events.corruptLines})`,
+    ];
+
+    console.log(renderCard('AI Town Scorecard', lines, { border: 'rounded', theme: DEFAULT_THEME, width: 84, badge }));
+
+    if (scorecard.recentSpawns.length > 0) {
+      console.log('');
+      console.log(
+        table(
+          ['Pane', 'Command', 'Status', 'Timestamp'],
+          scorecard.recentSpawns.map((s) => [
+            s.pane,
+            s.command,
+            statusPill(s.status.toUpperCase(), s.status === 'failed' ? 'err' : 'ok'),
+            s.ts.slice(0, 19).replace('T', ' '),
+          ]),
+          { theme: DEFAULT_THEME, maxWidth: 84 },
+        ),
+      );
+    }
   }
 }

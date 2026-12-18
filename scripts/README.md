@@ -16,6 +16,7 @@ scripts/
 
 | Command | Path |
 | --- | --- |
+| ASCII UI | `scripts/cli/ascii.ts` |
 | Bootstrap | `scripts/cli/bootstrap.ts` |
 | Doctor | `scripts/cli/doctor.ts` |
 | Sync configs | `scripts/cli/sync-configs.ts` |
@@ -33,6 +34,7 @@ scripts/
 ## Shared modules
 
 - `lib/common.ts` — config, env, paths, root detection, process helpers.
+- `lib/ascii-ui.ts` — zero-dep pure-ASCII/Unicode truecolor UI primitives.
 - `lib/event-log.ts`, `lib/state-store.ts` — append-only events and locked JSON state.
 - `lib/guardrails-core.ts`, `lib/harness-hooks.ts` — guard policy and generated hook payloads.
 - `lib/learning.ts`, `lib/learning-graph.ts`, `lib/memory.ts` — learning and memory helpers.

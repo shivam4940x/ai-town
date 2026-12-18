@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { banner, DEFAULT_THEME, statusPill, table } from "../lib/ascii-ui.js";
 
 const ROOT = path.resolve(import.meta.dir, "..", "..");
 const CONFIG_PATH = path.join(ROOT, ".personal", "local.config.json");
@@ -17,20 +18,20 @@ const HARNESS_CMDS: Record<string, string[]> = {
 };
 
 if (!fs.existsSync(CONFIG_PATH)) {
-  console.error("Missing .personal/local.config.json. Run `bun scripts/cli/bootstrap.ts` first.");
+  console.error(`${statusPill("ERROR", "err")} Missing .personal/local.config.json. Run \`bun scripts/cli/bootstrap.ts\` first.`);
   process.exit(1);
 }
 
 const config = JSON.parse(fs.readFileSync(CONFIG_PATH, "utf8"));
 const enabled: string[] = config?.agents?.enabled || [];
 if (enabled.length === 0) {
-  console.log("No enabled harnesses in .personal/local.config.json.");
+  console.log(`${statusPill("INFO", "info")} No enabled harnesses in .personal/local.config.json.`);
   process.exit(0);
 }
 
 const ls = spawnSync("hc", ["ls", "--json"], { encoding: "utf8" });
 if (ls.status !== 0) {
-  console.error("Herdr (hc) is not reachable. Start Herdr first.");
+  console.error(`${statusPill("ERROR", "err")} Herdr (hc) is not reachable. Start Herdr first.`);
   process.exit(1);
 }
 
@@ -51,29 +52,34 @@ const runningText = terminals
   .map((t) => `${t.agent || ""} ${t.status || ""}`.toLowerCase())
   .join("\n");
 
+console.log(banner("AI TOWN", { subtitle: "Launching enabled harnesses via Herdr", theme: DEFAULT_THEME, style: "block", width: 84 }));
+console.log("");
+
+const launchRows: string[][] = [];
 for (const name of enabled) {
   if (!forceAll && runningText.includes(name.toLowerCase())) {
-    console.log(`[skip] ${name} already running`);
+    launchRows.push([name, "-", statusPill("SKIP", "info"), "already running"]);
     continue;
   }
   const cmd = HARNESS_CMDS[name] || [name];
   const cmdStr = cmd.join(" ");
   const panel = freePanels.shift();
-
   if (panel) {
     const res = spawnSync("hc", ["send", panel.address, cmdStr], { stdio: "inherit", shell: false });
     if (res.status === 0) {
-      console.log(`[panel ${panel.address} (${panel.where || "ui"})] started ${name} (${cmdStr})`);
+      launchRows.push([name, `panel ${panel.address} (${panel.where || "ui"})`, statusPill("STARTED", "ok"), cmdStr]);
     } else {
-      console.error(`[failed] ${name} in panel ${panel.address}`);
+      launchRows.push([name, `panel ${panel.address}`, statusPill("FAILED", "err"), cmdStr]);
     }
   } else {
     const res = spawnSync("hc", ["run", "--bg", "--no-parent", "--", ...cmd], { encoding: "utf8", shell: false });
     if (res.status === 0) {
-      const addr = (res.stdout || "").trim().split(/\s+/)[0];
-      console.log(`[bg ${addr}] started ${name} (no free UI panel; run 'hc attach ${addr}' in a new panel)`);
+      const addr = (res.stdout || "").trim().split(/\s+/)[0] || "?";
+      launchRows.push([name, `bg ${addr}`, statusPill("STARTED", "ok"), `hc attach ${addr}`]);
     } else {
-      console.error(`[failed] ${name}`);
+      launchRows.push([name, "bg", statusPill("FAILED", "err"), cmdStr]);
     }
   }
 }
+
+console.log(table(["Harness", "Target", "State", "Detail"], launchRows, { theme: DEFAULT_THEME, maxWidth: 86 }));
