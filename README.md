@@ -123,6 +123,7 @@ Load `token-economy` every task. Add 1–2 matching skills (≤3 total).
 | `token-economy` | **Always** — low-token discipline, graphify-first, caveman ultra |
 | `graphify` | Codebase structure queries, relationships, affected files |
 | `agent-browser` | Browser automation, snapshots, clicks, forms, screenshots |
+| `ascii-art` | Terminal banners, cards, clean tables, bars, and sparklines (`bun run ascii`) |
 | `herdr-master` / `town-dispatch` | Delegation via `hc` with structured briefs |
 | `town-auto` | Autonomous Master execution loops |
 | `multi-agent-fanout` | Parallel research (consent-gated) |

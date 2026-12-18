@@ -1,6 +1,6 @@
 ---
 name: ascii-art
-description: Render stylish pure-ASCII/Unicode banners, status cards, aligned tables, progress bars, sparklines, and ANSI-colored terminal visuals via bun scripts/cli/ascii.ts. Use for terminal UI, status dashboards, CLI headers, and crisp Unicode visuals without Mermaid.
+description: Render terminal UI, CLI banners, status cards, hairline tables, bars, and sparklines via bun run ascii or scripts/lib/ascii-ui.ts. Use for pure-ASCII visuals without Mermaid.
 related_skills: token-economy, lavish
 ---
 
@@ -20,6 +20,8 @@ Render aligned, stylish terminal and Unicode visuals with `scripts/cli/ascii.ts`
    - Short answer or handoff: caveman ultra text.
    - Terminal dashboard, banner, status card, or mini-chart: `ascii-art`.
    - Interactive HTML review or large code diff: `lavish`.
+
+6. When writing or updating an ai-town CLI script, import primitives from scripts/lib/ascii-ui.ts instead of formatting ANSI or boxes manually.
 
 ## Anti-slop defaults
 
