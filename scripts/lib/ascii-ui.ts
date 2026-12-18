@@ -1,10 +1,10 @@
 // Zero-dependency Bun terminal UI & pure-ASCII styling engine for ai-town.
 // Framework-free, ANSI-safe, and testable.
 
-export type ThemeName = 'cyber' | 'sunset' | 'matrix' | 'mono';
+export type ThemeName = 'sunset' | 'cyber' | 'matrix' | 'mono';
 export type ColorMode = 'auto' | 'always' | 'never';
-export type BorderStyle = 'rounded' | 'heavy' | 'double' | 'minimal';
-export type Tone = 'ok' | 'warn' | 'err' | 'info';
+export type BorderStyle = 'rail' | 'clean' | 'rounded' | 'heavy' | 'double' | 'minimal';
+export type Tone = 'ok' | 'warn' | 'err' | 'info' | 'muted';
 export type GradientDirection = 'h' | 'v' | 'diag';
 
 type Rgb = readonly [number, number, number];
@@ -18,38 +18,38 @@ export interface ThemePalette {
 }
 
 export const THEMES: Record<ThemeName, ThemePalette> = {
-  cyber: {
-    gradient: [
-      [0, 245, 212],   // #00F5D4 cyan
-      [58, 134, 255],  // #3A86FF electric blue
-      [155, 93, 229],  // #9B5DE5 violet
-    ],
-    border: [90, 110, 145],
-    muted: [138, 152, 178],
-    text: [236, 242, 252],
-    accent: [0, 245, 212],
-  },
   sunset: {
     gradient: [
-      [255, 190, 11],  // #FFBE0B gold
-      [251, 86, 7],    // #FB5607 coral
-      [255, 0, 110],   // #FF006E magenta
+      [245, 158, 11],  // warm amber
+      [249, 115, 22],  // terracotta orange
+      [225, 29, 72],   // muted rose
     ],
-    border: [130, 92, 110],
-    muted: [186, 150, 165],
-    text: [255, 244, 240],
-    accent: [255, 190, 11],
+    border: [68, 71, 78],     // subtle charcoal hairline
+    muted: [130, 136, 148],   // calm secondary slate
+    text: [232, 234, 238],    // crisp off-white
+    accent: [245, 158, 11],   // single warm amber accent
+  },
+  cyber: {
+    gradient: [
+      [56, 189, 248],
+      [99, 102, 241],
+      [168, 85, 247],
+    ],
+    border: [68, 74, 86],
+    muted: [130, 140, 156],
+    text: [232, 236, 244],
+    accent: [56, 189, 248],
   },
   matrix: {
     gradient: [
-      [0, 255, 135],   // #00FF87 neon green
-      [0, 210, 160],   // #00D2A0 mint
-      [0, 180, 216],   // #00B4D8 teal
+      [52, 211, 153],
+      [16, 185, 129],
+      [20, 184, 166],
     ],
-    border: [62, 118, 96],
-    muted: [120, 175, 152],
-    text: [224, 255, 238],
-    accent: [0, 255, 135],
+    border: [62, 78, 72],
+    muted: [125, 148, 138],
+    text: [228, 240, 234],
+    accent: [52, 211, 153],
   },
   mono: {
     gradient: [[255, 255, 255]],
@@ -62,22 +62,25 @@ export const THEMES: Record<ThemeName, ThemePalette> = {
 
 export const DEFAULT_THEME: ThemeName = 'sunset';
 
+// Restrained semantic colors: healthy states stay calm; warnings/errors pop.
 const TONE_RGB: Record<Tone, Rgb> = {
-  ok: [0, 230, 138],
-  warn: [255, 196, 0],
-  err: [255, 77, 109],
-  info: [76, 201, 240],
+  ok: [110, 185, 142],    // muted sage (recedes)
+  warn: [245, 176, 65],   // warm amber (draws eye)
+  err: [240, 96, 108],    // crisp coral red (draws eye)
+  info: [130, 136, 148],  // quiet slate
+  muted: [96, 102, 112],  // dim charcoal-gray
 };
 
 const TONE_ICON: Record<Tone, string> = {
-  ok: '●',
+  ok: '✓',
   warn: '▲',
-  err: '✖',
-  info: '◆',
+  err: '✕',
+  info: '·',
+  muted: '·',
 };
 
-const BORDERS: Record<
-  BorderStyle,
+const BOX_BORDERS: Record<
+  'rounded' | 'heavy' | 'double' | 'minimal',
   { tl: string; tr: string; bl: string; br: string; h: string; v: string; l: string; r: string; t: string; b: string; x: string }
 > = {
   rounded: { tl: '╭', tr: '╮', bl: '╰', br: '╯', h: '─', v: '│', l: '├', r: '┤', t: '┬', b: '┴', x: '┼' },
@@ -116,6 +119,22 @@ function fg(rgb: Rgb, text: string, enabled: boolean, bold = false): string {
   if (!enabled) return text;
   const prefix = `${bold ? BOLD : ''}\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m`;
   return `${prefix}${text}${RESET}`;
+}
+
+export function dim(text: string, theme: ThemeName = DEFAULT_THEME, color: ColorMode = 'auto'): string {
+  return fg(THEMES[theme].muted, text, shouldUseColor(color, theme));
+}
+
+export function emphasis(text: string, theme: ThemeName = DEFAULT_THEME, color: ColorMode = 'auto'): string {
+  return fg(THEMES[theme].text, text, shouldUseColor(color, theme), true);
+}
+
+export function accent(text: string, theme: ThemeName = DEFAULT_THEME, color: ColorMode = 'auto'): string {
+  return fg(THEMES[theme].accent, text, shouldUseColor(color, theme), true);
+}
+
+export function rule(width = 64, theme: ThemeName = DEFAULT_THEME, color: ColorMode = 'auto'): string {
+  return fg(THEMES[theme].border, '─'.repeat(Math.max(4, width)), shouldUseColor(color, theme));
 }
 
 function interpolateStops(stops: readonly Rgb[], t: number): Rgb {
@@ -280,17 +299,18 @@ export function banner(
   const color = opts.color ?? 'auto';
   const enabled = shouldUseColor(color, theme);
   const palette = THEMES[theme];
-  const upper = text.trim().toUpperCase() || 'AI TOWN';
+  const rawTitle = text.trim() || 'AI Town';
 
+  // Slim header: editorial title + muted subtitle + crisp single hairline (no gradient noise)
   if (opts.style === 'slim') {
-    const title = gradient(`◆ ${upper}`, theme, { direction: 'h', color, bold: true });
-    const ruleWidth = Math.min(opts.width ?? 80, Math.max(visibleWidth(title) + 4, (opts.subtitle?.length ?? 0) + 2));
-    const rule = gradient('━'.repeat(ruleWidth), theme, { direction: 'h', color });
-    const lines = [title, rule];
-    if (opts.subtitle) lines.push(fg(palette.muted, opts.subtitle, enabled));
-    return lines.join('\n');
+    const title = fg(palette.text, rawTitle, enabled, true);
+    const sub = opts.subtitle ? `  ${fg(palette.muted, opts.subtitle, enabled)}` : '';
+    const lineWidth = Math.min(opts.width ?? 84, Math.max(visibleWidth(title + sub), 36));
+    return `${title}${sub}\n${fg(palette.border, '─'.repeat(lineWidth), enabled)}`;
   }
 
+  // Block hero banner: reserved for launch/demo headers (uses theme gradient)
+  const upper = rawTitle.toUpperCase();
   const rows = ['', '', '', '', ''];
   for (const ch of Array.from(upper)) {
     const glyph = FONT_5[ch] ?? FONT_5[' ']!;
@@ -302,19 +322,20 @@ export function banner(
   const maxWidth = opts.width ?? 88;
   const trimmedRows = rows.map((r) => truncateLine(r, maxWidth));
   const art = gradient(trimmedRows.join('\n'), theme, { direction: 'diag', color, bold: true });
-  const artWidth = Math.min(maxWidth, Math.max(...trimmedRows.map((r) => visibleWidth(r))));
-
   if (!opts.subtitle) return art;
-  const divider = fg(palette.border, '─'.repeat(Math.max(12, artWidth)), enabled);
   const sub = fg(palette.muted, truncateLine(opts.subtitle, maxWidth), enabled);
-  return `${art}\n${divider}\n${sub}`;
+  return `${art}\n\n${sub}`;
 }
 
 export function statusPill(label: string, tone: Tone, color: ColorMode = 'auto'): string {
   const enabled = shouldUseColor(color, DEFAULT_THEME);
   const icon = TONE_ICON[tone];
-  const text = `${icon} ${label}`;
-  return fg(TONE_RGB[tone], text, enabled, true);
+  const bold = tone === 'warn' || tone === 'err';
+  if (tone === 'ok') {
+    // Calm icon + quiet text so passing rows don't shout
+    return `${fg(TONE_RGB.ok, icon, enabled)}${fg(THEMES[DEFAULT_THEME].muted, label.toLowerCase(), enabled)}`;
+  }
+  return fg(TONE_RGB[tone], `${icon}${label}`, enabled, bold);
 }
 
 export function card(
@@ -332,29 +353,58 @@ export function card(
   const color = opts.color ?? 'auto';
   const enabled = shouldUseColor(color, theme);
   const palette = THEMES[theme];
-  const box = BORDERS[opts.border ?? 'rounded'];
+  const style = opts.border ?? 'rail';
 
-  const termCols = process.stdout?.columns && process.stdout.columns > 20 ? process.stdout.columns : 88;
-  const requested = opts.width ?? 80;
+  const termCols = process.stdout?.columns && process.stdout.columns > 20 ? process.stdout.columns : 92;
+  const requested = opts.width ?? 84;
   const totalWidth = Math.max(24, Math.min(requested, termCols));
-  const innerWidth = totalWidth - 4; // "│ " + content + " │"
 
+  // Default editorial rail: left accent bar only, zero claustrophobic cage
+  if (style === 'rail' || style === 'clean') {
+    const innerWidth = totalWidth - 3; // "│ " + content
+    const railColor = opts.badge?.tone === 'warn'
+      ? TONE_RGB.warn
+      : opts.badge?.tone === 'err'
+        ? TONE_RGB.err
+        : palette.border;
+    const rail = style === 'rail' ? `${fg(railColor, '│', enabled)} ` : '';
+    const titleText = fg(palette.text, title.trim(), enabled, true);
+    const badgeStr = opts.badge ? statusPill(opts.badge.text, opts.badge.tone, color) : '';
+    const gap = badgeStr ? Math.max(2, innerWidth - visibleWidth(titleText) - visibleWidth(badgeStr)) : 0;
+    const header = badgeStr ? `${titleText}${' '.repeat(gap)}${badgeStr}` : titleText;
+
+    const wrapped: string[] = [];
+    for (const raw of lines) {
+      for (const seg of raw.split(/\r?\n/)) {
+        wrapped.push(...wrapText(seg, innerWidth));
+      }
+    }
+    if (wrapped.length === 0) wrapped.push('');
+
+    const out = [
+      `${rail}${header}`,
+      ...wrapped.map((line) => `${rail}${truncateLine(line, innerWidth)}`),
+    ];
+    return out.join('\n');
+  }
+
+  // Explicit framed box mode ('rounded' | 'heavy' | 'double' | 'minimal')
+  const box = BOX_BORDERS[style];
+  const innerWidth = totalWidth - 4;
   const badgeStr = opts.badge ? statusPill(opts.badge.text, opts.badge.tone, color) : '';
   const badgeW = badgeStr ? visibleWidth(badgeStr) : 0;
   const maxTitleW = Math.max(4, innerWidth - (badgeW ? badgeW + 3 : 2));
-  const cleanTitle = truncateLine(title.trim(), maxTitleW);
-  const styledTitle = gradient(cleanTitle, theme, { direction: 'h', color, bold: true });
+  const styledTitle = fg(palette.text, truncateLine(title.trim(), maxTitleW), enabled, true);
   const titleW = visibleWidth(styledTitle);
-
   const b = (s: string) => fg(palette.border, s, enabled);
 
   let topInner = '';
   if (badgeStr) {
-    const fill = Math.max(1, totalWidth - 2 - (titleW + 3) - (badgeW + 3));
-    topInner = `${b(box.h)} ${styledTitle} ${b(box.h.repeat(fill))} ${badgeStr} ${b(box.h)}`;
+    const fill = Math.max(1, totalWidth - 6 - titleW - badgeW);
+    topInner = `${b(box.h)}${styledTitle} ${b(box.h.repeat(fill))}${badgeStr} ${b(box.h)}`;
   } else {
-    const fill = Math.max(1, totalWidth - 2 - (titleW + 3));
-    topInner = `${b(box.h)} ${styledTitle} ${b(box.h.repeat(fill))}`;
+    const fill = Math.max(1, totalWidth - 4 - titleW);
+    topInner = `${b(box.h)} ${styledTitle}${b(box.h.repeat(fill))}`;
   }
   const top = `${b(box.tl)}${topInner}${b(box.tr)}`;
 
@@ -366,11 +416,7 @@ export function card(
   }
   if (wrapped.length === 0) wrapped.push('');
 
-  const body = wrapped.map((line) => {
-    const padded = padRight(truncateLine(line, innerWidth), innerWidth);
-    return `${b(box.v)} ${padded} ${b(box.v)}`;
-  });
-
+  const body = wrapped.map((line) => `${b(box.v)} ${padRight(truncateLine(line, innerWidth), innerWidth)} ${b(box.v)}`);
   const bottom = `${b(box.bl)}${b(box.h.repeat(totalWidth - 2))}${b(box.br)}`;
   return [top, ...body, bottom].join('\n');
 }
@@ -390,8 +436,7 @@ export function table(
   const color = opts.color ?? 'auto';
   const enabled = shouldUseColor(color, theme);
   const palette = THEMES[theme];
-  const box = BORDERS[opts.border ?? 'rounded'];
-  const b = (s: string) => fg(palette.border, s, enabled);
+  const style = opts.border ?? 'clean';
 
   const colCount = Math.max(headers.length, ...rows.map((r) => r.length), 1);
   const widths = new Array<number>(colCount).fill(1);
@@ -403,7 +448,47 @@ export function table(
     }
   }
 
-  const maxWidth = opts.maxWidth ?? 88;
+  const termCols = process.stdout?.columns && process.stdout.columns > 40 ? process.stdout.columns : 100;
+  const maxWidth = Math.min(opts.maxWidth ?? 96, termCols);
+
+  if (style === 'clean' || style === 'rail') {
+    const gap = 2;
+    const overhead = Math.max(0, colCount - 1) * gap;
+    let contentSum = widths.reduce((a, n) => a + n, 0);
+    while (contentSum + overhead > maxWidth && contentSum > colCount * 4) {
+      let widestIdx = colCount - 1;
+      for (let c = 0; c < colCount; c++) {
+        if (widths[c]! > widths[widestIdx]!) widestIdx = c;
+      }
+      if (widths[widestIdx]! <= 4) break;
+      widths[widestIdx]! -= 1;
+      contentSum -= 1;
+    }
+
+    const headerCells = widths.map((w, c) => {
+      const raw = truncateLine((headers[c] ?? '').toUpperCase(), w);
+      const align = opts.align?.[c] ?? 'left';
+      const padded = align === 'right' ? padLeft(raw, w) : padRight(raw, w);
+      return fg(palette.muted, padded, enabled);
+    });
+    const sepWidth = widths.reduce((a, n) => a + n, 0) + overhead;
+    const sep = fg(palette.border, '─'.repeat(sepWidth), enabled);
+    const bodyRows = rows.map((row) =>
+      widths
+        .map((w, c) => {
+          const raw = truncateLine(row[c] ?? '', w);
+          const align = opts.align?.[c] ?? 'left';
+          return align === 'right' ? padLeft(raw, w) : padRight(raw, w);
+        })
+        .join('  '),
+    );
+
+    return [headerCells.join('  '), sep, ...bodyRows].join('\n');
+  }
+
+  // Explicit framed grid mode ('rounded' | 'heavy' | 'double' | 'minimal')
+  const box = BOX_BORDERS[style];
+  const b = (s: string) => fg(palette.border, s, enabled);
   const overhead = colCount * 3 + 1;
   let contentSum = widths.reduce((a, n) => a + n, 0);
   while (contentSum + overhead > maxWidth && contentSum > colCount * 3) {
@@ -424,9 +509,10 @@ export function table(
       const raw = truncateLine(cells[c] ?? '', w);
       const align = opts.align?.[c] ?? 'left';
       const padded = align === 'right' ? padLeft(raw, w) : padRight(raw, w);
-      return isHeader ? gradient(padded, theme, { direction: 'h', color, bold: true }) : padded;
+      const cell = isHeader ? fg(palette.muted, padded, enabled, true) : padded;
+      return ` ${cell} `;
     });
-    return `${b(box.v)} ${parts.join(` ${b(box.v)} `)} ${b(box.v)}`;
+    return `${b(box.v)}${parts.join(b(box.v))}${b(box.v)}`;
   };
 
   const out = [hLine(box.tl, box.t, box.tr), renderRow(headers, true), hLine(box.l, box.x, box.r)];
@@ -434,8 +520,6 @@ export function table(
   out.push(hLine(box.bl, box.b, box.br));
   return out.join('\n');
 }
-
-const PARTIAL_BLOCKS = ['', '▏', '▎', '▍', '▌', '▋', '▊', '▉', '█'];
 
 export function bar(
   value: number,
@@ -446,22 +530,18 @@ export function bar(
   const color = opts.color ?? 'auto';
   const enabled = shouldUseColor(color, theme);
   const palette = THEMES[theme];
-  const barWidth = Math.max(4, opts.width ?? 24);
+  const barWidth = Math.max(4, opts.width ?? 22);
   const safeMax = max > 0 ? max : 1;
   const ratio = Math.max(0, Math.min(1, value / safeMax));
-  const exact = ratio * barWidth;
-  const full = Math.floor(exact);
-  const frac = Math.round((exact - full) * 8);
+  const filledCount = Math.round(ratio * barWidth);
+  const emptyCount = Math.max(0, barWidth - filledCount);
 
-  let filled = '█'.repeat(full);
-  if (full < barWidth && frac > 0) filled += PARTIAL_BLOCKS[frac]!;
-  const emptyCount = Math.max(0, barWidth - visibleWidth(filled));
-  const track = fg(palette.border, '░'.repeat(emptyCount), enabled);
-  const coloredFill = gradient(filled, theme, { direction: 'h', color });
-  const pct = fg(palette.muted, `${Math.round(ratio * 100)}%`.padStart(4), enabled);
-  const prefix = opts.label ? `${fg(palette.text, opts.label, enabled)} ` : '';
+  const fill = fg(palette.accent, '━'.repeat(filledCount), enabled);
+  const track = fg(palette.border, '─'.repeat(emptyCount), enabled);
+  const pct = fg(palette.text, `${Math.round(ratio * 100)}%`.padStart(4), enabled);
+  const prefix = opts.label ? `${fg(palette.muted, opts.label, enabled)} ` : '';
 
-  return `${prefix}${coloredFill}${track} ${pct}`;
+  return `${prefix}${fill}${track} ${pct}`;
 }
 
 const SPARK_CHARS = ['▁', '▂', '▃', '▄', '▅', '▆', '▇', '█'];
@@ -485,5 +565,5 @@ export function sparkline(
     })
     .join('');
 
-  return gradient(raw, theme, { direction: 'h', color });
+  return fg(THEMES[theme].accent, raw, shouldUseColor(color, theme));
 }

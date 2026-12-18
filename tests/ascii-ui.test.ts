@@ -43,7 +43,7 @@ describe('ascii-ui core engine', () => {
           bar(50, 100, { label: 'Sync', width: 16, color }),
           'Short line',
         ],
-        { width: 60, badge: { text: 'PASS', tone: 'ok' }, color },
+        { width: 60, border: 'rounded', badge: { text: 'PASS', tone: 'ok' }, color },
       );
       const lines = out.split('\n');
       const expected = visibleWidth(lines[0]!);
@@ -60,13 +60,30 @@ describe('ascii-ui core engine', () => {
         ['hermes', 'builder', statusPill('READY', 'ok', 'always')],
         ['pi', 'scout', statusPill('IDLE', 'info', 'always')],
       ],
-      { maxWidth: 64, color: 'always' },
+      { maxWidth: 64, border: 'rounded', color: 'always' },
     );
     const lines = out.split('\n');
     const expected = visibleWidth(lines[0]!);
     for (const line of lines) {
       assert.equal(visibleWidth(line), expected);
     }
+  });
+
+  it('renders default tables as hairline grids with no cage or gradient headers', () => {
+    const out = table(
+      ['Harness', 'Role', 'State'],
+      [
+        ['hermes', 'builder', statusPill('READY', 'ok', 'always')],
+        ['pi', 'scout', statusPill('IDLE', 'info', 'always')],
+      ],
+      { maxWidth: 72, color: 'always' },
+    );
+    const lines = out.split('\n');
+    for (const line of lines) {
+      assert.ok(!line.includes('│'), 'default table must not use vertical pipes');
+    }
+    assert.equal(lines[0]!.includes('\x1b[1m'), false, 'header must not use gradient bold');
+    assert.equal(lines[1]!.includes('\x1b[1m'), false, 'rule must not use gradient bold');
   });
 
   it('handles banner unknown chars, bar bounds, and sparkline edge cases', () => {

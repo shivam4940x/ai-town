@@ -6,7 +6,7 @@ import { getRootDir, normalizePathForCompare } from '../lib/common.js';
 import { readEvents } from '../lib/event-log.js';
 import { getRecentSpawns } from '../lib/spawn-ledger.js';
 import { summarizeState } from './town-loop.js';
-import { bar, card as renderCard, DEFAULT_THEME, statusPill, table } from '../lib/ascii-ui.js';
+import { bar, card as renderCard, DEFAULT_THEME, dim, statusPill, table } from '../lib/ascii-ui.js';
 
 export interface TownScorecard {
   generatedAt: string;
@@ -125,8 +125,15 @@ if (isCli) {
       ? { text: t.assistRequested > 0 ? `${t.assistRequested} ASSIST` : 'ATTENTION', tone: 'warn' as const }
       : { text: t.running > 0 ? `${t.running} ACTIVE` : 'HEALTHY', tone: 'ok' as const };
 
+    const taskParts = [
+      `${t.total} total`,
+      t.running > 0 ? statusPill(`${t.running} running`, 'info') : dim('0 running'),
+      dim(`${t.done} done`),
+      t.assistRequested > 0 ? statusPill(`${t.assistRequested} assist`, 'warn') : dim('0 assist'),
+      t.failed > 0 ? statusPill(`${t.failed} failed`, 'err') : dim('0 failed'),
+    ];
     const lines: string[] = [
-      `Tasks   : ${t.total} total  ${statusPill(`${t.running} RUN`, 'info')}  ${statusPill(`${t.done} DONE`, 'ok')}  ${statusPill(`${t.assistRequested} ASSIST`, t.assistRequested > 0 ? 'warn' : 'info')}  ${statusPill(`${t.failed} FAIL`, t.failed > 0 ? 'err' : 'info')}`,
+      `Tasks   : ${taskParts.join('  ')}`,
       bar(Math.round(r.completionRate * 100), 100, { label: 'Complete', width: 24, theme: DEFAULT_THEME }),
       r.verifyPassRate !== null
         ? bar(Math.round(r.verifyPassRate * 100), 100, { label: 'Verified', width: 24, theme: DEFAULT_THEME })
@@ -135,7 +142,7 @@ if (isCli) {
       `Events  : ${scorecard.events.total} logged  (corrupt=${scorecard.events.corruptLines})`,
     ];
 
-    console.log(renderCard('AI Town Scorecard', lines, { border: 'rounded', theme: DEFAULT_THEME, width: 84, badge }));
+    console.log(renderCard('AI Town Scorecard', lines, { theme: DEFAULT_THEME, width: 84, badge }));
 
     if (scorecard.recentSpawns.length > 0) {
       console.log('');
@@ -148,7 +155,7 @@ if (isCli) {
             statusPill(s.status.toUpperCase(), s.status === 'failed' ? 'err' : 'ok'),
             s.ts.slice(0, 19).replace('T', ' '),
           ]),
-          { theme: DEFAULT_THEME, maxWidth: 84 },
+          { theme: DEFAULT_THEME, maxWidth: 92 },
         ),
       );
     }

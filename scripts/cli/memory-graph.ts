@@ -257,7 +257,6 @@ function printStats(graph: LearningGraph): void {
   }
   console.log(
     card('Learning Graph Stats', lines, {
-      border: 'rounded',
       theme: DEFAULT_THEME,
       width: 86,
       badge: { text: s.stale > 0 ? `${s.stale} STALE` : 'FRESH', tone: s.stale > 0 ? 'warn' : 'ok' },
@@ -334,7 +333,6 @@ async function main(argv: string[]): Promise<number> {
         ];
         console.log(
           card('Learning Graph Built', lines, {
-            border: 'rounded',
             theme: DEFAULT_THEME,
             width: 86,
             badge: { text: 'BUILT', tone: 'ok' },

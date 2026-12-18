@@ -49,8 +49,17 @@ function getAllFlags(argv: string[], name: string): string[] {
 }
 
 function parseBorder(raw?: string): BorderStyle {
-  if (raw === 'rounded' || raw === 'heavy' || raw === 'double' || raw === 'minimal') return raw;
-  return 'rounded';
+  if (
+    raw === 'rail' ||
+    raw === 'clean' ||
+    raw === 'rounded' ||
+    raw === 'heavy' ||
+    raw === 'double' ||
+    raw === 'minimal'
+  ) {
+    return raw;
+  }
+  return 'rail';
 }
 
 function parseTone(raw?: string): Tone {
@@ -68,7 +77,7 @@ function printUsage(): void {
 
 Commands:
   banner <text>        Block header [--subtitle "..."] [--style block|slim]
-  card                 Framed card --title "..." [--line "..."] [--badge "OK:ok"] [--border rounded|heavy|double|minimal]
+  card                 Framed card --title "..." [--line "..."] [--badge "OK:ok"] [--border rail|clean|rounded|heavy|double|minimal]
   table                Aligned grid --json '{"headers":[...],"rows":[[...]]}' (or stdin JSON)
   bar                  Progress bar --value <n> --max <n> [--label "..."] [--width 24]
   spark <n1,n2,...>    Sparkline from comma-separated numbers
@@ -94,7 +103,7 @@ function runDemo(theme: ThemeName, color: ColorMode, width: number): string {
         bar(84, 100, { label: 'Tests   ', width: 28, theme, color }),
         `Throughput   : ${sparkline([12, 18, 25, 22, 38, 44, 61, 58, 79, 92], { theme, color })}  (last 10 waves)`,
       ],
-      { border: 'rounded', theme, width: Math.min(width, 76), badge: { text: theme.toUpperCase(), tone: 'ok' }, color },
+      { border: 'rail', theme, width: Math.min(width, 76), badge: { text: theme.toUpperCase(), tone: 'ok' }, color },
     ),
   );
   parts.push('');
@@ -106,7 +115,7 @@ function runDemo(theme: ThemeName, color: ColorMode, width: number): string {
         ['pi', 'scout', 'fast', statusPill('IDLE', 'info', color)],
         ['claude', 'master', 'high', statusPill('ACTIVE', 'ok', color)],
       ],
-      { theme, maxWidth: Math.min(width, 76), color },
+      { theme, border: 'clean', maxWidth: Math.min(width, 76), color },
     ),
   );
   return parts.join('\n');

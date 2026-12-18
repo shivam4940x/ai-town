@@ -21,6 +21,15 @@ Render aligned, stylish terminal and Unicode visuals with `scripts/cli/ascii.ts`
    - Terminal dashboard, banner, status card, or mini-chart: `ascii-art`.
    - Interactive HTML review or large code diff: `lavish`.
 
+## Anti-slop defaults
+
+- Tables: `clean` hairline style (dim headers, one `─` rule, no vertical pipes, no outer box). Cards: `rail` left accent rail.
+- Never wrap every section in a 4-sided cage; use `rounded|heavy|double|minimal` only when explicitly requested.
+- Reserve `gradient()` for `banner` and `colorize`; never apply it to headers, section titles, or progress bars.
+- Healthy states are quiet: `✓ ok` in muted sage, zero counts dim; only `▲ warn` and `✕ err` pop.
+- Bars use `━` fill over `─` track in one accent color; no thick `███` blocks.
+- No decorative `◆` on headings.
+
 ## Commands
 
 ```bash

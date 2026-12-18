@@ -23,7 +23,7 @@ import { summarizeState } from './town-loop.js';
 import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, type StrayDbFinding } from '../lib/memory.js';
 import { syncConfigs } from './sync-configs.js';
 import { scanConflicts } from './scan-conflicts.js';
-import { banner, card, DEFAULT_THEME, gradient, statusPill, table, type Tone } from '../lib/ascii-ui.js';
+import { banner, card, DEFAULT_THEME, dim, emphasis, statusPill, table, type Tone } from '../lib/ascii-ui.js';
 
 const ROOT = getRootDir(import.meta.url);
 
@@ -443,13 +443,13 @@ function checkTone(state: Check['state']): Tone {
 }
 
 function printSection(title: string, entries: Record<string, Check>) {
-  console.log(`\n${gradient(`◆ ${title}`, DEFAULT_THEME, { bold: true })}`);
+  console.log(`\n${emphasis(title)}`);
   const rows = Object.entries(entries).map(([name, info]) => [
     statusPill(legacyStatus(info), checkTone(info.state)),
     name,
-    info.detail,
+    info.state === 'pass' ? dim(info.detail) : info.detail,
   ]);
-  console.log(table(['Status', 'Check', 'Detail'], rows, { theme: DEFAULT_THEME, maxWidth: 88 }));
+  console.log(table(['Status', 'Check', 'Detail'], rows, { theme: DEFAULT_THEME, maxWidth: 100 }));
 }
 
 // ── Decline / Undecline command ───────────────────────────────────────────
@@ -642,12 +642,12 @@ if (jsonOutput) {
   if (missingHints.length > 0) {
     console.log('');
     console.log(
-      card(
-        'Install Missing Tools (docs/INSTALLATION.md)',
-        missingHints.map((item) => `${item.name}: ${item.installHint}`),
-        { border: 'rounded', theme: DEFAULT_THEME, width: 88, badge: { text: `${missingHints.length} MISSING`, tone: 'warn' } },
-      ),
-    );
+          card(
+            'Install Missing Tools (docs/INSTALLATION.md)',
+            missingHints.map((item) => `${item.name}: ${item.installHint}`),
+            { theme: DEFAULT_THEME, width: 88, badge: { text: `${missingHints.length} MISSING`, tone: 'warn' } },
+          ),
+        );
   }
   if (declined.length > 0) {
     console.log(`\n${statusPill('DECLINED', 'info')} ${declined.join(', ')} (restore: bun scripts/cli/doctor.ts --undecline <name>)`);
