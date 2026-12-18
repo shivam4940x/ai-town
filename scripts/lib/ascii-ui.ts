@@ -333,9 +333,9 @@ export function statusPill(label: string, tone: Tone, color: ColorMode = 'auto')
   const bold = tone === 'warn' || tone === 'err';
   if (tone === 'ok') {
     // Calm icon + quiet text so passing rows don't shout
-    return `${fg(TONE_RGB.ok, icon, enabled)}${fg(THEMES[DEFAULT_THEME].muted, label.toLowerCase(), enabled)}`;
+    return `${fg(TONE_RGB.ok, icon, enabled)} ${fg(THEMES[DEFAULT_THEME].muted, label.toLowerCase(), enabled)}`;
   }
-  return fg(TONE_RGB[tone], `${icon}${label}`, enabled, bold);
+  return fg(TONE_RGB[tone], `${icon} ${label}`, enabled, bold);
 }
 
 export function card(

@@ -104,6 +104,9 @@ describe('ascii-ui core engine', () => {
     const out = proc.stdout.toString('utf8');
     assert.equal(out.includes('\x1b['), false);
     assert.ok(out.includes('Town Pulse'));
+    assert.ok(out.includes('herdr'));
+    assert.ok(out.includes('Next'));
+    assert.ok(!out.includes('███'), 'demo should use a slim banner, not block letters');
   });
 });
 

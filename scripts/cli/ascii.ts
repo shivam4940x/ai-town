@@ -7,6 +7,7 @@ import {
   banner,
   bar,
   card,
+  dim,
   gradient,
   resolveTheme,
   sparkline,
@@ -93,17 +94,28 @@ Global options:
 
 function runDemo(theme: ThemeName, color: ColorMode, width: number): string {
   const parts: string[] = [];
-  parts.push(banner('AI TOWN', { subtitle: 'Multi-Agent Orchestration Hub • Pure ASCII UI', theme, width, color }));
+  const narrow = Math.min(width, 76);
+  parts.push(
+    banner('AI TOWN', {
+      subtitle: 'Multi-Agent Orchestration Hub',
+      theme,
+      width,
+      color,
+      style: 'slim',
+    }),
+  );
+  parts.push(dim(`herdr  ·  ${theme}  ·  ${width} cols  ·  wave 3`, theme, color));
   parts.push('');
   parts.push(
     card(
       'Town Pulse',
       [
-        `Active Panes : ${statusPill('3 LIVE', 'ok', color)}  ${statusPill('1 WARN', 'warn', color)}  ${statusPill('0 ERR', 'info', color)}`,
-        bar(84, 100, { label: 'Tests   ', width: 28, theme, color }),
-        `Throughput   : ${sparkline([12, 18, 25, 22, 38, 44, 61, 58, 79, 92], { theme, color })}  (last 10 waves)`,
+        `Active panes  ${statusPill('3 LIVE', 'ok', color)}  ${statusPill('1 WARN', 'warn', color)}  ${statusPill('0 ERR', 'info', color)}`,
+        `Throughput    ${sparkline([12, 18, 25, 22, 38, 44, 61, 58, 79, 92], { theme, color })}  last 10 waves`,
+        `Tests         ${bar(84, 100, { label: '', width: 28, theme, color })}`,
+        'Next          reconcile stale panes · verify wave 3',
       ],
-      { border: 'rail', theme, width: Math.min(width, 76), badge: { text: theme.toUpperCase(), tone: 'ok' }, color },
+      { border: 'rail', theme, width: narrow, color },
     ),
   );
   parts.push('');
@@ -115,9 +127,11 @@ function runDemo(theme: ThemeName, color: ColorMode, width: number): string {
         ['pi', 'scout', 'fast', statusPill('IDLE', 'info', color)],
         ['claude', 'master', 'high', statusPill('ACTIVE', 'ok', color)],
       ],
-      { theme, border: 'clean', maxWidth: Math.min(width, 76), color },
+      { theme, border: 'clean', maxWidth: narrow, color },
     ),
   );
+  parts.push('');
+  parts.push(dim('bun run ascii demo  ·  --plain for Markdown', theme, color));
   return parts.join('\n');
 }
 

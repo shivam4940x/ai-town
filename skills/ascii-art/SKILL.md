@@ -32,6 +32,11 @@ Render aligned, stylish terminal and Unicode visuals with `scripts/cli/ascii.ts`
 - Bars use `━` fill over `─` track in one accent color; no thick `███` blocks.
 - No decorative `◆` on headings.
 
+## Composition
+
+- One primary card plus one data table; use a slim banner for demos and reserve block letters for launch/hero moments.
+- Group label/value/status tightly; separate sections with one blank line, not extra rules.
+
 ## Commands
 
 ```bash
