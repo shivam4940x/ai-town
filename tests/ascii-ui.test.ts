@@ -5,6 +5,7 @@ import {
   DEFAULT_THEME,
   banner,
   bar,
+  boxedTable,
   card,
   diagramCanvas,
   erTableBox,
@@ -59,6 +60,17 @@ describe('ascii-ui core engine', () => {
         assert.equal(visibleWidth(line), expected);
       }
     }
+  });
+
+  it('keeps the badge and trims the title when the card header overflows', () => {
+    const out = card(
+      'A very long card title that must not overflow',
+      ['Short line'],
+      { width: 44, border: 'rail', color: 'never', badge: { text: 'OK', tone: 'ok' } },
+    );
+    const lines = out.split('\n');
+    assert.ok(lines[0]!.toLowerCase().includes('ok'), 'badge should survive header truncation');
+    for (const line of lines) assert.ok(visibleWidth(line) <= 44);
   });
 
   it('keeps table borders aligned across header and body rows', () => {
@@ -172,6 +184,77 @@ describe('ascii-ui core engine', () => {
     for (const l of out.trimEnd().split('\n')) {
       assert.ok(visibleWidth(l) <= 101, `line exceeded 101 cols: ${l}`);
     }
+  });
+});
+
+describe('ascii showcase', () => {
+  const CLI = path.join(REPO_ROOT, 'scripts/cli/ascii.ts');
+
+  it('runs showcase plain with a block hero and no ANSI', () => {
+    const proc = Bun.spawnSync([process.execPath, CLI, 'showcase', '--plain'], {
+      cwd: REPO_ROOT,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(proc.exitCode, 0, proc.stderr.toString('utf8'));
+    const out = proc.stdout.toString('utf8');
+    assert.equal(out.includes('\x1b['), false);
+    assert.ok(out.includes('Multi-Agent Orchestration Hub'));
+    assert.ok(out.includes('Town Pulse'));
+    assert.ok(out.includes('USERS'));
+    for (const line of out.trimEnd().split('\n')) {
+      assert.ok(visibleWidth(line) <= 88, `line exceeded 88 cols: ${line}`);
+    }
+  });
+
+  it('showcase emits ANSI when forced and strips cleanly', () => {
+    const proc = Bun.spawnSync([process.execPath, CLI, 'showcase', '--color'], {
+      cwd: REPO_ROOT,
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(proc.exitCode, 0, proc.stderr.toString('utf8'));
+    const out = proc.stdout.toString('utf8');
+    assert.ok(out.includes('\x1b[38;2;'), 'expected truecolor gradients');
+    const plain = stripAnsi(out);
+    assert.equal(plain.includes('\x1b['), false);
+    for (const line of plain.trimEnd().split('\n')) {
+      assert.ok(visibleWidth(line) <= 88, `line exceeded 88 cols: ${line}`);
+    }
+  });
+});
+
+describe('boxed table', () => {
+  const headers = ['ID', 'Name', 'Email', 'Role', 'Status'];
+  const rows = [
+    ['1', 'Ava Chen', 'ava@example.com', 'Engineer', statusPill('ACTIVE', 'ok', 'never')],
+    ['2', 'Diego Ramos', 'diego@example.com', 'Designer', statusPill('ACTIVE', 'ok', 'never')],
+  ];
+
+  it('renders a title-band box at exact width in plain mode', () => {
+    const out = boxedTable('USERS (ALL/app, 2 rows)', headers, rows, {
+      width: 80,
+      border: 'ascii',
+      color: 'never',
+    });
+    const lines = out.split('\n');
+    assert.equal(lines.length, 8);
+    for (const line of lines) assert.equal(visibleWidth(line), 80);
+    assert.ok(out.includes('USERS (ALL/app, 2 rows)'));
+    assert.ok(out.includes('ava@example.com'));
+    assert.equal(out.includes('\x1b['), false);
+  });
+
+  it('keeps exact width when colored and when content overflows', () => {
+    const out = boxedTable(
+      'USERS',
+      headers,
+      [['1', 'A very long user name that must truncate', 'a very long email address@example.com', 'Engineer', statusPill('ACTIVE', 'ok', 'always')]],
+      { width: 64, border: 'rounded', color: 'always' },
+    );
+    const plain = stripAnsi(out);
+    assert.ok(out.includes('\x1b['), 'expected ANSI color');
+    for (const line of plain.split('\n')) assert.equal(visibleWidth(line), 64);
   });
 });
 

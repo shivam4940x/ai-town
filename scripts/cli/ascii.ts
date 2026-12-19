@@ -6,6 +6,7 @@ import { normalizePathForCompare } from '../lib/common.js';
 import {
   banner,
   bar,
+  boxedTable,
   card,
   diagramCanvas,
   dim,
@@ -95,8 +96,10 @@ function printUsage(): void {
 
 Commands:
   banner <text>        Block header [--subtitle "..."] [--style block|slim]
+  showcase             Hero preview: block gradient banner + rail card + clean table
   card                 Framed card --title "..." [--line "..."] [--badge "OK:ok"] [--border rail|clean|rounded|heavy|double|minimal|ascii]
   table                Aligned grid --json '{"headers":[...],"rows":[[...]]}' (or stdin JSON)
+  boxed                Boxed table with title band --title "USERS" --json '...'
   bar                  Progress bar --value <n> --max <n> [--label "..."] [--width 24]
   spark <n1,n2,...>    Sparkline from comma-separated numbers
   colorize             Apply gradient to stdin ASCII art [--direction h|v|diag]
@@ -108,6 +111,57 @@ Global options:
   --width <n>                        Max width in columns (default: 80/88)
   --color                            Force ANSI color even when piped
   --plain, --no-color                Monochrome Unicode (safe for Markdown/chat)`);
+}
+
+function runShowcase(theme: ThemeName, color: ColorMode, width: number): string {
+  const w = Math.max(40, Math.min(width, 88));
+  const narrow = w;
+  const parts: string[] = [];
+
+  parts.push(
+    banner('AI TOWN', {
+      subtitle: 'Multi-Agent Orchestration Hub',
+      theme,
+      width: w,
+      color,
+      style: 'block',
+    }),
+  );
+  parts.push('');
+  parts.push(dim(`herdr  ·  ${theme}  ·  ${w} cols  ·  wave 3`, theme, color));
+  parts.push('');
+
+  parts.push(
+    boxedTable(
+      'USERS (ALL/app, 4 rows)',
+      ['ID', 'Name', 'Email', 'Role', 'Status'],
+      [
+        ['1', 'Ava Chen', 'ava@example.com', 'Engineer', statusPill('ACTIVE', 'ok', color)],
+        ['2', 'Diego Ramos', 'diego@example.com', 'Designer', statusPill('ACTIVE', 'ok', color)],
+        ['3', 'Priya Nair', 'priya@example.com', 'Support', statusPill('Invited', 'info', color)],
+        ['4', 'Tom Okafor', 'tom@example.com', 'Engineer', statusPill('Paused', 'warn', color)],
+      ],
+      { theme, border: 'ascii', width: narrow, color },
+    ),
+  );
+
+  parts.push('');
+  parts.push(
+    card(
+      'Town Pulse',
+      [
+        `Active panes  ${statusPill('3 LIVE', 'ok', color)}  ${statusPill('1 WARN', 'warn', color)}  ${statusPill('0 ERR', 'info', color)}`,
+        `Throughput    ${sparkline([12, 18, 25, 22, 38, 44, 61, 58, 79, 92], { theme, color })}  last 10 waves`,
+        `Tests         ${bar(84, 100, { label: '', width: 24, theme, color })}`,
+        'Next          reconcile stale panes · verify wave 3',
+      ],
+      { border: 'rail', theme, width: narrow, color, badge: { text: '4 UP', tone: 'ok' }, railTone: 'ok' },
+    ),
+  );
+
+  parts.push('');
+  parts.push(dim('bun run ascii showcase  ·  --plain for Markdown/chat', theme, color));
+  return parts.join('\n');
 }
 
 function runDemo(theme: ThemeName, color: ColorMode, width: number): string {
@@ -325,6 +379,24 @@ export function runAsciiCli(argv: string[]): number {
       );
       return 0;
     }
+    case 'boxed': {
+      const rawJson = getFlag(argv, '--json') ?? readStdinSync().trim();
+      if (!rawJson) {
+        console.error('Error: pass --json \'{"headers":[...],"rows":[[...]]}\' or pipe JSON to stdin.');
+        return 1;
+      }
+      const parsed = JSON.parse(rawJson) as { headers?: string[]; rows?: string[][] };
+      console.log(
+        boxedTable(getFlag(argv, '--title') ?? 'TABLE', parsed.headers ?? [], parsed.rows ?? [], {
+          theme,
+          border: parseDiagramBorder(getFlag(argv, '--border')),
+          width: Number.isFinite(widthRaw) && widthRaw > 0 ? widthRaw : 101,
+          subtitle: getFlag(argv, '--subtitle'),
+          color,
+        }),
+      );
+      return 0;
+    }
     case 'table': {
       const rawJson = getFlag(argv, '--json') ?? readStdinSync().trim();
       if (!rawJson) {
@@ -365,6 +437,10 @@ export function runAsciiCli(argv: string[]): number {
     }
     case 'diagram': {
       return runDiagramCli(argv, theme, color, width);
+    }
+    case 'showcase': {
+      console.log(runShowcase(theme, color, width));
+      return 0;
     }
     case 'demo': {
       const sub = argv[1];

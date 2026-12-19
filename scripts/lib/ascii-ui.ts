@@ -123,6 +123,18 @@ function fg(rgb: Rgb, text: string, enabled: boolean, bold = false): string {
   return `${prefix}${text}${RESET}`;
 }
 
+function paintFgBg(
+  fgRgb: Rgb,
+  bgRgb: Rgb,
+  text: string,
+  enabled: boolean,
+  bold = false,
+): string {
+  if (!enabled) return text;
+  const boldCode = bold ? '\x1b[1m' : '';
+  return `${boldCode}\x1b[38;2;${fgRgb[0]};${fgRgb[1]};${fgRgb[2]}m\x1b[48;2;${bgRgb[0]};${bgRgb[1]};${bgRgb[2]}m${text}\x1b[0m`;
+}
+
 export function dim(text: string, theme: ThemeName = DEFAULT_THEME, color: ColorMode = 'auto'): string {
   return fg(THEMES[theme].muted, text, shouldUseColor(color, theme));
 }
@@ -360,6 +372,7 @@ export function card(
     theme?: ThemeName;
     width?: number;
     badge?: { text: string; tone: Tone } | undefined;
+    railTone?: Tone;
     color?: ColorMode;
   } = {},
 ): string {
@@ -376,16 +389,25 @@ export function card(
   // Default editorial rail: left accent bar only, zero claustrophobic cage
   if (style === 'rail' || style === 'clean') {
     const innerWidth = totalWidth - 3; // "│ " + content
-    const railColor = opts.badge?.tone === 'warn'
-      ? TONE_RGB.warn
-      : opts.badge?.tone === 'err'
-        ? TONE_RGB.err
-        : palette.border;
+    const badgeTone = opts.badge?.tone;
+    const railTone = opts.railTone ?? (badgeTone === 'warn' || badgeTone === 'err' ? badgeTone : undefined);
+    const railColor = railTone ? TONE_RGB[railTone] : palette.border;
     const rail = style === 'rail' ? `${fg(railColor, '│', enabled)} ` : '';
     const titleText = fg(palette.text, title.trim(), enabled, true);
     const badgeStr = opts.badge ? statusPill(opts.badge.text, opts.badge.tone, color) : '';
-    const gap = badgeStr ? Math.max(2, innerWidth - visibleWidth(titleText) - visibleWidth(badgeStr)) : 0;
-    const header = badgeStr ? `${titleText}${' '.repeat(gap)}${badgeStr}` : titleText;
+    let header: string;
+    if (badgeStr) {
+      const badgeW = visibleWidth(badgeStr);
+      if (badgeW >= innerWidth) {
+        header = truncateLine(badgeStr, innerWidth);
+      } else {
+        const safeTitle = truncateLine(titleText, innerWidth - badgeW - 2);
+        const gap = Math.max(1, innerWidth - visibleWidth(safeTitle) - badgeW);
+        header = `${safeTitle}${' '.repeat(gap)}${badgeStr}`;
+      }
+    } else {
+      header = truncateLine(titleText, innerWidth);
+    }
 
     const wrapped: string[] = [];
     for (const raw of lines) {
@@ -533,6 +555,74 @@ export function table(
   for (const row of rows) out.push(renderRow(row, false));
   out.push(hLine(box.bl, box.b, box.br));
   return out.join('\n');
+}
+
+export function boxedTable(
+  title: string,
+  headers: string[],
+  rows: string[][],
+  opts: {
+    theme?: ThemeName;
+    color?: ColorMode;
+    width?: number;
+    border?: DiagramBorder;
+    subtitle?: string | undefined;
+    align?: Array<'left' | 'right'> | undefined;
+  } = {},
+): string {
+  const theme = opts.theme ?? DEFAULT_THEME;
+  const color = opts.color ?? 'auto';
+  const enabled = shouldUseColor(color, theme);
+  const palette = THEMES[theme];
+  const box = BOX_BORDERS[opts.border ?? 'ascii'];
+  const b = (s: string) => fg(palette.border, s, enabled);
+  const width = Math.max(40, Math.min(opts.width ?? 101, 120));
+  const inner = width - 4;
+  const colCount = Math.max(headers.length, ...rows.map((r) => r.length), 1);
+  const widths = new Array<number>(colCount).fill(1);
+
+  for (let c = 0; c < colCount; c++) {
+    widths[c] = Math.max(widths[c]!, visibleWidth(headers[c] ?? ''));
+    for (const row of rows) widths[c] = Math.max(widths[c]!, visibleWidth(row[c] ?? ''));
+  }
+
+  const gap = 2;
+  const overhead = (colCount - 1) * gap;
+  let contentSum = widths.reduce((a, n) => a + n, 0);
+  while (contentSum + overhead > inner && contentSum > colCount * 3) {
+    let widest = 0;
+    for (let c = 1; c < colCount; c++) {
+      if (widths[c]! > widths[widest]!) widest = c;
+    }
+    if (widths[widest]! <= 3) break;
+    widths[widest]! -= 1;
+    contentSum -= 1;
+  }
+
+  const renderContent = (cells: string[]) => {
+    const parts = widths.map((w, c) => {
+      const raw = truncateLine(cells[c] ?? '', w);
+      return opts.align?.[c] === 'right' ? padLeft(raw, w) : padRight(raw, w);
+    });
+    return parts.join('  ');
+  };
+
+  const rule = `${b(box.v)} ${b(box.h.repeat(inner))} ${b(box.v)}`;
+  const accentRule = `${b(box.v)} ${fg(palette.accent, box.h.repeat(inner), enabled)} ${b(box.v)}`;
+  const titleText = title.trim() + (opts.subtitle ? `  ${opts.subtitle}` : '');
+  const titleLine = `${b(box.v)} ${paintFgBg([0, 0, 0], palette.accent, padRight(truncateLine(titleText, inner), inner), enabled, true)} ${b(box.v)}`;
+  const headerLine = `${b(box.v)} ${paintFgBg(palette.text, palette.border, padRight(renderContent(headers), inner), enabled, true)} ${b(box.v)}`;
+  const bodyLine = (cells: string[]) => `${b(box.v)} ${padRight(renderContent(cells), inner)} ${b(box.v)}`;
+
+  return [
+    `${b(box.tl)}${b(box.h.repeat(width - 2))}${b(box.tr)}`,
+    titleLine,
+    accentRule,
+    headerLine,
+    rule,
+    ...rows.map((row) => bodyLine(row)),
+    `${b(box.bl)}${b(box.h.repeat(width - 2))}${b(box.br)}`,
+  ].join('\n');
 }
 
 export function bar(
