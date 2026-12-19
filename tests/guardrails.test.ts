@@ -990,8 +990,12 @@ describe('W2 Claude PreCompact and fresh install', () => {
       'configs/kilo',
       'configs/pi',
       'configs/hermes',
+      'configs/cline',
+      'configs/cline/hooks',
+      'configs/antigravity',
       'configs/herdr',
       'mcp',
+      'plugins',
     ]) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     }
@@ -1002,6 +1006,10 @@ describe('W2 Claude PreCompact and fresh install', () => {
       'configs/kilo/kilo.jsonc',
       'configs/pi/settings.json',
       'configs/hermes/config.yaml',
+      'configs/cline/CLINE.md',
+      'configs/cline/hooks/PreToolUse',
+      'configs/antigravity/hooks.json',
+      'plugins/ai-town-pi-guard.js',
       'configs/herdr/settings.json',
       'configs/herdr/keys.json',
       'mcp/mcp.json',
@@ -1419,6 +1427,125 @@ describe('W2 Claude PreCompact and fresh install', () => {
     const stillMalformed = fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8');
     assert.equal(stillMalformed, malformed);
   });
+
+  it('syncConfigs installs Cline/Antigravity/Pi hook targets and check-only passes', () => {
+    const { root, home, userDir } = makeSyncEnv();
+    fs.mkdirSync(path.join(home, '.cline'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.gemini', 'config'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.pi', 'agent', 'extensions'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({
+        projectsRoot: root,
+        roles: { opencode: 'builder', cline: 'builder', agy: 'builder', pi: 'scout' },
+        agents: { enabled: ['opencode', 'cline', 'agy', 'pi'] },
+      }),
+      'utf8',
+    );
+
+    const res = syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
+    assert.equal(res.ok, true);
+
+    const clineRule = path.join(home, '.cline', 'rules', 'ai-town.md');
+    const clineHook = path.join(home, '.cline', 'hooks', 'PreToolUse');
+    const agyHooks = path.join(home, '.gemini', 'config', 'hooks.json');
+    const piExt = path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.js');
+    assert.ok(fs.existsSync(clineRule));
+    assert.ok(fs.existsSync(clineHook));
+    assert.ok(fs.existsSync(agyHooks));
+    assert.ok(fs.existsSync(piExt));
+    assert.match(fs.readFileSync(clineRule, 'utf8'), /roles\.cline/);
+    assert.match(fs.readFileSync(clineHook, 'utf8'), /--format cline/);
+    assert.match(fs.readFileSync(clineHook, 'utf8'), /--role "builder"/);
+    if (process.platform !== 'win32') fs.accessSync(clineHook, fs.constants.X_OK);
+
+    const agy = JSON.parse(fs.readFileSync(agyHooks, 'utf8'));
+    const entry = Object.values(agy as Record<string, any>).find((value) => Array.isArray(value?.PreToolUse));
+    assert.ok(entry);
+    assert.match(String((entry as any).PreToolUse[0].hooks[0].command), /--format agy/);
+    assert.match(String((entry as any).PreToolUse[0].hooks[0].command), /--role "builder"/);
+
+    const pi = fs.readFileSync(piExt, 'utf8');
+    assert.match(pi, /const ROLE = "scout"/);
+    assert.match(pi, /--format', 'pi/);
+
+    const check = syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: true, log: () => {}, error: () => {} });
+    assert.equal(check.drifted, false);
+  });
+});
+
+describe('Cline/Antigravity/Pi hook adapters', () => {
+  const guardPath = path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts');
+
+  function runGuard(format: string, payload: any) {
+    return Bun.spawnSync({
+      cmd: [process.execPath, guardPath, 'pre-tool', '--format', format],
+      cwd: REPO_ROOT,
+      stdin: Buffer.from(JSON.stringify(payload), 'utf8'),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, AI_TOWN_ROOT: REPO_ROOT },
+    });
+  }
+
+  it('maps Cline PreToolUse and returns a cancel decision', () => {
+    const res = runGuard('cline', {
+      preToolUse: { toolName: 'read_file', parameters: { path: '.env' } },
+      cwd: REPO_ROOT,
+    });
+    assert.equal(res.exitCode, 0);
+    const out = JSON.parse(res.stdout.toString());
+    assert.equal(out.cancel, true);
+    assert.match(out.errorMessage, /\.env/);
+  });
+
+  it('maps Antigravity toolCall.args and returns deny', () => {
+    const res = runGuard('agy', {
+      toolCall: { name: 'write_file', args: { Path: '.env' } },
+      cwd: REPO_ROOT,
+    });
+    assert.equal(res.exitCode, 0);
+    const out = JSON.parse(res.stdout.toString());
+    assert.equal(out.decision, 'deny');
+    assert.match(out.reason, /\.env/);
+  });
+
+  it('maps Pi toolName/input and returns allow', () => {
+    const res = runGuard('pi', {
+      toolName: 'bash',
+      input: { command: 'git status' },
+      cwd: REPO_ROOT,
+    });
+    assert.equal(res.exitCode, 0);
+    assert.deepEqual(JSON.parse(res.stdout.toString()), { decision: 'allow' });
+  });
+
+  it('redacts secrets in Antigravity post-tool output', () => {
+    const fakeGh = ['ghp', '1234567890abcdefghij1234567890ab'].join('_');
+    const res = Bun.spawnSync({
+      cmd: [process.execPath, guardPath, 'post-tool', '--format', 'agy'],
+      cwd: REPO_ROOT,
+      stdin: Buffer.from(
+        JSON.stringify({
+          toolName: 'Bash',
+          toolInput: { command: 'echo hi' },
+          tool_response: { content: `token=${fakeGh}` },
+          cwd: REPO_ROOT,
+        }),
+        'utf8',
+      ),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, AI_TOWN_ROOT: REPO_ROOT },
+    });
+    assert.equal(res.exitCode, 0);
+    const out = JSON.parse(res.stdout.toString());
+    assert.equal(typeof out.overwriteResult, 'string');
+    assert.ok(!out.overwriteResult.includes(fakeGh));
+    assert.match(out.overwriteResult, /\[REDACTED\]/);
+  });
+
+
 });
 
 describe('Reliability & security hardening (Round 1)', () => {
@@ -1459,15 +1586,18 @@ describe('Reliability & security hardening (Round 1)', () => {
 
 describe('Harness interoperability: role propagation, Kilo context, and POSIX MCP normalization', () => {
   it('parseGuardCliArgs extracts --role, --root, and --format hermes', () => {
-    assert.deepEqual(
-      parseGuardCliArgs(['--format', 'hermes', '--role', 'master,ops', '--root=/tmp/town']),
-      { hermesFormat: true, role: 'master,ops', rootDir: '/tmp/town' },
-    );
-    assert.deepEqual(parseGuardCliArgs(['--format=hermes', '--role=builder']), {
-      hermesFormat: true,
-      role: 'builder',
+      assert.deepEqual(parseGuardCliArgs(['--format', 'hermes', '--role', 'master,ops', '--root=/tmp/town']), {
+        format: 'hermes',
+        hermesFormat: true,
+        role: 'master,ops',
+        rootDir: '/tmp/town',
+      });
+      assert.deepEqual(parseGuardCliArgs(['--format=hermes', '--role=builder']), {
+        format: 'hermes',
+        hermesFormat: true,
+        role: 'builder',
+      });
     });
-  });
 
   it('guard.ts CLI enforces Memory Write-Gate using --role flag and prioritizes AI_TOWN_ROLE env', () => {
     const root = makeTempDir();
@@ -1519,7 +1649,7 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
     const root = makeTempDir();
     const home = makeTempDir();
     const userDir = makeTempDir();
-    for (const dir of ['configs/claude-code', 'configs/opencode', 'configs/kilo', 'configs/pi', 'configs/hermes', 'configs/herdr', 'mcp', 'configs/permissions']) {
+    for (const dir of ['configs/claude-code', 'configs/opencode', 'configs/kilo', 'configs/pi', 'configs/hermes', 'configs/cline', 'configs/cline/hooks', 'configs/antigravity', 'configs/herdr', 'mcp', 'plugins', 'configs/permissions']) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     }
     for (const file of [
@@ -1529,6 +1659,10 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
       'configs/kilo/kilo.jsonc',
       'configs/pi/settings.json',
       'configs/hermes/config.yaml',
+      'configs/cline/CLINE.md',
+      'configs/cline/hooks/PreToolUse',
+      'configs/antigravity/hooks.json',
+      'plugins/ai-town-pi-guard.js',
       'configs/herdr/settings.json',
       'configs/herdr/keys.json',
       'mcp/mcp.json',

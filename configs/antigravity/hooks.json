@@ -1,0 +1,28 @@
+{
+  "ai-town-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|write_file|edit_file|run_command|call_mcp_tool",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/cli/guard.ts\" pre-tool --role \"{{AGY_ROLE}}\" --format agy",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "read_file|write_file|edit_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/cli/guard.ts\" post-tool --role \"{{AGY_ROLE}}\" --format agy",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

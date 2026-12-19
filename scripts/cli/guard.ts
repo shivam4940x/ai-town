@@ -50,6 +50,8 @@ const HOOK_TOOL_NAMES: Record<string, string> = {
   notebook_edit: 'edit',
   write_file: 'write',
   read_file: 'read',
+  edit_file: 'edit',
+  write_to_file: 'write',
 };
 
 /** Map Claude/Codex hook tool names (`Bash`, `Write`, `MultiEdit`, ...) to guardrail names. */
@@ -62,12 +64,41 @@ export function mapHookToolName(toolName: unknown): string {
 }
 
 function readHookInput(input: any = {}) {
+  const pre = input.preToolUse ?? input.toolCall ?? {};
   return {
-    toolName: input.tool_name ?? input.toolName ?? input.tool ?? '',
-    toolInput: input.tool_input ?? input.toolInput ?? input.input ?? input.args ?? {},
+    toolName:
+      input.tool_name ??
+      input.toolName ??
+      input.tool ??
+      pre.toolName ??
+      pre.name ??
+      '',
+    toolInput:
+      input.tool_input ??
+      input.toolInput ??
+      input.input ??
+      pre.parameters ??
+      pre.args ??
+      input.args ??
+      {},
     cwd: String(input.cwd ?? input.working_directory ?? input.workingDirectory ?? ''),
     sessionId: String(input.session_id ?? input.sessionId ?? ''),
   };
+}
+
+/** Normalize Antigravity (`Path`/`CommandLine`) and Cline (`path`/`command`) arg names. */
+function normalizeToolArgs(tool: string, args: any): any {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return args;
+  const out: any = { ...args };
+  if (['read', 'write', 'edit', 'multiedit', 'apply_patch'].includes(tool)) {
+    const filePath = out.Path ?? out.path ?? out.file_path ?? out.filePath;
+    if (filePath && !out.filePath) out.filePath = filePath;
+  }
+  if (tool === 'bash') {
+    const command = out.CommandLine ?? out.command_line ?? out.cmd ?? out.command;
+    if (command && !out.command) out.command = command;
+  }
+  return out;
 }
 
 function resolveRoot(opts: any, cwd: string) {
@@ -83,7 +114,7 @@ export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecisi
   try {
     checkToolExecuteBefore({
       tool,
-      args: toolInput ?? {},
+      args: normalizeToolArgs(tool, toolInput ?? {}),
       env,
       homeDir: opts.homeDir ?? os.homedir(),
       rootDir: root,
@@ -134,7 +165,9 @@ export function evaluatePostToolHook(input: any = {}, opts: any = {}): PostToolD
   const root = resolveRoot(opts, cwd);
   const rawResult = stringifyHookResult(input.tool_response ?? input.toolResponse ?? input.result ?? '');
   const secretFound = containsSecrets(rawResult);
-  const touchedFiles = FILE_WRITE_TOOLS.has(tool) ? extractToolPaths(toolInput ?? {}) : [];
+  const touchedFiles = FILE_WRITE_TOOLS.has(tool)
+    ? extractToolPaths(normalizeToolArgs(tool, toolInput ?? {}))
+    : [];
 
   recordTouchedFiles(root, tool, touchedFiles, sessionId);
 
@@ -271,17 +304,23 @@ async function readStdin(): Promise<string> {
 }
 
 /** Parse `--format`, `--role`, and `--root` flags from guard CLI arguments. */
-export function parseGuardCliArgs(argv: string[]): { hermesFormat: boolean; role?: string; rootDir?: string } {
-  let hermesFormat = false;
+export function parseGuardCliArgs(argv: string[]): {
+  format: string;
+  hermesFormat: boolean;
+  role?: string;
+  rootDir?: string;
+} {
+  let format = 'claude';
   let role: string | undefined;
   let rootDir: string | undefined;
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--format' && argv[i + 1]) {
-      hermesFormat = argv[++i] === 'hermes';
+      const next = argv[++i];
+      if (next) format = next;
     } else if (a?.startsWith('--format=')) {
-      hermesFormat = a.slice('--format='.length) === 'hermes';
+      format = a.slice('--format='.length);
     } else if (a === '--role' && argv[i + 1]) {
       role = argv[++i];
     } else if (a?.startsWith('--role=')) {
@@ -294,7 +333,8 @@ export function parseGuardCliArgs(argv: string[]): { hermesFormat: boolean; role
   }
 
   return {
-    hermesFormat,
+    format,
+    hermesFormat: format === 'hermes',
     ...(role ? { role } : {}),
     ...(rootDir ? { rootDir } : {}),
   };
@@ -306,6 +346,38 @@ function printHermesDecision(decision: HookDecision): void {
   } else {
     console.log('{}');
   }
+}
+
+function printClineDecision(decision: HookDecision): void {
+  if (decision.exitCode !== 0) {
+    console.log(JSON.stringify({ cancel: true, errorMessage: decision.reason ?? 'blocked by ai-town guardrails' }));
+  } else {
+    console.log('{}');
+  }
+}
+
+function printAgyDecision(decision: HookDecision): void {
+  console.log(
+    JSON.stringify(
+      decision.exitCode !== 0
+        ? { decision: 'deny', reason: decision.reason ?? 'blocked by ai-town guardrails' }
+        : { decision: 'allow' },
+    ),
+  );
+}
+
+function printPiDecision(decision: HookDecision): void {
+  console.log(
+    JSON.stringify(
+      decision.exitCode !== 0
+        ? { decision: 'block', reason: decision.reason ?? 'blocked by ai-town guardrails' }
+        : { decision: 'allow' },
+    ),
+  );
+}
+
+function printAgyPostDecision(decision: PostToolDecision): void {
+  console.log(JSON.stringify(decision.secretFound ? { overwriteResult: decision.redactedText } : {}));
 }
 
 function parseHookJson(raw: string) {
@@ -331,12 +403,25 @@ if (isCliEntry()) {
   if (process.env.AI_TOWN_ROLE) {
     cliOpts.role = process.env.AI_TOWN_ROLE;
   }
+  const hookFormat = cliOpts.format ?? 'claude';
   const input = process.stdin.isTTY ? {} : parseHookJson(await readStdin());
 
   if (subcommand === 'pre-tool') {
     const decision = evaluatePreToolHook(input, cliOpts);
-    if (cliOpts.hermesFormat) {
+    if (hookFormat === 'hermes') {
       printHermesDecision(decision);
+      process.exit(0);
+    }
+    if (hookFormat === 'cline') {
+      printClineDecision(decision);
+      process.exit(0);
+    }
+    if (hookFormat === 'agy') {
+      printAgyDecision(decision);
+      process.exit(0);
+    }
+    if (hookFormat === 'pi') {
+      printPiDecision(decision);
       process.exit(0);
     }
     if (decision.exitCode !== 0) {
@@ -348,7 +433,15 @@ if (isCliEntry()) {
 
   if (subcommand === 'post-tool') {
     const decision = evaluatePostToolHook(input, cliOpts);
-    if (cliOpts.hermesFormat) {
+    if (hookFormat === 'hermes') {
+      console.log('{}');
+      process.exit(0);
+    }
+    if (hookFormat === 'agy') {
+      printAgyPostDecision(decision);
+      process.exit(0);
+    }
+    if (hookFormat === 'cline' || hookFormat === 'pi') {
       console.log('{}');
       process.exit(0);
     }

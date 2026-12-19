@@ -28,7 +28,7 @@ const escapeJsonValue = (val: any) => JSON.stringify(val).slice(1, -1);
 const renderTemplate = (raw: any, vars: any, { jsonEscape = false }: { jsonEscape?: boolean } = {}) =>
   raw
     .replace(/\{\{EXE_EXT\}\}/g, vars.EXE_EXT)
-    .replace(/\{\{(AI_TOWN_ROOT|HOME|PROJECTS_ROOT)\}\}([^\s"'`,]*)/g, (_: any, key: any, suffix: any) => {
+    .replace(/\{\{(AI_TOWN_ROOT|HOME|PROJECTS_ROOT|CLINE_ROLE|AGY_ROLE|PI_ROLE)\}\}([^\s"'`]*(?<!\\))/g, (_: any, key: any, suffix: any) => {
       const normalizedSuffix = suffix.replace(/[\\/]/g, path.sep);
       const rendered = `${vars[key]}${normalizedSuffix}`;
       return jsonEscape ? escapeJsonValue(rendered) : rendered;
@@ -340,6 +340,8 @@ interface SyncTarget {
   label?: string;
   markerBounded?: boolean;
   backupOnce?: boolean;
+  ensureDir?: boolean;
+  executable?: boolean;
 }
 
 /** Ensure Hermes discovers ai-town skills. Returns whether a check-only sync found drift. */
@@ -474,6 +476,9 @@ export function syncConfigs(opts: any = {}) {
     HOME: home,
     PROJECTS_ROOT: projectsRoot,
     EXE_EXT: process.platform === 'win32' ? '.exe' : '',
+    CLINE_ROLE: parseRoles(roles.cline).join(','),
+    AGY_ROLE: parseRoles(roles.agy).join(','),
+    PI_ROLE: parseRoles(roles.pi).join(','),
   };
 
   let drifted = false;
@@ -678,6 +683,27 @@ export function syncConfigs(opts: any = {}) {
       ? null
       : new Bun.Transpiler({ loader: 'ts', target: 'node' }).transformSync(kiloGuardrailsSource);
 
+  const clineRulesSrc = path.join(root, 'configs', 'cline', 'CLINE.md');
+  const clineRulesRendered = fs.existsSync(clineRulesSrc)
+    ? renderTemplate(fs.readFileSync(clineRulesSrc, 'utf8'), vars)
+        .replace(/\{\{TOOLING_WORKFLOW\}\}/g, readToolingWorkflow(root))
+        .replace(/\{\{BOOT_CHECKLIST\}\}/g, readBootChecklist(root))
+    : null;
+  const clineHookSrc = path.join(root, 'configs', 'cline', 'hooks', 'PreToolUse');
+  const clineHookRendered = fs.existsSync(clineHookSrc)
+    ? renderTemplate(fs.readFileSync(clineHookSrc, 'utf8'), vars)
+    : null;
+  const agyHooksSrc = path.join(root, 'configs', 'antigravity', 'hooks.json');
+  const agyHooksRendered = fs.existsSync(agyHooksSrc) ? readJsonTemplate(agyHooksSrc, vars) : null;
+  const piGuardSrc = path.join(root, 'plugins', 'ai-town-pi-guard.js');
+  const piGuardSource = fs.existsSync(piGuardSrc) ? fs.readFileSync(piGuardSrc, 'utf8') : null;
+  const piGuardRendered =
+    piGuardSource === null
+      ? null
+      : piGuardSource
+          .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
+          .replace(/\{\{PI_ROLE\}\}/g, escapeJsonValue(parseRoles(roles.pi).join(',')));
+
   const claudeDir = path.join(home, '.claude');
   const claudeSettingsPath = path.join(claudeDir, 'settings.json');
   let claudeSettingsMerged: string | null = null;
@@ -769,6 +795,55 @@ export function syncConfigs(opts: any = {}) {
             target: path.join(home, '.config', 'kilo', 'plugin', 'ai-town-guardrails.js'),
             content: kiloGuardrailsRendered,
             backupOnce: true,
+          },
+        ]
+      : []),
+    ...(clineRulesRendered !== null
+      ? [
+          {
+            target: path.join(home, '.cline', 'rules', 'ai-town.md'),
+            content: clineRulesRendered,
+            guardDir: path.join(home, '.cline'),
+            label: 'Cline',
+            markerBounded: true,
+            backupOnce: true,
+            ensureDir: true,
+          },
+        ]
+      : []),
+    ...(clineHookRendered !== null
+      ? [
+          {
+            target: path.join(home, '.cline', 'hooks', 'PreToolUse'),
+            content: clineHookRendered,
+            guardDir: path.join(home, '.cline'),
+            label: 'Cline',
+            executable: true,
+            ensureDir: true,
+          },
+        ]
+      : []),
+    ...(agyHooksRendered !== null
+      ? [
+          {
+            target: path.join(home, '.gemini', 'config', 'hooks.json'),
+            content: `${JSON.stringify(agyHooksRendered, null, 2)}\n`,
+            guardDir: path.join(home, '.gemini'),
+            label: 'Antigravity',
+            backupOnce: true,
+            ensureDir: true,
+          },
+        ]
+      : []),
+    ...(piGuardRendered !== null
+      ? [
+          {
+            target: path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.js'),
+            content: piGuardRendered,
+            guardDir: path.join(home, '.pi', 'agent'),
+            label: 'Pi',
+            backupOnce: true,
+            ensureDir: true,
           },
         ]
       : []),
@@ -876,7 +951,7 @@ export function syncConfigs(opts: any = {}) {
     ...buildHerdrTemplateTargets(root, home, localCfg, vars),
   ];
 
-  for (const { target, content, guardDir, guardFile, label, markerBounded, backupOnce } of syncTargets) {
+  for (const { target, content, guardDir, guardFile, label, markerBounded, backupOnce, ensureDir, executable } of syncTargets) {
     if (guardDir && !fs.existsSync(guardDir)) {
       log(`SKIP (${label} not installed): ${target}`);
       skipped.push(target);
@@ -886,6 +961,15 @@ export function syncConfigs(opts: any = {}) {
       log(`SKIP (${label} not active): ${target}`);
       skipped.push(target);
       continue;
+    }
+    if (ensureDir && !fs.existsSync(path.dirname(target))) {
+      if (checkOnly) {
+        error(`DRIFT: ${target} (missing directory)`);
+        drifted = true;
+        driftedTargets.push(target);
+        continue;
+      }
+      fs.mkdirSync(path.dirname(target), { recursive: true });
     }
 
     const current = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
@@ -918,6 +1002,10 @@ export function syncConfigs(opts: any = {}) {
         log(`SYNCED: ${target}`);
         synced.push(target);
       }
+    }
+
+    if (executable && !checkOnly && fs.existsSync(target)) {
+      fs.chmodSync(target, 0o755);
     }
   }
 

@@ -39,8 +39,8 @@ const REQUIRED_DECLINE_GUARD = new Set([
 
 // Harnesses with repo templates/synced config or tool hooks. Enabled harnesses
 // outside this set are prompt-only or unwired, so doctor surfaces them as warnings.
-const SYNCED_HARNESSES = new Set(['opencode', 'kilo', 'pi', 'hermes', 'claude', 'agy', 'kiro']);
-const TOOL_HOOK_HARNESSES = new Set(['opencode', 'kilo', 'claude', 'hermes']);
+const SYNCED_HARNESSES = new Set(['opencode', 'kilo', 'pi', 'hermes', 'claude', 'agy', 'kiro', 'cline']);
+const TOOL_HOOK_HARNESSES = new Set(['opencode', 'kilo', 'claude', 'hermes', 'cline', 'agy', 'pi']);
 
 type CheckState = 'pass' | 'warn' | 'fail' | 'not-run';
 interface Check {
@@ -297,20 +297,84 @@ function checkHarnessCoverage(localCfg: any): Check {
   };
 }
 
+function hookInstalled(agent: string): boolean {
+  const home = os.homedir();
+  let file: string | null = null;
+  switch (agent) {
+    case 'opencode':
+      file = path.join(home, '.config', 'opencode', 'plugins', 'ai-town-guardrails.js');
+      break;
+    case 'kilo':
+      file = path.join(home, '.config', 'kilo', 'plugin', 'ai-town-guardrails.js');
+      break;
+    case 'claude':
+      file = path.join(home, '.claude', 'settings.json');
+      break;
+    case 'hermes':
+      file = path.join(home, '.hermes', 'config.yaml');
+      break;
+    case 'cline':
+      file = path.join(home, '.cline', 'hooks', 'PreToolUse');
+      break;
+    case 'agy':
+      file = path.join(home, '.gemini', 'config', 'hooks.json');
+      break;
+    case 'pi':
+      file = path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.js');
+      break;
+    default:
+      return false;
+  }
+  if (!file || !fs.existsSync(file)) return false;
+    if (agent === 'opencode' || agent === 'kilo') {
+      // Sync --check validates the generated plugin content; existence here is enough.
+      return fs.statSync(file).size > 0;
+    }
+
+    const raw = fs.readFileSync(file, 'utf8');
+  if (agent === 'claude') {
+    try {
+      const settings = JSON.parse(raw);
+      return ((settings.hooks?.PreToolUse ?? []) as any[]).some((entry) =>
+        (entry.hooks ?? []).some((hook: any) => /guard\.ts/.test(String(hook.command ?? ''))),
+      );
+    } catch {
+      return false;
+    }
+  }
+  if (agent === 'hermes') {
+    return /guard\.ts/.test(raw) && /pre-tool/.test(raw) && /--format hermes/.test(raw);
+  }
+  if (agent === 'agy') {
+    try {
+      const hooks = JSON.parse(raw);
+      return Object.values(hooks as Record<string, any>).some((entry) =>
+        Array.isArray(entry?.PreToolUse) &&
+        entry.PreToolUse.some((matcher: any) =>
+          (matcher.hooks ?? []).some((hook: any) => /guard\.ts/.test(String(hook.command ?? ''))),
+        ),
+      );
+    } catch {
+      return false;
+    }
+  }
+  return /Memory Write-Gate|ai-town-guardrails|guard\.ts/.test(raw);
+}
+
 function checkHookCoverage(localCfg: any): Check {
   const enabled = localCfg.agents?.enabled ?? [];
-  const missing = enabled.filter((agent: string) => !TOOL_HOOK_HARNESSES.has(agent));
+  const missing = enabled.filter((agent: string) => !TOOL_HOOK_HARNESSES.has(agent) || !hookInstalled(agent));
   if (missing.length === 0) {
     return {
       name: 'tool hook coverage',
       state: 'pass',
-      detail: `all ${enabled.length} enabled harnesses have tool hooks`,
+      detail: `all ${enabled.length} enabled harnesses have active tool hooks`,
     };
   }
   return {
     name: 'tool hook coverage',
     state: 'warn',
-    detail: `enabled harnesses without tool hooks (prompt-only): ${missing.join(', ')}`,
+    detail: `enabled harnesses without active tool hooks (prompt-only or not synced): ${missing.join(', ')}`,
   };
 }
 
