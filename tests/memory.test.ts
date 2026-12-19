@@ -111,7 +111,7 @@ rl.on('line', (line) => {
         for (let i = 1; i <= 25; i++) {
           process.stderr.write('stderr-line-' + i + '\\n');
         }
-        setTimeout(() => reply('delete failed on server', true), 20);
+        setTimeout(() => reply('delete failed on server', true), 200);
         return;
       }
       reply({ deleted: args.id !== 'missing' });
@@ -119,7 +119,7 @@ rl.on('line', (line) => {
     }
     if (name === 'crash') {
       process.stderr.write('fatal: db locked\\n');
-      setTimeout(() => process.exit(2), 20);
+      setTimeout(() => process.exit(2), 200);
     }
   }
 });
