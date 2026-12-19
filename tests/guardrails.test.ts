@@ -1048,6 +1048,32 @@ describe('W2 Claude PreCompact and fresh install', () => {
     assert.match(output, /^OPS=claude$/m);
   });
 
+  it('syncs pi skills/role/permission and herdr templates', () => {
+    const { root, home, userDir } = makeSyncEnv();
+    fs.cpSync(path.join(REPO_ROOT, 'configs', 'permissions'), path.join(root, 'configs', 'permissions'), { recursive: true });
+    const srcDir = path.join(root, 'configs', 'herdr-core', 'templates');
+    fs.mkdirSync(srcDir, { recursive: true });
+    fs.writeFileSync(path.join(srcDir, 'builder.md'), '# Builder\n', 'utf8');
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({
+        projectsRoot: root,
+        roles: { opencode: 'builder', pi: 'scout' },
+        agents: { enabled: ['opencode', 'pi'] },
+      }),
+      'utf8',
+    );
+
+    syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
+
+    const pi = JSON.parse(fs.readFileSync(path.join(home, '.pi', 'agent', 'settings.json'), 'utf8'));
+    assert.ok(Array.isArray(pi.skills?.paths));
+    assert.ok(pi.skills.paths.some((entry: string) => entry.endsWith('skills')));
+    assert.equal(pi.role, 'scout');
+    assert.ok(pi.permission);
+    assert.ok(fs.existsSync(path.join(getHerdrTemplatesDir(home), 'builder.md')));
+  });
+
   it('syncConfigs fresh ~/.claude (dir exists, settings.json missing) creates settings + CLAUDE.md', () => {
     const root = makeTempDir();
     const home = makeTempDir();

@@ -8,7 +8,7 @@ import { listCheckpoints, restoreCheckpoint, snapshotCheckpoint } from '../scrip
 import { getRecentSpawns, recordSpawnLedgerEntry } from '../scripts/lib/spawn-ledger.js';
 import { readSkillCatalog, readSkillIndex } from '../scripts/lib/guardrails-core.js';
 import { lintBriefContent } from '../scripts/cli/lint-brief.js';
-import { completeTask, startTask } from '../scripts/cli/town-loop.js';
+import { completeTask, startTask, validateDispatchRole } from '../scripts/cli/town-loop.js';
 import { buildScorecard } from '../scripts/cli/town-status.js';
 import { evaluatePostToolHook } from '../scripts/cli/guard.js';
 import { recordVerifyResult, verifyTask } from '../scripts/cli/verify-task.js';
@@ -167,13 +167,14 @@ describe('town-status scorecard and lint-brief', () => {
     assert.equal(bad.ok, false);
     assert.equal(bad.errors.length >= 3, true);
 
-    const good = lintBriefContent(
-      [
-        '# Task 001: Valid Brief',
+    const goodText = [
+      '# Task 001: Valid Brief',
         '- **Status:** idle',
                 '- **Skills:** none (trivial task)',
                 '- **Callback:** hc send t6p "DONE 001-builder"',
                 '- **Master Pane:** `t35`',
+        '- **Reuse:** `t10`',
+        '- **Device:** local',
         '- **Target Repo / Paths:** `D:\\ai-town`',
         '- **Report Path:** `D:\\ai-town\\temp\\reports\\001-builder.md`',
         '- **Max Retries:** 2 before `ASSIST`',
@@ -184,8 +185,8 @@ describe('town-status scorecard and lint-brief', () => {
         'Stay scoped.',
         '## Acceptance Criteria',
         '- Tests pass.',
-      ].join('\n'),
-    );
+      ].join('\n');
+    const good = lintBriefContent(goodText);
     assert.equal(good.ok, true);
     assert.equal(good.warnings.length, 0);
 
@@ -207,6 +208,54 @@ describe('town-status scorecard and lint-brief', () => {
     );
     assert.equal(noCallback.ok, false);
     assert.ok(noCallback.errors.some((error) => error.includes('Callback')), 'missing Callback should fail lint');
+
+    const noReuse = lintBriefContent(goodText.replace('- **Reuse:** `t10`\n', ''));
+    assert.equal(noReuse.ok, false);
+    assert.ok(noReuse.errors.some((error) => error.includes('Reuse')), 'missing Reuse/New spawn should fail lint');
+
+    const noDevice = lintBriefContent(goodText.replace('- **Device:** local\n', ''));
+    assert.equal(noDevice.ok, true);
+    assert.ok(noDevice.warnings.some((warning) => warning.includes('Device')), 'missing Device should warn');
+  });
+});
+
+describe('dispatch role validation', () => {
+  function makeDispatchRoot(roles: Record<string, string | string[]>, enabled: string[]) {
+    const root = makeTempDir('ai-town-dispatch-');
+    fs.mkdirSync(path.join(root, '.personal'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, '.personal', 'local.config.json'),
+      JSON.stringify({ projectsRoot: root, roles, agents: { enabled } }),
+      'utf8',
+    );
+    return root;
+  }
+
+  it('accepts assigned enabled role/harness pairs', () => {
+    const root = makeDispatchRoot({ opencode: ['master', 'builder'], pi: 'scout' }, ['opencode', 'pi']);
+    assert.doesNotThrow(() => validateDispatchRole(root, 'builder', 'opencode'));
+    assert.doesNotThrow(() => validateDispatchRole(root, 'master', 'opencode'));
+    assert.doesNotThrow(() => validateDispatchRole(root, 'scout', 'pi'));
+  });
+
+  it('rejects a role not assigned to the harness', () => {
+    const root = makeDispatchRoot({ opencode: 'builder' }, ['opencode']);
+    assert.throws(() => validateDispatchRole(root, 'scout', 'opencode'), /not assigned/);
+  });
+
+  it('rejects a harness with no role', () => {
+    const root = makeDispatchRoot({ opencode: 'builder' }, ['opencode', 'kilo']);
+    assert.throws(() => validateDispatchRole(root, 'builder', 'kilo'), /No role assigned/);
+  });
+
+  it('rejects a disabled harness', () => {
+    const root = makeDispatchRoot({ opencode: 'builder', pi: 'scout' }, ['opencode']);
+    assert.throws(() => validateDispatchRole(root, 'scout', 'pi'), /not enabled/);
+  });
+
+  it('accepts the claude-code alias for claude', () => {
+    const root = makeDispatchRoot({ claude: 'builder' }, ['claude']);
+    assert.doesNotThrow(() => validateDispatchRole(root, 'builder', 'claude-code'));
   });
 });
 

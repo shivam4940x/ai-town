@@ -70,6 +70,7 @@ Core configs (`opencode`, `kilo`, `pi`) and MCP definitions (`mcp/mcp.json`) ren
 1. **Harness Reuse Check Before Dispatch (§4.12):**
    - Master runs `hc ls --table` (plus `bun scripts/cli/town-status.ts` and `temp/device-status.json`) **before** every spawn and reuses a fitting live pane with `hc send`. Never start a second harness for a task that already has one.
    - Record the outcome in the plan and brief: `Reuse: <pane-id>` or `New spawn: <reason>`. A brief without this line is incomplete and must be rejected.
+   - Include a `Device:` line (`local`, `remote`, or `not-required` with why) so the device check is explicit in the brief.
 2. **Structured Plans, Briefs & Reports (`town-dispatch` / `town-auto`):**
    - Ephemeral artifacts (`plans/`, `tasks/`, `reports/`, `responses/`, `verify/`) live inside `temp/` as `temp/<type>/dd-mm-yyyy/hh-mm-ss-<title>.md` (hyphens replace `:` for Windows).
    - Never create top-level `plans/`, `reports/`, or `responses/` folders.

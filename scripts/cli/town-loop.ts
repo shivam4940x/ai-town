@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRuntimeAdapter } from '../adapters/runtime-adapter.js';
-import { getRootDir, normalizePathForCompare } from '../lib/common.js';
+import { getRootDir, loadLocalConfig, normalizePathForCompare, normalizeRoles } from '../lib/common.js';
 import { appendEvent } from '../lib/event-log.js';
 import { readJsonQuarantine, withLock, writeJson } from '../lib/state-store.js';
 import { verifyTask } from './verify-task.js';
@@ -39,6 +39,40 @@ export interface TownLoopState {
 const STATE_REL_PATH = path.join('temp', 'town-state.json');
 const DEFAULT_MAX_INTERVENTIONS = 2;
 const DEFAULT_TASK_TTL_MS = 30 * 60 * 1000;
+
+const HARNESS_ALIASES: Record<string, string> = {
+  'claude-code': 'claude',
+};
+
+/** Reject dispatch pairs that do not match an enabled harness's assigned roles. */
+export function validateDispatchRole(root: string, role: string, harness: string): void {
+  const local = loadLocalConfig(root);
+  const enabled = local.agents?.enabled ?? [];
+  const key = HARNESS_ALIASES[harness.toLowerCase()] ?? harness.toLowerCase();
+
+  if (enabled.length > 0 && !enabled.includes(key)) {
+    throw new Error(`Harness "${harness}" is not enabled (enabled: ${enabled.join(', ')})`);
+  }
+
+  const assigned = local.roles?.[key];
+  if (!assigned) {
+    throw new Error(
+      `No role assigned to harness "${harness}". Assign one in .personal/local.config.json or run bootstrap.`,
+    );
+  }
+
+  const assignedRoles = normalizeRoles(assigned);
+  const requested = normalizeRoles(role);
+  const requestedRole = requested[0];
+  if (requestedRole === undefined) {
+    throw new Error(`Expected one role for --role, got: ${role}`);
+  }
+  if (!assignedRoles.includes(requestedRole)) {
+    throw new Error(
+      `Role "${requestedRole}" is not assigned to ${harness} (assigned: ${assignedRoles.join(', ')})`,
+    );
+  }
+}
 
 function resolveIsoNow(nowMs?: number): string {
   return nowMs !== undefined ? new Date(nowMs).toISOString() : new Date().toISOString();
@@ -463,6 +497,7 @@ if (isCli) {
       if (!flags.id || !flags.role || !flags.harness) {
         throw new Error('start requires --id, --role, and --harness');
       }
+      validateDispatchRole(root, String(flags.role), String(flags.harness));
       const task = startTask(root, {
         id: String(flags.id),
         role: String(flags.role),

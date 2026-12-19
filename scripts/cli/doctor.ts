@@ -37,6 +37,11 @@ const REQUIRED_DECLINE_GUARD = new Set([
   'master & roles', 'sync-configs --check', '.agents/skills junction', 'memory/agent-memory-db',
 ]);
 
+// Harnesses with repo templates/synced config or tool hooks. Enabled harnesses
+// outside this set are prompt-only or unwired, so doctor surfaces them as warnings.
+const SYNCED_HARNESSES = new Set(['opencode', 'kilo', 'pi', 'hermes', 'claude', 'agy', 'kiro']);
+const TOOL_HOOK_HARNESSES = new Set(['opencode', 'kilo', 'claude', 'hermes']);
+
 type CheckState = 'pass' | 'warn' | 'fail' | 'not-run';
 interface Check {
   name: string;
@@ -268,6 +273,45 @@ function checkRolesConfig(localCfg: any, harnesses: Record<string, Check>): Chec
     };
   }
   return { name: 'master & roles', state: 'pass', detail: summary };
+  }
+
+function checkHarnessCoverage(localCfg: any): Check {
+  const enabled = localCfg.agents?.enabled ?? [];
+  const roles = localCfg.roles ?? {};
+  const gaps = enabled.filter((agent: string) => {
+    const assigned = roles[agent];
+    const hasRole = Array.isArray(assigned) ? assigned.length > 0 : Boolean(assigned);
+    return !hasRole || !SYNCED_HARNESSES.has(agent);
+  });
+  if (gaps.length === 0) {
+    return {
+      name: 'harness config coverage',
+      state: 'pass',
+      detail: `all ${enabled.length} enabled harnesses have roles and synced configs`,
+    };
+  }
+  return {
+    name: 'harness config coverage',
+    state: 'warn',
+    detail: `enabled harnesses without a synced config/hook or role: ${gaps.join(', ')}`,
+  };
+}
+
+function checkHookCoverage(localCfg: any): Check {
+  const enabled = localCfg.agents?.enabled ?? [];
+  const missing = enabled.filter((agent: string) => !TOOL_HOOK_HARNESSES.has(agent));
+  if (missing.length === 0) {
+    return {
+      name: 'tool hook coverage',
+      state: 'pass',
+      detail: `all ${enabled.length} enabled harnesses have tool hooks`,
+    };
+  }
+  return {
+    name: 'tool hook coverage',
+    state: 'warn',
+    detail: `enabled harnesses without tool hooks (prompt-only): ${missing.join(', ')}`,
+  };
 }
 
 function checkSkillsJunction(): Check {
@@ -528,6 +572,8 @@ const setup: Record<string, Check> = {
   '.personal/local.config.json': checkLocalConfig(localCfg),
   'installed harnesses': checkInstalledHarnesses(availableAgents),
   'master & roles': checkRolesConfig(localCfg, harnesses),
+  'harness config coverage': checkHarnessCoverage(localCfg),
+  'tool hook coverage': checkHookCoverage(localCfg),
   '.agents/skills junction': checkSkillsJunction(),
   'sync-configs --check': syncCheck.check,
   'memory/agent-memory-db': memoryDbCheck.check,

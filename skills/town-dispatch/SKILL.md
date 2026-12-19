@@ -61,6 +61,7 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 - **Status:** <idle|running|done|blocked> — owner updates before every `hc send`
 - **Skills:** <skill names loaded, or `none` + why>
 - **Reuse:** `<pane-id>` reused, or `new spawn: <reason>`
+- **Device:** `<local|remote|not-required>` (and why if not-required)
 - **Master Pane:** `<HC_TERMINAL_ID>`
 - **Model Tier:** `fast|medium|high`
 - **Model:** `<model from model-router>`
@@ -129,9 +130,7 @@ Dispatch rule: brief without Status line is not dispatchable. Sender sets status
 
 > Optional and evidence-backed only. Do not persist one-off corrections or global personal preferences to project memory; project facts stay in project memory and lessons/improvements go to `memory/town/LEARNINGS.md`. Only master/ops promote after review.
 ```
-
 ## Herdr (`hc`) Dispatch Rules
-
 0. **Reuse before spawn (mandatory):** run `hc ls --table` and `bun scripts/cli/town-status.ts` first. If pane already owns this task/repo/role, `hc send` it the brief instead of launching another. Spawn only when no live pane fits, never spawn for command/status checks Master can run directly. Model/context fit is part of reuse: same tier/model and within budget; otherwise spawn a new pane/session with the explicit model. Do not blindly reuse an idle opencode session.
 1. **Launch in background (`--bg`)** when spawning harness pane (add `--exclude-tools edit,write` for read-only scout if supported):
    ```sh
@@ -148,6 +147,4 @@ Dispatch rule: brief without Status line is not dispatchable. Sender sets status
 5. **Respect Guardrails & Personalizations:** Enforce Single-Writer Rule, Memory Write-Gate, user preferences in `.personal/local.config.json` (`personalization`).
 
 ## Fallback When `hc` Is `MISSING` or `DEGRADED` (`os error 5`)
-
-- If `hc.exe` not on `PATH` (`MISSING`) or Windows named-pipe ACL/elevation mismatch blocks `hc ls --json` (`Access is denied` / `os error 5` -> `DEGRADED`), `RuntimeAdapter` (`scripts/adapters/runtime-adapter.ts`) falls back to manual/shell mode without failing.
-- In fallback: write structured brief to `temp/tasks/<id>-<role>.md` as usual, print exact command/prompt for user to run in separate terminal (or run non-interactive build/test via shell), collect worker output from `temp/reports/<id>-<role>.md`.
+- If `hc.exe` is missing or Windows named-pipe ACL/elevation mismatch blocks `hc ls --json` (`os error 5` -> `DEGRADED`), `RuntimeAdapter` falls back to manual/shell mode. Write the brief to `temp/tasks/<id>-<role>.md`, print the exact command/prompt for the user, and collect output from `temp/reports/<id>-<role>.md`.
