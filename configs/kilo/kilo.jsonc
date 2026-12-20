@@ -13,6 +13,7 @@
     "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" },
     "caveman": { "type": "local", "command": ["{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}"] }
   },
+  "plugin": ["@dietrichgebert/ponytail"],
   "snapshot": true,
   "compaction": { "auto": true, "prune": true }
 }

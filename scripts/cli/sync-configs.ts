@@ -745,22 +745,37 @@ export function syncConfigs(opts: any = {}) {
     }
   }
 
-  const claudeJsonPath = path.join(home, '.claude.json');
-  let claudeJsonMerged: string | null = null;
-  if (fs.existsSync(claudeDir) && fs.existsSync(claudeJsonPath)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8'));
-      if (isPlainObject(parsed)) {
-        const mergedMcp = {
-          ...(isPlainObject(parsed.mcpServers) ? parsed.mcpServers : {}),
-          ...(isPlainObject(canonicalMcp.mcpServers) ? canonicalMcp.mcpServers : {}),
-        };
-        claudeJsonMerged = `${JSON.stringify({ ...parsed, mcpServers: mergedMcp }, null, 2)}\n`;
+  const mergeMcpServersJson = (filePath: string, createIfEmpty = false): string | null => {
+    const exists = fs.existsSync(filePath);
+    if (!exists && !createIfEmpty) return null;
+    let parsed: Record<string, any> = {};
+    if (exists) {
+      const raw = fs.readFileSync(filePath, 'utf8');
+      if (raw.trim() !== '') {
+        try {
+          const obj = JSON.parse(raw);
+          if (!isPlainObject(obj)) return null;
+          parsed = obj;
+        } catch {
+          return null;
+        }
+      } else if (!createIfEmpty) {
+        return null;
       }
-    } catch {
-      // Leave malformed ~/.claude.json untouched.
     }
-  }
+    const mergedMcp = {
+      ...(isPlainObject(parsed.mcpServers) ? parsed.mcpServers : {}),
+      ...(isPlainObject(canonicalMcp.mcpServers) ? canonicalMcp.mcpServers : {}),
+    };
+    return `${JSON.stringify({ ...parsed, mcpServers: mergedMcp }, null, 2)}\n`;
+  };
+
+  const claudeJsonPath = path.join(home, '.claude.json');
+  const claudeJsonMerged = fs.existsSync(claudeDir) ? mergeMcpServersJson(claudeJsonPath, false) : null;
+
+  const geminiDir = path.join(home, '.gemini');
+  const geminiMcpPath = path.join(geminiDir, 'config', 'mcp_config.json');
+  const geminiMcpMerged = fs.existsSync(geminiDir) ? mergeMcpServersJson(geminiMcpPath, true) : null;
 
   if (ensureHermesSkillsJunction(home, root, checkOnly)) {
     const linkPath = path.join(home, '.hermes', 'skills');
@@ -819,6 +834,18 @@ export function syncConfigs(opts: any = {}) {
             guardDir: path.join(home, '.cline'),
             label: 'Cline',
             executable: true,
+            ensureDir: true,
+          },
+        ]
+      : []),
+    ...(geminiMcpMerged !== null
+      ? [
+          {
+            target: geminiMcpPath,
+            content: geminiMcpMerged,
+            guardDir: geminiDir,
+            label: 'Antigravity MCP',
+            backupOnce: true,
             ensureDir: true,
           },
         ]

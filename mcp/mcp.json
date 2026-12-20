@@ -14,7 +14,7 @@
       "args": ["/c", "{{HOME}}/.caveman/bin/caveman-mcp{{EXE_EXT}}"]
     },
     "agent-browser": {
-      "command": "agent-browser",
+      "command": "C:\\Users\\shivam\\.npm-global\\node_modules\\agent-browser\\bin\\agent-browser-win32-x64.exe",
       "args": ["mcp", "--tools", "core"]
     }
   }

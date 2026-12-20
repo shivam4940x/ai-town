@@ -12,7 +12,7 @@
   },
   "snapshot": true,
   "compaction": { "auto": true, "prune": true },
-  "plugins": ["@tarquinen/opencode-dcp@3.2.0"],
+  "plugins": ["@tarquinen/opencode-dcp@3.2.0", "@dietrichgebert/ponytail"],
   "mcp": {
     "agent-memory": { "type": "local", "command": ["agent-memory-mcp"], "environment": { "MEMORY_DB_PATH": "{{AI_TOWN_ROOT}}/memory/agent-memory-db" } },
     "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" },
