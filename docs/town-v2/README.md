@@ -10,6 +10,7 @@ Source inspiration: Anthropic's *AI-Native SDLC Playbook* (intent → spec → p
 3. [task-protocol.md](task-protocol.md) — how tasks are given, taken, reported, closed
 4. [sdlc-pipeline.md](sdlc-pipeline.md) — intent/spec/plan/verify chain and human gates
 5. [context-and-evals.md](context-and-evals.md) — instruction layering, hooks, evals, metrics
+6. [project-isolation-and-interview.md](project-isolation-and-interview.md) — project leak gates, memory push-on-claim, `interview` skill
 
 ## 1. Diagnosis — why the town is not AI-optimized today
 
