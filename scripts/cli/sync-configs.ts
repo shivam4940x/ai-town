@@ -767,6 +767,8 @@ export function syncConfigs(opts: any = {}) {
       ...(isPlainObject(parsed.mcpServers) ? parsed.mcpServers : {}),
       ...(isPlainObject(canonicalMcp.mcpServers) ? canonicalMcp.mcpServers : {}),
     };
+    // Harness-owned files (e.g. ~/.claude.json) get rewritten by the app; only mcpServers is ours.
+    if (exists && JSON.stringify(parsed.mcpServers) === JSON.stringify(mergedMcp)) return null;
     return `${JSON.stringify({ ...parsed, mcpServers: mergedMcp }, null, 2)}\n`;
   };
 
