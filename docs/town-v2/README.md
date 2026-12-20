@@ -22,9 +22,9 @@ Evidence gathered from the repo on 2026-12-20.
 | D2 | **Brief header is a 16-field form, prose-only** | `skills/town-dispatch/SKILL.md` brief template: Status, Skills, Reuse, Device, Model Tier, Model, Session, Callback, Loop Breaker... | Masters spend tokens filling it; workers re-read boilerplate; `lint-brief.ts` only checks 3 headings |
 | D3 | **No machine-readable task state** | 135 briefs + 159 reports in flat `temp/tasks/`, `temp/reports/`; status is a prose line edited by hand | No one can answer "what is open, who owns it, what is blocked" without reading files |
 | D4 | **Task IDs are not unique or sortable** | `024-ops.md` + `024-scout.md`, `01-pass1a-deletes.md`, `01a-pragmatist-subagent.md`, `bank-card.md` | Collisions, no link from report back to brief, no parent/child |
-| D5 | **No intent → spec → plan chain** | `temp/plans/` mixes dated folders, slugs, and project plans for other repos (HR/employee) | Work starts from chat messages; nothing records *why*, rework is invisible |
+| D5 | **No intent → spec → plan chain** | `temp/plans/` mixes dated folders, slugs, and plans for other project repos | Work starts from chat messages; nothing records *why*, rework is invisible |
 | D6 | **"Done" is self-declared** | Report says DONE; `verify-task.ts` exists but is optional | Author approves own work; no fresh-context verifier |
-| D7 | **Town artifacts and project artifacts mix in `temp/`** | `temp/` holds openapi dumps, backend diffs, `HANDOFF_1N_COA.md` next to town tasks | Scans pick up foreign context; cleanup is impossible to automate |
+| D7 | **Town artifacts and project artifacts mix in `temp/`** | `temp/` holds API spec dumps, project diffs and handoff notes next to town tasks | Scans pick up foreign context; cleanup is impossible to automate |
 | D8 | **Hardcoded wrong paths** | all 5 `templates/*.md` point at `D:\ai-town\temp\tasks\`; root is `C:\Users\shivam\VsCode\ai-town` | Workers read/write the wrong place on this device |
 | D9 | **No evals for the town itself** | `tests/` covers scripts, not agent behavior; skills/prompts change with no regression check | A rule edit can silently break dispatch quality |
 | D10 | **Lessons have no closing loop** | `LEARNINGS.md` grows; no "repeat-mistake" measure, no promotion rule to hooks | Same mistakes recur; advisory text never becomes enforcement |

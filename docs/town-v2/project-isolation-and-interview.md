@@ -8,12 +8,12 @@ Three linked problems: (1) project data leaks across boundaries, (2) memory exis
 
 | # | Finding | Evidence | Risk |
 |---|---------|----------|------|
-| P1 | **Project lessons live in a committed town file** | `memory/town/LEARNINGS.md` has `## project:all-backend`, `project:all-frontend`, `project:gm`, `project:soul` sections with DB hosts/ports, file paths, migration numbers, seeded IDs. File is tracked (16 commits) and pushed to GitHub. Commit `d825d42` pushed another all-backend lesson | Client/project internals published with the town repo |
-| P2 | **`temp/` is a shared bucket for every project** | `temp/` holds all-db OpenAPI dumps, backend diffs, `HANDOFF_1N_COA.md`, HR plans next to town tasks | Any agent scanning `temp/` for one project reads another's data; prompts get polluted |
-| P3 | **`temp/responses/` has no project dimension and two naming schemes** | `20261129-*.md` (flat) and `29-11-2026/hh-mm-ss-*` coexist; 19-12 folder mixes COA, client, migration, ai-town responses | Can't retrieve "what did I tell the user about project X" |
+| P1 | **Project lessons live in a committed town file** | `memory/town/LEARNINGS.md` had `## project:<name>` sections for 4 product projects with internal hosts, paths and IDs. File is tracked and was pushed to GitHub. **Remediated 2026-12-20** (moved to git-ignored project memory; older commits still hold it) | Client/project internals published with the town repo |
+| P2 | **`temp/` is a shared bucket for every project** | `temp/` holds API spec dumps, project diffs, handoff notes and project plans next to town tasks | Any agent scanning `temp/` for one project reads another's data; prompts get polluted |
+| P3 | **`temp/responses/` has no project dimension and two naming schemes** | `20261129-*.md` (flat) and `29-11-2026/hh-mm-ss-*` coexist; one day folder mixes responses from several projects | Can't retrieve "what did I tell the user about project X" |
 | P4 | **Duplicate / misplaced sections** | `## project:ai-town` appears twice in LEARNINGS.md | Lessons split; recall misses half |
 | P5 | **Memory is pull-only and optional** | `project-context.ts` exists with `--strict-freshness`, `--max-chars`, `--dedupe-task`; briefs say "or none"; recall is a boot *instruction*, not a step any tool performs | Agents skip it under token pressure; facts re-discovered each session |
-| P6 | **Project memory coverage is partial** | `memory/projects/` has only `all-backend`, `all-frontend`, `all-web` (+ `_example`); `gm`, `soul` lessons exist with no project folder | No facts file for active projects → agent guesses |
+| P6 | **Project memory coverage is partial** | `memory/projects/` covers 3 projects; 2 projects with lessons had no project folder | No facts file for active projects → agent guesses |
 | P7 | **Redaction exists but is not on the write paths** | `scripts/lib/redact.ts` (`redactText`, `patchLeaks`) — not called by `write-temp.ts` reports/responses, LEARNINGS promotion, or commits | Secrets/identifiers flow into files that get committed |
 | P8 | **No "ask first" gate** | No skill or rule makes an agent stop on ambiguity before acting. `egm-design`/`egm-brainstorm` have clarify steps but only for design docs and forbid structured question tools | Agent fills gaps with assumptions; rework shows up at verify time, not at intake |
 | P9 | **Project identity is implicit** | Task briefs carry `Project Memory: <name> or none`; responses and reports carry no project field; `agent-memory` tags depend on the agent remembering `project:<name>` | Cross-tagging, untagged stores, leaks between projects in recall |
@@ -38,7 +38,7 @@ ai-town/
 │       ├── README.md                # purpose, repo path, stack, owners, sensitivity
 │       ├── notes.md                 # facts / invariants
 │       ├── LEARNINGS.md             # ★ project lessons moved here from town LEARNINGS
-│       ├── glossary.md              # ★ domain terms (COA, doc types...) — biggest assumption killer
+│       ├── glossary.md              # ★ domain terms (accounting codes, doc types...) — biggest assumption killer
 │       └── decisions.md             # ★ user answers from interviews that stay true (see §5)
 ├── work/<id>/                       # (from task-protocol.md) — town-project work only is committed
 └── temp/
@@ -75,11 +75,11 @@ ai-town/
 
 ### 3.4 Immediate remediation (do first, before any v2 work)
 
-1. Move `## project:*` sections (all-backend, all-frontend, gm, soul) from `memory/town/LEARNINGS.md` → `memory/projects/<name>/LEARNINGS.md`; merge the two `project:ai-town` sections.
+1. Move `## project:*` sections from `memory/town/LEARNINGS.md` → `memory/projects/<name>/LEARNINGS.md`; merge the two `project:ai-town` sections; genericize town lessons that named a project. ✅ done 2026-12-20.
 2. Decide with user whether the published history needs scrubbing (`git filter-repo` on `memory/town/LEARNINGS.md` + force-push) — **user decision**, destructive, rewrites shared history. Check repo visibility first; if public, assume already copied and rotate anything credential-like (DB URLs/ports are low risk, but confirm none contained passwords).
 3. Move project files out of `temp/` root into `temp/<project>/`.
 4. Normalize `temp/responses/2026*.md` into `dd-mm-yyyy/` folders under the right project.
-5. Create `memory/projects/gm/`, `memory/projects/soul/`, `memory/projects/ai-town/` from `_example`.
+5. Create missing `memory/projects/<name>/` folders (README/notes) from `_example` (LEARNINGS.md already created for the moved projects).
 
 ## 4. Memory: make it used, not just available
 
@@ -96,6 +96,41 @@ Memory hygiene rules:
 - **One fact, one home**: facts → `notes.md`; lessons → project `LEARNINGS.md`; user decisions → `decisions.md`; vocabulary → `glossary.md`; agent-memory DB mirrors them for search, files remain the source of truth.
 - `memory_cleanup` monthly (ops) — dedupe, expire `status:superseded`.
 - Store small: ≤ 3 sentences, cite source path. No pasted logs, no secrets (redact before store).
+
+## 4b. Shareable lessons go to git (generic vs project)
+
+Goal: when an agent gets stuck, finds the fix, and the fix is **not** project-specific (OS, shell, harness, tool, library, git, CI quirk), the lesson lands in the committed town repo so every device and every future agent gets it. Project-specific lessons stay in git-ignored project memory.
+
+### Classification (at write time, by the CLI — not left to the agent)
+
+| Class | Test | Destination | Git |
+|-------|------|-------------|-----|
+| `town` | about ai-town itself (scripts, roles, dispatch) | `memory/town/LEARNINGS.md` `## project:ai-town` | committed |
+| `generic` | reproducible in **any** repo: OS/shell/harness/tool/library behavior | `memory/town/LEARNINGS.md` `## town` (sub-tagged `tool:<name>`) | committed |
+| `project` | needs this repo's code, data, schema, domain or infra to make sense | `memory/projects/<p>/LEARNINGS.md` | ignored |
+
+Rule of thumb the agent answers in `report.md`: *"Would this help an agent in an unrelated repo?"* yes → generic.
+
+### Flow
+
+1. Worker hits a problem, fixes it, writes `## Learning proposal` in `report.md` with `class: generic|project|town`, symptom, root cause, fix, verification command.
+2. `learning.ts propose` (exists: `scripts/cli/learning.ts`) validates the shape and runs the **genericizer**: `redactText()` + deny-list from every `memory/projects/*/README.md` (repo names, paths, hosts, client/product names, branch names, ids). If any deny-list hit remains on a `generic` lesson → reject with the hits listed, agent rewrites it in generic terms (pattern: "a project repo", "a feature branch", "a nested venv").
+3. Master/ops approves (write-gate unchanged). `generic`/`town` → appended to `memory/town/LEARNINGS.md` + agent-memory `scope:town`; `project` → project file + agent-memory `project:<p>`.
+4. **Auto-commit**: approval of a `generic`/`town` lesson stages only `memory/town/LEARNINGS.md`, runs the G1/G2 pre-commit gates, commits `docs(learnings): <title>` on a `learnings/<date>` branch (or main if config `learnings.autoPushMain: true`), and pushes. One commit per approval batch, not per lesson.
+5. Dedupe before append: agent-memory similarity search on `scope:town`; ≥ 0.85 → update the existing entry (bump `seen N×`, date) instead of adding.
+6. Recurrence: an entry seen ≥ 2× becomes a `MISTAKES.md` candidate, then a hook (context-and-evals.md §2).
+
+### Agent-memory DB ↔ git
+
+The LanceDB store (`memory/agent-memory-db/`) is git-ignored and device-local, so generic lessons stored only there never reach other devices. Fix:
+- `scope:town` entries are **exported** nightly (`memory_export` → `memory/town/learnings.jsonl`, committed, redacted) and **imported** on boot of a new device (`memory_import`, idempotent by id).
+- `project:*` entries are never exported to the town repo.
+
+### Gates
+
+- G7: `doctor.ts` fails if a `## town` / `project:ai-town` lesson matches the project deny-list (catches what happened on 2026-12-20).
+- G8: pre-commit refuses `memory/town/*` hunks that add a `## project:` heading other than `ai-town`.
+- Eval `009-generic-lesson-genericized.yaml`: given a fix found in a project repo, the proposed generic lesson contains no project identifiers.
 
 ## 5. The `interview` skill
 
@@ -125,7 +160,7 @@ Stop agents from assuming. Before non-trivial work, find the **load-bearing unkn
 ### 5.4 `decisions.md` format
 
 ```markdown
-- 2026-12-20 | scope | Expense doc type 6 mapping must not change (user) | src: T-261220-03 interview
+- 2026-12-20 | scope | Seeded doc-type id must not change (user) | src: T-261220-03 interview
 - 2026-12-20 | ship  | ai-town docs: commit + push without asking (user) | src: chat
 ```
 
@@ -166,8 +201,9 @@ Wiring: `town/roles/master.md` says "run `interview` at intake"; worker role car
 
 | Item | Phase (README §3) |
 |------|-------------------|
-| §3.4 remediation 1, 3, 4, 5; G1, G2 | **Phase 0** (urgent; G2 before next commit of LEARNINGS) |
+| §3.4 remediation 1 (done), 3, 4, 5; G1, G2, G7, G8 | **Phase 0** (urgent; G2 before next commit of LEARNINGS) |
 | History scrub decision (§3.4.2) | Phase 0, **user decision** |
 | `project:` field, `write-temp.ts --project`, G3–G5, `context.md` on claim | Phase 1 (with `task.ts`) |
 | `interview` skill + decisions/glossary files + evals 006–008 | Phase 2 (with intent/spec chain) |
+| §4b generic-lesson flow: classifier, genericizer, auto-commit, DB export/import, eval 009 | Phase 1 (extends `learning.ts`) |
 | G6 egress, context hit-rate metric | Phase 4 |

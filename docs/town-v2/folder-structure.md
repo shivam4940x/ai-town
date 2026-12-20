@@ -87,7 +87,7 @@ ai-town/
 | Boot checklist in AGENTS.md / CLAUDE.md / hook | `town/BOOT.md` | others become a 1-line link |
 | `temp/tasks/NNN-role.md` + `temp/reports/NNN-role.md` | `work/_archive/legacy/` | one-shot move script; no conversion |
 | `temp/plans/*` | `work/<id>/plan.md` (new work) / `_archive/legacy` (old) | |
-| Project files in `temp/` (openapi, HR plans, diffs) | that project's repo or `memory/projects/<name>/` | manual, once |
+| Project files in `temp/` (API dumps, project plans, diffs) | that project's repo or `memory/projects/<name>/` | manual, once |
 | `skills/town-dispatch` brief template | link to `town/templates/task.md` | remove duplicate |
 
 Cutover (README Phase 3): v1 and v2 coexist; legacy files move only after 7 days with no v1 writes and no `working` pane on a v1 brief. Until then `scripts/cli/task.ts` also accepts legacy `temp/tasks/<id>-<role>.md` paths and `lint-brief.ts` accepts both formats, so running panes don't break mid-migration.
