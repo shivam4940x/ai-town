@@ -12,7 +12,8 @@ Source inspiration: Anthropic's *AI-Native SDLC Playbook* (intent → spec → p
 5. [context-and-evals.md](context-and-evals.md) — instruction layering, hooks, evals, metrics
 6. [project-isolation-and-interview.md](project-isolation-and-interview.md) — project leak gates, memory push-on-claim, `interview` skill
 7. [ai-optimizations.md](ai-optimizations.md) — cache ordering, scripts over prompts, DoR, budgets, verifier, routing, traces, safety
-8. [using-the-sdlc.md](using-the-sdlc.md) — **start here as a user**: lanes S/M/L, what to say at each gate
+8. [roles-and-communication.md](roles-and-communication.md) — fact ledger (recon once, reuse many), pointer-only messages, capability registry, expert role cards
+9. [using-the-sdlc.md](using-the-sdlc.md) — **start here as a user**: lanes S/M/L, what to say at each gate
 
 ## 1. Diagnosis — why the town is not AI-optimized today
 
