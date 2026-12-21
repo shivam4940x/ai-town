@@ -75,10 +75,11 @@ Renders harness configs (`opencode`, `kilo`, `pi`, `hermes`, `claude-code`) from
 ├── .env.example                 # Environment template
 ├── .personal/
 │   ├── local.config.json        # Device-local roles, agents, personalization (gitignored)
+│   ├── profile.md               # Single local user profile (template: town/templates/profile.md, gitignored)
 │   └── context/personal-context.md
 ├── configs/                     # Portable harness config templates
 │   ├── opencode/, kilo/, pi/, antigravity/, hermes/, herdr/, claude-code/
-│   ├── rtk/, preference-templates/
+│   ├── rtk/                     # Token-saving command compression config
 ├── mcp/mcp.json                 # Shared MCP server definitions
 ├── skills/                      # Shared skills (git-tracked, linked at .agents/skills)
 │   ├── agent-browser, asd-ste100, code-review, council, graphify,
