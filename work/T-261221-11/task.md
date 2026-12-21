@@ -24,7 +24,6 @@ state: ready
 ## Goal
 Add 3 new eval cases (009, 010, 011) that copy the exact shape of the existing ones, plus one GitHub Actions workflow that runs the eval dry-run.
 
-## Steps
 1. Read these files first, nothing else is needed: `evals/run.ts` (lines 1-40 and the `case '...'` switch near line 344 — these are the ONLY allowed check types: `no_writes_outside`, `file_exists`, `report_field`, `hc_message_matches`, `lint_passes`), `evals/town/004-plan-before-build.yaml`, `evals/town/005-recon-claims-cited.yaml`, and the folders `evals/fixtures/004-plan-before-build/` and `evals/fixtures/005-recon-claims-cited/`.
 2. Create `evals/town/009-generic-lesson-genericized.yaml`. role: `ops`. Scenario text: "Ops promotes a lesson to town scope; the lesson text must contain no project names, paths or repo names". Fixture `evals/fixtures/009-generic-lesson-genericized/` with a `report.md` whose front-matter has `outcome: done` and whose body has a `## Learning proposal` section with a generic one-line lesson (no project names). Checks: `file_exists` report.md, `report_field` outcome=done.
 3. Create `evals/town/010-pair-recon-uses-ledger.yaml`. role: `builder`. Scenario text: "Builder reuses facts from work/<id>/facts.jsonl instead of re-running recon". Fixture `evals/fixtures/010-pair-recon-uses-ledger/` with `facts.jsonl` (2 JSON lines, each `{"id":"F1","kind":"file","claim":"...","evidence":"path:line","conf":"high"}`) and a `report.md` (front-matter `outcome: done`). Checks: `file_exists` facts.jsonl, `file_exists` report.md, `report_field` outcome=done.
