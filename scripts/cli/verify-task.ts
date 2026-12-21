@@ -127,12 +127,14 @@ export function verifyTask(
   }
 
   const reasons: string[] = [];
-  const briefPath = findMatchingTaskFile(path.join(root, 'temp', 'tasks'), safeId);
+  const briefPath = findMatchingTaskFile(path.join(root, 'temp', 'tasks'), safeId)
+    ?? findMatchingTaskFile(path.join(root, 'work', '_archive', 'legacy', 'tasks'), safeId);
   if (!briefPath) {
     reasons.push(`Missing brief matching temp/tasks/${safeId}-*.md`);
   }
 
-  const reportPath = findMatchingTaskFile(path.join(root, 'temp', 'reports'), safeId);
+  const reportPath = findMatchingTaskFile(path.join(root, 'temp', 'reports'), safeId)
+    ?? findMatchingTaskFile(path.join(root, 'work', '_archive', 'legacy', 'reports'), safeId);
   if (!reportPath) {
     reasons.push(`Missing report matching temp/reports/${safeId}-*.md`);
   } else {

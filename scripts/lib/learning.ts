@@ -459,7 +459,7 @@ function getActiveAppliedIds(root: string): Set<string> {
   return applied;
 }
 
-/** Scan `temp/reports/` (and 1-level `<dd-mm-yyyy>` subdirs) for explicit learning proposals. Never writes memory. */
+/** Scan `temp/reports/` (and 1-level `<dd-mm-yyyy>` subdirs), `work/T-<id>/report.md` and `work/_archive/legacy/reports/` for explicit learning proposals.  Never writes memory. */
 export function reviewLearningReports(opts: ReviewLearningOptions = {}): LearningProposal {
   const root = path.resolve(opts.root ?? getRootDir());
   return withLock(root, LEARNING_LOCK_KEY, () => reviewLearningReportsUnlocked(root, opts));
@@ -473,8 +473,8 @@ function reviewLearningReportsUnlocked(root: string, opts: ReviewLearningOptions
   const seen = new Set<string>();
   const applied = getActiveAppliedIds(root);
 
+  const reportFiles: string[] = [];
   if (fs.existsSync(reportsDir)) {
-    const reportFiles: string[] = [];
     for (const entry of fs.readdirSync(reportsDir, { withFileTypes: true })) {
       const fullPath = path.join(reportsDir, entry.name);
       if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
@@ -488,33 +488,53 @@ function reviewLearningReportsUnlocked(root: string, opts: ReviewLearningOptions
       }
     }
 
-    for (const file of reportFiles.sort()) {
-      if (!opts.all && opts.since) {
-        const mtime = fs.statSync(file).mtime;
-        if (mtime < opts.since) continue;
+  }
+
+  const workDir = path.join(root, 'work');
+  if (fs.existsSync(workDir)) {
+    for (const entry of fs.readdirSync(workDir, { withFileTypes: true })) {
+      if (entry.isDirectory() && entry.name.startsWith('T-')) {
+        const report = path.join(workDir, entry.name, 'report.md');
+        if (fs.existsSync(report)) reportFiles.push(report);
       }
-      const source = toPosix(path.relative(root, file));
-      let text: string;
-      try {
-        text = fs.readFileSync(file, 'utf8');
-      } catch (err) {
-        skipped.push({ source, reason: `unreadable: ${err instanceof Error ? err.message : String(err)}` });
+    }
+  }
+
+  const legacyReportsDir = path.join(root, 'work', '_archive', 'legacy', 'reports');
+  if (fs.existsSync(legacyReportsDir)) {
+    for (const entry of fs.readdirSync(legacyReportsDir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
+        reportFiles.push(path.join(legacyReportsDir, entry.name));
+      }
+    }
+  }
+
+  for (const file of reportFiles.sort()) {
+    if (!opts.all && opts.since) {
+      const mtime = fs.statSync(file).mtime;
+      if (mtime < opts.since) continue;
+    }
+    const source = toPosix(path.relative(root, file));
+    let text: string;
+    try {
+      text = fs.readFileSync(file, 'utf8');
+    } catch (err) {
+      skipped.push({ source, reason: `unreadable: ${err instanceof Error ? err.message : String(err)}` });
+      continue;
+    }
+    const parsed = extractLearningProposals(source, text, now);
+    skipped.push(...parsed.skipped);
+    for (const entry of parsed.entries) {
+      if (seen.has(entry.id)) {
+        skipped.push({ source, reason: `duplicate proposal ${entry.id}` });
         continue;
       }
-      const parsed = extractLearningProposals(source, text, now);
-      skipped.push(...parsed.skipped);
-      for (const entry of parsed.entries) {
-        if (seen.has(entry.id)) {
-          skipped.push({ source, reason: `duplicate proposal ${entry.id}` });
-          continue;
-        }
-        if (applied.has(entry.id)) {
-          skipped.push({ source, reason: `already applied ${entry.id}` });
-          continue;
-        }
-        seen.add(entry.id);
-        entries.push(entry);
+      if (applied.has(entry.id)) {
+        skipped.push({ source, reason: `already applied ${entry.id}` });
+        continue;
       }
+      seen.add(entry.id);
+      entries.push(entry);
     }
   }
 
