@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'bun:test';
-import { buildHerdrTemplateTargets } from '../scripts/cli/sync-configs.js';
+import { buildAgentsRegistry, buildHerdrTemplateTargets } from '../scripts/cli/sync-configs.js';
 
 const tempDirs: string[] = [];
 
@@ -74,5 +74,52 @@ describe('WP-3.4: Herdr templates include role cards', () => {
     assert.equal(content.includes('{{ROLE_CARD}}'), false);
     assert.ok(content.includes('Code archaeologist.'));
     assert.ok(content.includes('command: pi'));
+  });
+});
+
+describe('WP-3.6: capability registry', () => {
+  it('generates agents.json from roles and static capabilities', () => {
+    const root = mkRoot();
+    write(root, 'town/agents.base.json', JSON.stringify({
+      pi: { tier: 'fast', strengths: ['recon'], tools: ['read'], hooks: 'diff-gate' },
+      claude: { tier: 'high', strengths: ['plan'], tools: ['edit'], hooks: 'native' },
+    }, null, 2));
+
+    const parsed = JSON.parse(buildAgentsRegistry(root, { roles: { pi: 'scout', claude: ['master', 'reviewer'] } }));
+    assert.ok(!Number.isNaN(Date.parse(parsed.generated)));
+    assert.deepEqual(parsed.agents.pi.roles, ['scout']);
+    assert.equal(parsed.agents.pi.tier, 'fast');
+    assert.deepEqual(parsed.agents.pi.strengths, ['recon']);
+    assert.equal(parsed.agents.pi.hooks, 'diff-gate');
+    assert.deepEqual(parsed.agents.claude.roles, ['master', 'reviewer']);
+    assert.equal(parsed.agents.claude.hooks, 'native');
+    assert.deepEqual(parsed.agents.pi.pass_rate, { build: null, recon: null, review: null });
+  });
+
+  it('preserves existing generated timestamp and pass_rate values', () => {
+    const root = mkRoot();
+    write(root, 'town/agents.base.json', JSON.stringify({
+      pi: { tier: 'fast', strengths: ['recon'], tools: ['read'], hooks: 'diff-gate' },
+    }, null, 2));
+    write(root, 'town/agents.json', JSON.stringify({
+      generated: '2026-01-01T00:00:00.000Z',
+      agents: { pi: { pass_rate: { build: 0.82 } } },
+    }, null, 2));
+
+    const parsed = JSON.parse(buildAgentsRegistry(root, { roles: { pi: 'scout' } }));
+    assert.equal(parsed.generated, '2026-01-01T00:00:00.000Z');
+    assert.equal(parsed.agents.pi.pass_rate.build, 0.82);
+    assert.equal(parsed.agents.pi.pass_rate.recon, null);
+  });
+
+  it('is stable across repeated generation for check mode', () => {
+    const root = mkRoot();
+    write(root, 'town/agents.base.json', JSON.stringify({
+      pi: { tier: 'fast', strengths: ['recon'], tools: ['read'], hooks: 'diff-gate' },
+    }, null, 2));
+
+    const first = buildAgentsRegistry(root, { roles: { pi: 'scout' } });
+    write(root, 'town/agents.json', first);
+    assert.equal(buildAgentsRegistry(root, { roles: { pi: 'scout' } }), first);
   });
 });

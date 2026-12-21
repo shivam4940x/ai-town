@@ -11,6 +11,7 @@ import {
   isMasterRole,
   loadLocalConfig,
   normalizePathForCompare,
+  normalizeRoles,
   normalizeRoleValue,
   parseEnvFile,
   parseRoles,
@@ -465,6 +466,31 @@ export function buildHerdrTemplateTargets(root: string, home: string, localCfg: 
 }
 
 /** Render and sync harness configs, personal context, and marker-bounded CLAUDE.md. */
+/** WP-3.6: build the generated capability registry  */
+export function buildAgentsRegistry(root: string, localCfg: any): string {
+  const basePath = path.join(root, 'town', 'agents.base.json');
+  const registryPath = path.join(root, 'town', 'agents.json');
+  let base: Record<string, any> = {};
+  let existing: any = null;
+  try { base = JSON.parse(fs.readFileSync(basePath, 'utf8')); } catch {}
+  try { existing = JSON.parse(fs.readFileSync(registryPath, 'utf8')); } catch {}
+  const roles = isPlainObject(localCfg?.roles) ? localCfg.roles : {};
+  const agents: Record<string, any> = {};
+  for (const [name, cfg] of Object.entries(base)) {
+    const prev = existing?.agents?.[name];
+    const passRate = { build: null, recon: null, review: null, ...(isPlainObject(prev?.pass_rate) ? prev.pass_rate : {}) };
+    agents[name] = {
+      roles: normalizeRoles(roles[name]),
+      tier: cfg.tier,
+      strengths: cfg.strengths,
+      tools: cfg.tools,
+      hooks: cfg.hooks,
+      pass_rate: passRate,
+    };
+  }
+  return `${JSON.stringify({ generated: existing?.generated ?? new Date().toISOString(), agents }, null, 2)}\n`;
+}
+
 export function syncConfigs(opts: any = {}) {
   const repoRoot = opts.root ? path.resolve(opts.root) : getRootDir();
   const dotEnv = parseEnvFile(repoRoot);
@@ -987,6 +1013,12 @@ export function syncConfigs(opts: any = {}) {
           },
         ]
       : []),
+    {
+      target: path.join(root, 'town', 'agents.json'),
+      content: buildAgentsRegistry(root, localCfg),
+      label: 'Agent registry',
+      backupOnce: true,
+    },
     ...buildHerdrTemplateTargets(root, home, localCfg, vars),
   ];
 
