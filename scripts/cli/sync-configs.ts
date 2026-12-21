@@ -399,7 +399,16 @@ export function ensureHermesSkillsJunction(homeDir: string, rootDir: string, che
   return false;
 }
 
-function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, vars: any): SyncTarget[] {
+/** WP-3.4: render one role card body  */
+function readRoleCardBody(root: string, templateName: string): string {
+  const name = path.basename(templateName, '.md');
+  const role = name === 'graph-refresh' ? 'scout' : name;
+  let raw = '';
+  try { raw = fs.readFileSync(path.join(root, 'town', 'roles', `${role}.md`), 'utf8'); } catch { return ''; }
+  return raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+}
+
+export function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, vars: any): SyncTarget[] {
   if (localCfg.integrations?.herdr?.enabled === false) return [];
   const srcDir = path.join(root, 'configs', 'herdr-core', 'templates');
   if (!fs.existsSync(srcDir)) return [];
@@ -445,6 +454,7 @@ function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, va
       for (const [k, v] of Object.entries(templateVars)) {
         rendered = rendered.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'g'), v);
       }
+      rendered = rendered.replace('{{ROLE_CARD}}', readRoleCardBody(root, entry.name));
       return {
         target: path.join(outDir, entry.name),
         content: rendered,
