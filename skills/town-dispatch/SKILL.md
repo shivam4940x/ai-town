@@ -52,41 +52,13 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 - **Task taker:** execute, write the report, then send exactly one callback: `hc send <master-pane> "DONE <id>-<role>"` or `hc send <master-pane> "ASSIST <id>-<role>: <blocker>"`. Mandatory; no callback means the task is not closed.
 - **Busy master/closure:** still send (Herdr queues it); if `hc send` fails, write the report, retry once, leave the path. Closed = report exists + callback sent/acknowledged, not master waiting.
 
-## Brief Template (`<AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md`)
+## Brief Template
 
-```markdown
-# Task <id>: <Short Title>
-- **Master / Coordinator:** <master-harness (pane-id)>
-- **Harness / Role:** <configured-harness (configured-role)>
-- **Status:** <idle|running|done|blocked> — owner updates before every `hc send`
-- **Skills:** <skill names loaded, or `none` + why>
-- **Reuse:** `<pane-id>` reused, or `new spawn: <reason>`
-- **Device:** `<local|remote|not-required>` (and why if not-required)
-- **Master Pane:** `<HC_TERMINAL_ID>`
-- **Model Tier:** `fast|medium|high`
-- **Model:** `<model from model-router>`
-- **Session:** `new` (no `--continue`/`-c`); reuse only if same tier/model/context and budget
-- **Callback:** `hc send <master-pane> "DONE <id>-<role>"` or `"ASSIST <id>-<role>: <blocker>"` — mandatory; no reply means the task is not closed.
-- **Target Repo / Paths:** <absolute path(s)>
-- **Project Memory:** `<name>` or `none`
-- **Report Path:** `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`
-- **Graph Refresh:** `none` or `<repo-root>` (dispatch after writer; scouts write `graphify-out/`)
-- **Loop Breaker:** Self-heal a missing parent dir/temp path once, then max 2 failed attempts before `## Assistance Request` + `ASSIST ...` to Master. Ask a peer pane first for technical/context help; Master for permissions/scope. See `skills/agent-communication`.
+Workers receive `TASK <id> work/<id>/task.md` (see `town/templates/task.md`). The task lifecycle is driven by `task.ts`: `new` → `ready` → `claim` → `heartbeat` → `submit` → `verify` → `close|reject|block`.
 
-## Goal
-<Clear, single-purpose objective.>
+Legacy v1 briefs in `{{AI_TOWN_ROOT}}/temp/tasks/` are legacy, read-only.
 
-## Project Context
-<Only `bun scripts/cli/project-context.ts --project <name> --strict-freshness` output, or "none". No personal prefs. If strict mode omits file, keep warning.>
 
-## Constraints & Out-of-Scope
-- Enforce role boundaries / Single-writer / Memory write-gate
-- Default-exclude `.git/`, `node_modules/`, `build/`, `.dart_tool/`, `dist/`, `out/`, caches, venvs. Need one? Name exact path + reason; worker gets explicit user permission.
-- Workers propose evidence-backed learnings; only master/ops promote.
-
-## Acceptance Criteria
-- <Concrete, verifiable checks.>
-```
 
 Briefs wire into `skills/town-auto/SKILL.md` and `bun scripts/cli/town-loop.ts` for autonomous wave tracking and `ASSIST` circuit-breaking.
 

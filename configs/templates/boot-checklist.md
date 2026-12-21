@@ -6,3 +6,4 @@
 4. **Artifacts:** Write plans/tasks/reports to `temp/` (allowed in plan mode); save user replies to `temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md`.
 5. **Native Tools:** Use native file tools (never PowerShell `Set-Content`/`Out-File`/`Get-Content` for files).
 6. **Dispatch:** Masters fire-and-forget (no `hc wait`/polling); task takers must reply via `hc send <master>` with DONE/ASSIST. Herdr is required.
+7. **v2 task protocol:** workers receive `TASK <id> work/<id>/task.md` and drive the lifecycle with `task.ts claim|heartbeat|submit|verify|close|reject|block`; legacy v1 briefs in `temp/tasks/` are legacy, read-only.

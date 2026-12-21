@@ -56,9 +56,9 @@ hc read --lines 60 <short-name>
 ```
 
 ### Dispatch a brief
-Write brief to `temp/tasks/<id>-<role>.md`, report to `temp/reports/<id>-<role>.md`.
+Write brief to `work/<id>/task.md` (see `town/templates/task.md`), report to `work/<id>/report.md`. Drive the lifecycle with `task.ts new|ready|claim|submit|verify|close`.
 ```bash
-hc send <agent> "Read <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md, execute within role boundaries, write report to <AI_TOWN_ROOT>/temp/reports/<id>-<role>.md"
+hc send <agent> "Read work/<id>/task.md, execute within role boundaries, write report to work/<id>/report.md"
 ```
 Prefer `hc wait`/callback-free collection; do not poll loops. If wait returns null but pane has output, read directly.
 
