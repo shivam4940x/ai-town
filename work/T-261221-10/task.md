@@ -22,7 +22,7 @@ skills:
 reuse: wp35-hooks
 master_pane: t108
 plan: inline
-state: claimed
+state: closed
 owner: opencode@t113#ses_d679446c1ffe3Wser0SMSv6MYj
 ---
 
@@ -56,5 +56,9 @@ owner: opencode@t113#ses_d679446c1ffe3Wser0SMSv6MYj
 
 ## Out of scope
 - Changing `configs/herdr-core/templates/*.md` or skills (WP-3.1).
+
+
+
+
 
 

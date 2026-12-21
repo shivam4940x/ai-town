@@ -26,7 +26,7 @@ skills:
 reuse: wp31-cutover
 master_pane: t108
 plan: inline
-state: verifying
+state: closed
 owner: opencode@t112#ses_d67944864ffecnG9uq5MQoKIC5
 ---
 
@@ -55,6 +55,7 @@ owner: opencode@t112#ses_d67944864ffecnG9uq5MQoKIC5
 
 ## Out of scope
 - Legacy archiving (WP-3.2), `town/BOOT.md` / `town/RULES.md` rewrite (WP-3.3), role cards (WP-3.4).
+
 
 
 
