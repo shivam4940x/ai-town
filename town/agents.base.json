@@ -1,0 +1,56 @@
+{  
+  "claude": {
+    "tier": "high",
+    "strengths": ["planning", "review", "long-context"],
+    "tools": ["read", "edit", "write", "bash", "task", "hooks"],
+    "hooks": "native"
+  },
+  "opencode": {
+    "tier": "medium",
+    "strengths": ["repo edits", "tests", "tool use"],
+    "tools": ["read", "edit", "write", "bash", "task"],
+    "hooks": "diff-gate"
+  },
+  "kilo": {
+    "tier": "fast",
+    "strengths": ["fast recon", "low cost"],
+    "tools": ["read", "grep", "bash"],
+    "hooks": "diff-gate"
+  },
+  "pi": {
+    "tier": "fast",
+    "strengths": ["cheap recon", "log triage"],
+    "tools": ["read", "grep", "bash"],
+    "hooks": "diff-gate"
+  },
+  "hermes": {
+    "tier": "medium",
+    "strengths": ["ops", "memory curation", "automation"],
+    "tools": ["read", "write", "bash", "cron"],
+    "hooks": "diff-gate"
+  },
+  "kiro": {
+    "tier": "medium",
+    "strengths": ["spec-driven work", "IDE edits"],
+    "tools": ["read", "edit", "write", "bash"],
+    "hooks": "diff-gate"
+  },
+  "agy": {
+    "tier": "medium",
+    "strengths": ["broad context", "analysis"],
+    "tools": ["read", "write", "bash"],
+    "hooks": "diff-gate"
+  },
+  "codex": {
+    "tier": "high",
+    "strengths": ["code reasoning", "refactor"],
+    "tools": ["read", "write", "bash"],
+    "hooks": "diff-gate"
+  },
+  "cline": {
+    "tier": "medium",
+    "strengths": ["IDE edits", "incremental changes"],
+    "tools": ["read", "write", "bash"],
+    "hooks": "diff-gate"
+  }
+}

@@ -224,6 +224,8 @@ Test board
 // ── WP-1.3: state machine + callbacks ───────────────────────────────────────
 
 interface MakeOpts {
+  project?: string;
+  role?: string;
   kind?: string;
   state?: string;
   owner?: string;
@@ -245,9 +247,9 @@ function makeTask(root: string, id: string, opts: MakeOpts = {}): string {
     '---',
     `id: ${id}`,
     `title: ${opts.title ?? 'Transition test'}`,
-    'project: ai-town',
+    `project: ${opts.project ?? 'ai-town'}`,
     `kind: ${opts.kind ?? 'docs'}`,
-    'role: builder',
+    `role: ${opts.role ?? 'builder'}`,
     `repo: ${(opts.repo ?? root).replace(/\\/g, '/')}`,
     'scope:',
     ...(scope.length ? scope.map((s) => `  - ${s}`) : ['  []']),
@@ -1334,6 +1336,31 @@ describe('WP-1.7: context injection on claim', () => {
     for (const term of ['task.ts', 'DoR', 'worktree', 'fact ledger', 'handoff', 'ASSIST', 'board', 'scope']) {
       expect(ctx).toContain(`- ${term}`);
     }
+  });
+
+  test('claim renders role card identity with project stack and domain', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-80`;
+    makeTask(root, id, { state: 'ready', kind: 'docs', project: 'demo' });
+
+    fs.mkdirSync(path.join(root, 'town', 'roles'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'town', 'roles', 'builder.md'),
+      '---\ntools.allow: [read]\npaths.write: [work/]\n---\n## Identity\nSenior engineer in {{PROJECT_STACK}} for {{PROJECT_DOMAIN}}.\n\n## Optimize for  \nDiff size.\n',
+      'utf8',
+    );
+    fs.mkdirSync(path.join(root, 'memory', 'projects', 'demo'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'memory', 'projects', 'demo', 'README.md'),
+      '---\nstack: TypeScript/Bun\ndomain: accounting\n---\n',
+      'utf8',
+    );
+
+    expect(runTask(root, ['claim', id]).exit).toBe(0);
+    const ctx = fs.readFileSync(path.join(root, 'work', id, 'context.md'), 'utf8');
+    expect(ctx).toContain('Role (builder): Senior engineer in TypeScript/Bun for accounting.');
+    expect(ctx).not.toContain('{{PROJECT_STACK}}');
+    expect(ctx).not.toContain('{{PROJECT_DOMAIN}}');
   });
 });
 

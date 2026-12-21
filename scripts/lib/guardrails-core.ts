@@ -897,26 +897,19 @@ export function readHerdrTeamLines(rootDir: string): string[] {
 /** Build concise turn-0 boot checklist lines injected at session start across harnesses. */
 export function readTownBootLines(rootDir: string, role = ''): string[] {
   const roleLabel = String(role || 'unassigned').trim() || 'unassigned';
+  const roles = roleLabel.split(/[\s,+]+/).filter((r) => r && r !== 'unassigned');
+  const cards = roles.length ? roles.map((r) => `town/roles/${r}.md`).join(', ') : 'town/roles/<role>.md';
+  // Static lines first (cache-friendly); dynamic lines (team, learnings, tasks) last.
   const lines = [
     `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
-    '1. Memory & MCP: call agent-memory `recall` (project:<name>) + read memory/town/LEARNINGS.md before non-trivial work; store decisions/fixes after.',
-    '2. Token economy & skills: load skills/token-economy/SKILL.md + 1-2 matching skills (<=3 total); for design/critique use plugins/egm/skills/ (egm-lite, egm-brainstorm, egm-review).',
-    '3. Herdr Teamwork (`hc`): you are part of a team — do not grind solo on multi-part tasks. Check `HC_TERMINAL_ID` env (`$env:HC_TERMINAL_ID` in PowerShell) or `hc ls --table`, delegate via `hc send <pane>` / `hc run --bg`, keep 1 writer per git tree, and reply `DONE`/`ASSIST` via `hc send <master>` (fallback: write `temp/reports/`).',
-    '4. Artifacts: write plans/tasks/reports to temp/; save user-facing replies to temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md.',
-    '5. Native tools & graph: use native read/edit/write/glob/grep tools (never PowerShell Set-Content/Out-File/Get-Content for files); query graphify-out/graph.json first if present.',
+    `Boot: follow town/BOOT.md. Role card: ${cards}, then town/MISTAKES.md. Rules: town/RULES.md.`,
   ];
-  const catalog = readSkillCatalog(rootDir);
-    if (catalog.length > 0) {
-      lines.push('Skill catalog (load only matching skills, max 3; token-economy always):');
-      lines.push(...formatSkillCatalog(rootDir, catalog));
-    }
-    lines.push(...readHerdrTeamLines(rootDir));
-    const recent = readRecentTownLearnings(rootDir, 3);
-  if (recent.length) {
-    lines.push(`Recent town learnings: ${recent.join(' | ')}`);
-  }
-  const active = readTownCompactionLines(rootDir);
-  if (active.length) lines.push(...active);
+  const skills = readSkillCatalog(rootDir).map((entry) => entry.name);
+  if (skills.length) lines.push(`Skills (load matches only, max 3; token-economy always): ${skills.join(', ')}`);
+  lines.push(...readHerdrTeamLines(rootDir));
+  const recent = readRecentTownLearnings(rootDir, 3);
+  if (recent.length) lines.push(`Recent town learnings: ${recent.join(' | ')}`);
+  lines.push(...readTownCompactionLines(rootDir));
   return lines;
 }
 
@@ -1079,12 +1072,4 @@ export function readSkillCatalog(rootDir: string, maxDescChars = 90): SkillIndex
     }
   }
   return entries.sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/** Render a catalog as boot-prompt bullets with paths relative to the town root. */
-export function formatSkillCatalog(rootDir: string, entries: SkillIndexEntry[]): string[] {
-  return entries.map((entry) => {
-    const rel = path.relative(rootDir, entry.path).split(path.sep).join('/');
-    return `- ${entry.name} — ${entry.description} (\`${rel}\`)`;
-  });
 }
