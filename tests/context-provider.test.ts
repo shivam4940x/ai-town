@@ -431,4 +431,34 @@ describe('Hermes MCP config sync', () => {
     });
     assert.equal(check.drifted, false);
   });
+
+  it('prefers single .personal/profile.md and supports core vs full tiers', () => {
+    const rootDir = makeTempDir();
+    const userDir = makeTempDir();
+    fs.writeFileSync(
+      path.join(userDir, 'profile.md'),
+      [
+        '---',
+        'owner: TestOwner',
+        '---',
+        '# Profile',
+        '',
+        '## Preferences',
+        '- Keep diffs minimal.',
+        '',
+        '## Master Context (on-demand)',
+        '- Long-term strategy note.',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    const provider = createContextProvider({ root: rootDir, userPrefsDir: userDir });
+    const ctx = provider.getPersonalContext();
+    assert.deepEqual(ctx.filesFound, ['profile.md']);
+    const core = provider.formatPersonalContextMarkdown({ tier: 'core' });
+    assert.match(core, /Keep diffs minimal/);
+    assert.doesNotMatch(core, /Long-term strategy note/);
+    const full = provider.formatPersonalContextMarkdown({ tier: 'full' });
+    assert.match(full, /Long-term strategy note/);
+  });
 });

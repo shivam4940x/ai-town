@@ -442,7 +442,7 @@ function checkShellCommand(command: any, ctx: any) {
   }
 
   if (hasObviousShellWrite(scan)) {
-    if (/[\\/]\.ai-town[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd) || /[\\/]\.personal[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd)) {
+    if (/[\\/]\.ai-town[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd) || /[\\/]\.personal[\\/](?:preferences(?:[\\/]|$|\s)|profile\.md\b)/i.test(cmd)) {
       throw new Error('Blocked by ai-town guardrails: writes to personal preferences directory are prohibited.');
     }
     if (
@@ -543,6 +543,7 @@ export function checkToolExecuteBefore({
 
   const paths = extractToolPaths(args);
   const prefsDir = path.resolve(userPrefsDir, 'preferences');
+  const profileFile = path.resolve(userPrefsDir, 'profile.md');
   const projectMemoryDir = rootDir ? path.resolve(rootDir, 'memory', 'projects') : '';
   const townMemoryDir = rootDir ? path.resolve(rootDir, 'memory', 'town') : '';
   const memoryDbDir = rootDir ? path.resolve(rootDir, 'memory', 'agent-memory-db') : '';
@@ -569,7 +570,7 @@ export function checkToolExecuteBefore({
     }
 
     if (isWrite) {
-      if (resolved && isInsideDir(resolved, prefsDir)) {
+      if (resolved && (isInsideDir(resolved, prefsDir) || normalizeForCompare(resolved) === normalizeForCompare(profileFile))) {
         throw new Error(
           `Blocked by ai-town guardrails: ${toolName} cannot modify read-only preferences ("${rawPath}").`,
         );
