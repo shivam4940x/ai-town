@@ -118,6 +118,7 @@ export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecisi
       env,
       homeDir: opts.homeDir ?? os.homedir(),
       rootDir: root,
+      pane: opts.pane ?? env.HC_TERMINAL_ID,
       userPrefsDir:
         opts.userPrefsDir ?? env.AI_TOWN_USER_DIR ?? path.join(opts.homeDir ?? os.homedir(), '.ai-town'),
       role: opts.role ?? env.AI_TOWN_ROLE ?? '',

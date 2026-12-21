@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { globToRegex } from './task-model.js';
 
 /**
  * Harness-agnostic guardrail logic shared by the OpenCode plugin, the Kilo
@@ -468,6 +469,21 @@ export interface ToolExecuteBeforeInput {
   rootDir?: string;
   userPrefsDir?: string;
   role?: any;
+  /** Pane id (e.g. t113) used to resolve the active task from work/board.json. Defaults to env HC_TERMINAL_ID. */
+  pane?: string;
+  /** Optional pre-resolved active task. When absent it is resolved from work/board.json using pane. */
+  currentTask?: ActiveTask | null;
+  /** Optional non-blocking warning sink (e.g. memory search missing a project filter). */
+  onWarn?: (message: string) => void;
+}
+
+export interface ActiveTask {
+  id: string;
+  project: string;
+  kind: string;
+  scope: string[];
+  state: string;
+  owner: string;
 }
 
 /**
@@ -481,7 +497,7 @@ export function isWorktreeRequired(role: any, env: NodeJS.ProcessEnv = process.e
   return false;
 }
 
-/** Enforce secret confinement, junction containment, destructive shell guard, Memory Write-Gate, and worktree check. */
+/** Enforce secret confinement, junction containment, destructive shell guard, Memory Write-Gate, and worktree check, plus active-task scope/memory/graphify rules. */
 export function checkToolExecuteBefore({
   tool,
   args = {},
@@ -490,9 +506,14 @@ export function checkToolExecuteBefore({
   rootDir = env.AI_TOWN_ROOT || '',
   userPrefsDir = env.AI_TOWN_USER_DIR || path.join(homeDir, '.ai-town'),
   role = env.AI_TOWN_ROLE || '',
+  pane = env.HC_TERMINAL_ID || '',
+  currentTask: optCurrentTask = null,
+  onWarn,
 }: ToolExecuteBeforeInput = {}) {
   const toolName = String(tool || '').trim().toLowerCase();
   const normalizedRole = String(role || '').trim().toLowerCase();
+  const paneId = String(pane || '').trim();
+  const currentTask = optCurrentTask ?? resolveCurrentTask(rootDir, paneId);
 
   if (SHELL_TOOLS.has(toolName)) {
     checkShellCommand(args.command ?? args.cmd ?? '', {
@@ -501,12 +522,20 @@ export function checkToolExecuteBefore({
       userPrefsDir,
       role: normalizedRole,
     });
+    if (currentTask && currentTask.kind !== 'graph-refresh' && /graphify\s+update/i.test(String(args.command ?? args.cmd ?? ''))) {
+      throw new Error(`Blocked by ai-town guardrails: graphify update is only allowed for graph-refresh tasks while ${currentTask.id} is active.`);
+    }
     return { allowed: true };
   }
 
   const isRead = FILE_READ_TOOLS.has(toolName);
   const isWrite = FILE_WRITE_TOOLS.has(toolName);
   if (!isRead && !isWrite) {
+    if (currentTask) {
+      const memStoreBlock = checkMemoryStoreBlock(toolName, args, currentTask);
+      if (memStoreBlock) throw new Error(memStoreBlock);
+      checkMemorySearchWarn(toolName, args, currentTask, onWarn ?? console.error);
+    }
     return { allowed: true };
   }
 
@@ -524,8 +553,20 @@ export function checkToolExecuteBefore({
       throw new Error(`Blocked by ai-town guardrails: ${toolName} access to ${secretHit} ("${rawPath}") is prohibited.`);
     }
 
+    const resolved = resolveCandidatePath(rawPath, rootDir, homeDir);
+
+    if (isWrite && currentTask) {
+      const scopeBlock = checkScopeWriteBlock(resolved, rawPath, rootDir, currentTask);
+      if (scopeBlock) throw new Error(scopeBlock);
+    }
+    if (isRead && currentTask && resolved) {
+      const g4Hit = crossProjectReadHit(resolved, rootDir, currentTask.project);
+      if (g4Hit) {
+        throw new Error(`Blocked by ai-town guardrails: G4 cross-project read into ${g4Hit} ("${rawPath}") while task ${currentTask.id} is active.`);
+      }
+    }
+
     if (isWrite) {
-      const resolved = resolveCandidatePath(rawPath, rootDir, homeDir);
       if (resolved && isInsideDir(resolved, prefsDir)) {
         throw new Error(
           `Blocked by ai-town guardrails: ${toolName} cannot modify read-only preferences ("${rawPath}").`,
@@ -563,6 +604,111 @@ export function checkToolExecuteBefore({
   }
 
   return { allowed: true };
+}
+
+/** Resolve the active task (claimed|in_progress) whose owner matches pane id. Null when none exists. */
+export function resolveCurrentTask(rootDir: string, paneId: string): ActiveTask | null {
+  if (!rootDir || !paneId) return null;
+  const rows = readBoardJson(rootDir);
+  for (const row of rows) {
+    const state = String(row?.state ?? '');
+    if (state !== 'claimed' && state !== 'in_progress') continue;
+    if (!ownerMatchesPane(String(row?.owner ?? ''), paneId)) continue;
+    return {
+      id: String(row?.id ?? ''),
+      project: String(row?.project ?? ''),
+      kind: String(row?.kind ?? ''),
+      scope: Array.isArray(row?.scope) ? (row.scope as unknown[]) : [],
+      state,
+      owner: String(row?.owner ?? ''),
+    };
+  }
+  return null;
+}
+
+function readBoardJson(rootDir: string): unknown[] {
+  try {
+    const raw = fs.readFileSync(path.join(rootDir, 'work', 'board.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function ownerMatchesPane(owner: string, paneId: string): boolean {
+  if (!owner || !paneId) return false;
+  if (owner === paneId) return true;
+  // owner format: <harness>@<pane>#<session>
+  return new RegExp(`@${escapeRegExp(paneId)}#`).test(owner);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function resolveTaskDirs(rootDir: string, currentTask: ActiveTask): { work: string; temp: string } {
+  return {
+    work: path.resolve(rootDir, 'work', currentTask.id),
+    temp: path.resolve(rootDir, 'temp', currentTask.project),
+  };
+}
+
+function checkScopeWriteBlock(resolved: string | null, rawPath: string, rootDir: string, currentTask: ActiveTask): string | null {
+  if (!resolved) return null;
+  const { work, temp } = resolveTaskDirs(rootDir, currentTask);
+  const allowed = [path.resolve(rootDir, 'work', currentTask.id), path.resolve(rootDir, 'temp', currentTask.project)];
+  const inAllowed = allowed.some((base) => isInsideDir(resolved, base));
+  const inScope = currentTask.scope.some((glob) => globToRegex(glob).test(resolved));
+  if (inAllowed || inScope) return null;
+  return `Blocked by ai-town guardrails: write outside task scope ${JSON.stringify(currentTask.scope)} ("${rawPath}"). Allowed: ${work}/, ${temp}/, or any scope glob.`;
+}
+
+function crossProjectReadHit(resolved: string, rootDir: string, currentProject: string): string | null {
+  for (const relDir of ['temp', path.join('memory', 'projects')]) {
+    const base = path.resolve(rootDir, relDir);
+    let entries: string[];
+    try {
+      entries = fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+    } catch {
+      continue;
+    }
+    for (const proj of entries) {
+      if (!proj || proj === currentProject) continue;
+      const projBase = path.resolve(base, proj);
+      if (isInsideDir(resolved, projBase)) return `${relDir}/${proj}/`;
+    }
+  }
+  return null;
+}
+
+function memoryToolName(toolName: string): string {
+  return toolName.replace(/^mcp__agent-memory__/, '');
+}
+
+function checkMemoryStoreBlock(toolName: string, args: any, currentTask: ActiveTask): string | null {
+  const name = memoryToolName(toolName);
+  if (name !== 'memory_store' && name !== 'store') return null;
+  const tags = normalizeTags(args?.tags ?? args?.tag ?? []);
+  const hasProjectTag = tags.some((t) => t === `project:${currentTask.project}`);
+  const hasScopeTown = tags.includes('scope:town');
+  if (hasProjectTag || hasScopeTown) return null;
+  const projTag = currentTask.project ? `project:${currentTask.project}` : '';
+  return `Blocked by ai-town guardrails: memory_store requires tag ${projTag ? projTag + ' or ' : ''}scope:town while task ${currentTask.id} is active.`;
+}
+
+function checkMemorySearchWarn(toolName: string, args: any, currentTask: ActiveTask, onWarn: (message: string) => void): void {
+  const name = memoryToolName(toolName);
+  if (name !== 'memory_search' && name !== 'memory_recall' && name !== 'search' && name !== 'recall') return;
+  const tags = normalizeTags(args?.tags ?? args?.tag ?? []);
+  const hasProject = tags.some((t) => t.startsWith('project:'));
+  if (hasProject) return;
+  onWarn(`[ai-town guard] warn: memory search/recall without project filter while task ${currentTask.id} is active; prefer tag project:${currentTask.project}.`);
+}
+
+function normalizeTags(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
+  return raw.map((t) => String(t ?? '')).filter(Boolean);
 }
 
 /** Redact common private keys, bearer tokens, and vendor API keys from tool output. */
