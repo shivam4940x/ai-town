@@ -301,7 +301,7 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
     assert.equal(checkAfterOutsideEdit.drifted, false);
 
     // Editing inside markers triggers DRIFT in --check
-    fs.writeFileSync(claudeMdPath, modifiedOutside.replace('Shared Skills:', 'Tampered:'), 'utf8');
+    fs.writeFileSync(claudeMdPath, modifiedOutside.replace('Read and follow', 'Tampered:'), 'utf8');
     const checkAfterInsideEdit = syncConfigs({
       root,
       homeDir,

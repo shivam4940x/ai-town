@@ -1768,8 +1768,17 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
       'utf8',
     );
 
+    fs.mkdirSync(path.join(root, 'skills', 'alpha'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'skills', 'alpha', 'SKILL.md'), '---\nname: alpha\ndescription: Alpha skill.\n---\n', 'utf8');
+
     const lines = readTownBootLines(root, 'master');
     assert.equal(lines[0], '[ai-town boot] Role: master | Style: caveman ultra');
+    // Static lines first: BOOT pointer + role card, then one-line skill names, dynamic lines last.
+    assert.equal(lines[1], 'Boot: follow town/BOOT.md. Role card: town/roles/master.md. Rules: town/RULES.md.');
+    assert.equal(lines[2], 'Skills (load matches only, max 3; token-economy always): alpha');
+    assert.ok(!lines.some((line) => line.includes('Alpha skill.')));
+    const activeIdx = lines.findIndex((line) => line.startsWith('Active town tasks:'));
+    assert.ok(activeIdx > 2);
     assert.ok(lines.some((line) => line.startsWith('Active town tasks:') && line.includes('003(scout/kilo)')));
     assert.ok(lines.some((line) => line.startsWith('ASSIST blockers:') && line.includes('004:tests fail')));
     assert.ok(!lines.some((line) => line.includes('005(')));
@@ -1778,6 +1787,7 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
   it('readTownBootLines handles empty rootDir', () => {
     const lines = readTownBootLines('', 'master');
     assert.equal(lines[0], '[ai-town boot] Role: master | Style: caveman ultra');
+    assert.ok(lines[1]?.startsWith('Boot: follow town/BOOT.md.'));
     assert.ok(!lines.some((line) => line.startsWith('Active town tasks:') || line.startsWith('ASSIST blockers:')));
   });
 

@@ -71,7 +71,7 @@ Renders harness configs (`opencode`, `kilo`, `pi`, `hermes`, `claude-code`) from
 ```
 <AI_TOWN_ROOT>/
 ├── AGENTS.md                    # Shared orchestration rules (auto-loaded)
-├── rules-and-guidelines.md      # Full charter, permissions matrix, guardrails
+├── town/RULES.md                # Guardrails + permissions matrix (single source)
 ├── .env.example                 # Environment template
 ├── .personal/
 │   ├── local.config.json        # Device-local roles, agents, personalization (gitignored)
@@ -200,7 +200,7 @@ bun scripts/cli/doctor.ts         # Refresh device & role status
 16. **Herdr-First** — Load `herdr-master` skill before `hc` delegation
 17. **Fire-and-Forget + Callback** — Workers must signal `DONE`/`ASSIST`
 
-> Full details: `rules-and-guidelines.md` §4
+> Full details: `town/RULES.md`
 
 ---
 

@@ -25,6 +25,7 @@ import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, typ
 import { syncConfigs } from './sync-configs.js';
 import { scanConflicts } from './scan-conflicts.js';
 import { runLeakCheck } from './leak-check.js';
+import { findRuleDuplicates } from '../lib/instruction-lint.js';
 import { banner, card, DEFAULT_THEME, dim, emphasis, statusPill, table, type Tone } from '../lib/ascii-ui.js';
 
 let ROOT = getRootDir(import.meta.url);
@@ -120,10 +121,13 @@ if (subcommand === 'boot-tokens') {
 
   addFile('AGENTS.md', path.join(ROOT, 'AGENTS.md'));
   addFile('~/.claude/CLAUDE.md', path.join(os.homedir(), '.claude', 'CLAUDE.md'));
+  addFile('town/BOOT.md', path.join(ROOT, 'town', 'BOOT.md'));
   for (const role of [...roleNames].sort()) {
     const lines = readTownBootLines(ROOT, role);
     files.push({ label: `boot-lines:${role}`, text: lines.join('\n') + '\n' });
+    addFile(`town/roles/${role}.md`, path.join(ROOT, 'town', 'roles', `${role}.md`));
   }
+  addFile('town/MISTAKES.md', path.join(ROOT, 'town', 'MISTAKES.md'));
   const templatesDir = path.join(ROOT, 'configs', 'herdr-core', 'templates');
   for (const role of [...roleNames].sort()) {
     const templatePath = path.join(templatesDir, `${role}.md`);
@@ -585,6 +589,16 @@ function checkTownLeaks(declined: string[]): Check {
   }
 }
 
+/** ruleDuplicates: each rule must live in one instruction file (town/RULES.md is the single source). */
+function checkRuleDuplicates(declined: string[]): Check {
+  const name = 'rule duplicates';
+  if (declined.includes(name)) return { name, state: 'not-run', detail: 'rule duplicates check declined by user' };
+  const dups = findRuleDuplicates(ROOT);
+  if (dups.length === 0) return { name, state: 'pass', detail: 'each instruction bullet appears in one file' };
+  const preview = dups.slice(0, 3).map((d) => `"${d.text.slice(0, 50)}" in ${d.files.join(', ')}`).join('; ');
+  return { name, state: 'warn', detail: `${dups.length} duplicated bullet(s): ${preview}${dups.length > 3 ? `; +${dups.length - 3} more` : ''}` };
+}
+
 function checkTownLoopState(): Check {
   const tempDir = path.join(ROOT, 'temp');
   const corruptFiles = fs.existsSync(tempDir)
@@ -715,6 +729,7 @@ const setup: Record<string, Check> = {
   'memory/agent-memory-db': memoryDbCheck.check,
   'memory freshness': freshnessCheck.check,
   'town leaks': checkTownLeaks(declined),
+  'rule duplicates': checkRuleDuplicates(declined),
   'preflight conflicts': checkPreflightConflicts(declined, {
     syncResult: syncCheck.syncResult,
     strayDbs: memoryDbCheck.strayDbs,
