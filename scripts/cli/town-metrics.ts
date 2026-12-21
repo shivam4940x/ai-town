@@ -275,10 +275,60 @@ export function writeWeekly(root: string, m: Metrics, now = new Date()): string 
   return dest;
 }
 
+const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const htmlTable = (headers: string[], rows: unknown[][]) =>
+  `<table><tr>${headers.map((x) => `<th>${esc(x)}</th>`).join('')}</tr>${rows.length
+    ? rows.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')
+    : `<tr><td colspan="${headers.length}">none</td></tr>`}</table>`;
+
+/** Self-contained dashboard: inline CSS + server-rendered data, no scripts, no external URLs. */
+export function renderHtml(m: Metrics): string {
+  const trend = Object.entries(m.first_pass_by_week).map(([w, r]) =>
+    `<div class="bar"><span>${esc(w)}</span><i style="width:${Math.round(r * 100)}%"></i><b>${esc(r)}</b></div>`).join('') || '<p>no verdicts yet</p>';
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Town dashboard</title>
+<style>
+:root{--bg:#fff;--fg:#1d1d1f;--mute:#6b6b70;--line:#e3e3e6;--acc:#2f6fdb}
+@media (prefers-color-scheme:dark){:root{--bg:#16171a;--fg:#e8e8ea;--mute:#9a9aa2;--line:#2c2d33;--acc:#6ea1ff}}
+body{margin:0 auto;max-width:960px;padding:24px;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif}
+h1{font-size:20px}h2{font-size:15px;margin-top:28px}small,.mute{color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:8px;padding:12px}.card b{display:block;font-size:22px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.bar{display:grid;grid-template-columns:80px 1fr 48px;gap:8px;align-items:center;margin:4px 0}
+.bar i{display:block;height:10px;background:var(--acc);border-radius:4px;min-width:2px}
+</style></head><body>
+<h1>Town dashboard</h1><small>Generated ${esc(m.generated)} · ${esc(m.tasks)} tasks</small>
+<div class="grid" style="margin-top:16px">
+<div class="card"><small>Verify queue</small><b>${esc(m.verify_queue.value)}</b></div>
+<div class="card"><small>First-pass rate</small><b>${esc(fmt(m.first_pass_rate.value))}</b></div>
+<div class="card"><small>Tokens / closed task</small><b>${esc(fmt(m.tokens_per_closed_task.value))}</b></div>
+<div class="card"><small>Stale tasks</small><b>${esc(m.stale_tasks.value)}</b></div>
+<div class="card"><small>Repeat mistakes</small><b>${esc(fmt(m.repeat_mistake_rate.value))}</b></div>
+<div class="card"><small>Ledger effect</small><b>${esc(fmt(m.ledger_effect))}</b></div>
+</div>
+<h2>Open by state</h2>${htmlTable(['state', 'count'], Object.entries(m.open_by_state))}
+<h2>Verify queue</h2>${htmlTable(['task'], m.verify_queue.ids.map((i) => [i]))}
+<h2>First-pass rate by week</h2>${trend}
+<h2>ASSIST codes</h2>${htmlTable(['code', 'role', 'harness', 'count'], m.assist_codes.map((e) => [e.code, e.role, e.harness, e.count]))}
+<h2>All metrics</h2>${htmlTable(['metric', 'value', 'detail'], metricRows(m))}
+<h2>Notes</h2>${htmlTable(['metric', 'note'], Object.entries(m.notes))}
+</body></html>
+`;
+}
+
 function main(): void {
   const argv = process.argv.slice(2);
   const root = process.env.TOWN_ROOT ? path.resolve(process.env.TOWN_ROOT) : getRootDir(import.meta.url);
   const m = computeMetrics(root);
+  if (argv.includes('--html')) {
+    const out = path.join(root, 'temp', 'town', 'dashboard.html');
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, renderHtml(m), 'utf8');
+    console.log(`wrote ${out}`);
+    return;
+  }
   if (argv.includes('--write-weekly')) {
     console.log(`wrote ${path.relative(root, writeWeekly(root, m)).replace(/\\/g, '/')}`);
     if (updateAgentsPassRate(root, m)) console.log('updated town/agents.json pass_rate');

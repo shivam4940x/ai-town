@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'bun:test';
-import { computeMetrics, isoWeek, updateAgentsPassRate, writeWeekly } from '../scripts/cli/town-metrics.js';
+import { computeMetrics, isoWeek, renderHtml, updateAgentsPassRate, writeWeekly } from '../scripts/cli/town-metrics.js';
 
 const tempDirs: string[] = [];
 function makeTempDir() {
@@ -108,6 +108,16 @@ describe('town-metrics', () => {
     fs.mkdirSync(path.join(leaky, 'memory', 'projects', 'secretproj'), { recursive: true });
     assert.throws(() => writeWeekly(leaky, computeMetrics(leaky, NOW), NOW), /leak-check failed/);
     assert.deepEqual(fs.readdirSync(path.join(leaky, 'docs', 'metrics')), []);
+  });
+
+  it('renders a self-contained dashboard with no network URLs', () => {
+    const html = renderHtml(computeMetrics(fixture(), NOW));
+    assert.match(html, /^<!DOCTYPE html>/);
+    assert.match(html, /prefers-color-scheme:dark/);
+    assert.match(html, /T-5/);
+    assert.doesNotMatch(html, /(src|href)\s*=\s*["']?https?:\/\//i);
+    assert.doesNotMatch(html, /https?:\/\//);
+    assert.doesNotMatch(html, /<script|<link/i);
   });
 
   it('isoWeek follows ISO-8601', () => {
