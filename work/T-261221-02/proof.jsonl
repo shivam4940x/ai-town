@@ -1,0 +1,3 @@
+{"cmd":"bun run evals -- --dry-run","exit":0}
+{"cmd":"bun scripts/cli/skill-audit.ts","exit":0}
+{"cmd":"bunx tsc --noEmit","exit":0}

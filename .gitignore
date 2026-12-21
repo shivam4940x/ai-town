@@ -42,8 +42,11 @@ Thumbs.db
 # OS/temp artifacts
 graphify-out/
 
-# Town v2 generated board
+# Town v2 generated board & ephemeral per-task runtime files
 work/board.json
+work/*/.session
+work/*/context.md
+work/*/outbox.txt
 
 # Eval results (generated, wipe-safe)
 evals/results/
