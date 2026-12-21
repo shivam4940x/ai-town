@@ -21,7 +21,9 @@ skills: []
 reuse: t75
 master_pane: t74
 plan: inline
-state: ready
+state: closed
+owner: opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX
+worktree: C:\Users\shivam\VsCode\ai-town\.town-worktrees\T-261221-12-builder
 ---
 
 ## Goal
@@ -50,4 +52,9 @@ Make the old readers also look in the new v2 places, so that next week the old `
 
 ## Out of scope
 - Moving legacy files; dropping v1 lint; changing town-loop.ts.
+
+
+
+
+
 
