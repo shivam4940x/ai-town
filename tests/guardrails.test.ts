@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -357,6 +357,10 @@ describe('OpenCode guardrail plugin rules', () => {
       'configs/claude-code/settings.json',
       'plugins/ai-town-guardrails.ts',
       'scripts/lib/guardrails-core.ts',
+      'scripts/lib/task-model.ts',
+      'scripts/lib/redact.ts',
+      'scripts/lib/state-store.ts',
+      'scripts/lib/common.ts',
     ]) {
       const dst = path.join(root, rel);
       fs.mkdirSync(path.dirname(dst), { recursive: true });
