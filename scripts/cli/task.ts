@@ -1470,7 +1470,30 @@ function glossaryTerms(root: string, body: string): string[] {
     .filter((t) => t.length >= 3 && lowerBody.includes(t.toLowerCase()));
 }
 
-/** WP-1.7: write work/<id>/context.md on claim — project context -> facts -> glossary. */
+/** WP-3.4: `stack:` / `domain:` from memory/projects/<p>/README.md front-matter, with generic fallbacks. */
+function readProjectProfile(root: string, project: string): { stack: string; domain: string } {
+  const profile = { stack: "the target repo's stack", domain: "the target repo's domain" };
+  if (!project || /[\\/]|\.\./.test(project)) return profile;
+  let text = '';
+  try { text = fs.readFileSync(path.join(root, 'memory', 'projects', project, 'README.md'), 'utf8'); } catch { return profile; }
+  const fmMatch = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  for (const line of fmMatch?.[1]?.split(/\r?\n/) ?? []) {
+    const m = line.match(/^(stack|domain):\s*["']?(.+?)["']?\s*$/);
+    if (m?.[1] && m[2]) profile[m[1] as 'stack' | 'domain'] = m[2];
+  }
+  return profile;
+}
+
+/** WP-3.4: the role card's Identity section with {{PROJECT_STACK}} / {{PROJECT_DOMAIN}} rendered. */
+function renderRoleIdentity(root: string, role: string, project: string): string {
+  let card = '';
+  try { card = fs.readFileSync(path.join(root, 'town', 'roles', `${role}.md`), 'utf8'); } catch { return ''; }
+  const identity = card.match(/^## Identity\r?\n([\s\S]*?)(?=^## |(?![\s\S]))/m)?.[1]?.trim() ?? '';
+  const { stack, domain } = readProjectProfile(root, project);
+  return identity.replace(/\{\{PROJECT_STACK\}\}/g, stack).replace(/\{\{PROJECT_DOMAIN\}\}/g, domain);
+}
+
+/** WP-1.7: write work/<id>/context.md on claim — role identity -> project context -> facts -> glossary. */
 function writeTaskContext(root: string, id: string, fm: TaskFrontmatter, body: string): void {
   const project = typeof fm.project === 'string' ? fm.project : '';
   const maxChars = tierMaxChars((fm.budget as unknown as Record<string, unknown> | undefined)?.tier as string | undefined);
@@ -1515,9 +1538,11 @@ function writeTaskContext(root: string, id: string, fm: TaskFrontmatter, body: s
     ? ['## Handoff', '', fs.readFileSync(handoffPath, 'utf8').trim(), '']
     : [];
 
+  const identity = renderRoleIdentity(root, String(fm.role ?? ''), project);
   const content = [
     '# Task Context',
     '',
+    ...(identity ? [`Role (${fm.role}): ${identity}`, ''] : []),
     ...handoffSection,
     '## Project Context',
     '',
