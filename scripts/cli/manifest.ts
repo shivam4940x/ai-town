@@ -46,8 +46,6 @@ const DEFAULT_MANIFEST_PATH = 'temp/manifest.system.json';
 
 const MANAGED_ROOT_FILES = new Set([
   'AGENTS.md',
-  'rules-and-guidelines.md',
-  'local.config.example.json',
   '.env.example',
 ]);
 

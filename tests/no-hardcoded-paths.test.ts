@@ -7,9 +7,9 @@ const ROOT = path.resolve(import.meta.dir, '..');
 /**
  * Scan instruction/template surfaces for hardcoded Windows drive paths.
  * Allowed: template placeholders like `{{AI_TOWN_ROOT}}` (excluded via negative lookahead).
- * Scope per WP-0.2: configs/, skills/, AGENTS.md, rules-and-guidelines.md.
+ * Scope per WP-0.2: configs/, skills/, AGENTS.md, town/RULES.md.
  */
-const SCAN_TARGETS = ['configs', 'skills', 'AGENTS.md', 'rules-and-guidelines.md'];
+const SCAN_TARGETS = ['configs', 'skills', 'AGENTS.md', 'town/RULES.md'];
 
 const TEXT_EXT = new Set(['.md', '.json', '.ts', '.js', '.txt', '.yml', '.yaml', '.toml']);
 
@@ -41,7 +41,7 @@ function isExampleLine(line: string): boolean {
 }
 
 describe('no hardcoded drive paths in instruction/template files', () => {
-  test('configs/skills/AGENTS.md/rules-and-guidelines.md contain no literal drive paths', () => {
+  test('configs/skills/AGENTS.md/town/RULES.md contain no literal drive paths', () => {
     const hits: string[] = [];
     for (const target of SCAN_TARGETS) {
       for (const file of collectFiles(target)) {

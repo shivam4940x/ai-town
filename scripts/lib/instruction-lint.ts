@@ -16,7 +16,7 @@ export function listInstructionFiles(root: string): string[] {
     }
   };
   add('AGENTS.md');
-  add('rules-and-guidelines.md');
+  // rules-and-guidelines.md retired; town/RULES.md is the single source.
   addDir('town', (n) => (n.endsWith('.md') && n !== 'README.md' && n !== 'STATUS.md' ? n : null));
   addDir('town/roles', (n) => (n.endsWith('.md') ? n : null));
   addDir('configs/templates', (n) => (n.endsWith('.md') ? n : null));
