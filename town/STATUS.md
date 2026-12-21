@@ -2,7 +2,7 @@
 
 Branch: `v2` (`bce0c5f` + `T-261221-13..15` audit trails)
 Updated: 2026-12-21
-Plan: `docs/town-v2/execution/phase-{0..4}.md`. Task board: `bun scripts/cli/task.ts board`.
+Plan: completed (docs moved: `docs/using-the-sdlc.md`, `docs/hook-matrix.md`). Task board: `bun scripts/cli/task.ts board`.
 
 ## Completed & Merged on `v2`
 
@@ -14,7 +14,7 @@ Plan: `docs/town-v2/execution/phase-{0..4}.md`. Task board: `bun scripts/cli/tas
   - `WP-3.2a` (`T-261221-12`, closed): legacy readers scan `work/` + `work/_archive/legacy/`.
   - `WP-3.3` (`f1cb8ca`): `town/BOOT.md`, `town/RULES.md`, `AGENTS.md` shrunk to 28 lines, `readTownBootLines` static-first, doctor `ruleDuplicates`.
   - `WP-3.4` (`T-261221-13`, `117a544`): 6 role cards in `town/roles/`, `task.ts claim` stack/domain rendering, `sync-configs` `{{ROLE_CARD}}` render.
-  - `WP-3.5` (`T-261221-10`, closed): active-task scope/cross-project/memory/refresh hooks + `docs/town-v2/execution/hook-matrix.md`.
+  - `WP-3.5` (`T-261221-10`, closed): active-task scope/cross-project/memory/refresh hooks + `docs/hook-matrix.md`.
   - `WP-3.6` (`T-261221-14`, `e3d8a83`): `town/agents.base.json` + generated `town/agents.json`.
   - `WP-3.7` (`226b293`): `town/MISTAKES.md` (16 items), Guardrail 15 caps, doctor `instructionCaps`.
 - **Phase 4 (`WP-4.1..4.5`)**:

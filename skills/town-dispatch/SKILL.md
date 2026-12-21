@@ -64,44 +64,9 @@ Briefs wire into `skills/town-auto/SKILL.md` and `bun scripts/cli/town-loop.ts` 
 
 Dispatch rule: brief without Status line is not dispatchable. Sender sets status before `hc send`; worker updates when done/blocked; every `hc send` names task id and current status word.
 
-## Report Template (`<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`)
+## Report Template
 
-```markdown
-# Report <id>: <Short Title> — Callback: <DONE|ASSIST> to `<master-pane>` via `hc send` at <time>; report `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`.
-
-## Findings / Changes
-- <Concise bullet summary>
-
-## Skills Used
-- Loaded: <names> — <why this task matched>
-- Considered / not loaded: <names> — <why not>
-
-## Files Touched or Referenced
-- `<path>` — <why>
-
-## Blockers / Risks
-- None (or list)
-
-## Assistance Request (only if stuck after 2 attempts)
-- **Blocker / Error:** <exact symptom or error>
-- **Tried:** <2 attempts summary>
-- **Needed from Master:** <missing context, split, permission, or escalation>
-
-## Verification
-- `<command>` — <result>
-- `graphify update <repo-root>` — <exit code / result; required after repo changes, including "no changes">
-
-## Learning Proposal (optional)
-- **Trigger:** failure / user correction / repeated friction
-- **Project scope:** `project:<name>`
-- **Symptom:** <what went wrong>
-- **Evidenced root cause:** <cause verified against code/tests/logs>
-- **Prevention:** <specific change or check>
-- **Verification:** <command/test that proves it>
-- **Confidence:** high / medium / low
-
-> Optional and evidence-backed only. Do not persist one-off corrections or global personal preferences to project memory; project facts stay in project memory and lessons/improvements go to `memory/town/LEARNINGS.md`. Only master/ops promote after review.
-```
+Workers write `work/<id>/report.md` (see `town/templates/report.md`). Legacy v1 reports in `{{AI_TOWN_ROOT}}/temp/reports/` are read-only.
 ## Herdr (`hc`) Dispatch Rules
 0. **Reuse before spawn (mandatory):** run `hc ls --table` and `bun scripts/cli/town-status.ts` first. If pane already owns this task/repo/role, `hc send` it the brief instead of launching another. Spawn only when no live pane fits, never spawn for command/status checks Master can run directly. Model/context fit is part of reuse: same tier/model and within budget; otherwise spawn a new pane/session with the explicit model. Do not blindly reuse an idle opencode session.
 1. **Launch in background (`--bg`)** when spawning harness pane (add `--exclude-tools edit,write` for read-only scout if supported):
@@ -109,14 +74,11 @@ Dispatch rule: brief without Status line is not dispatchable. Sender sets status
    hc run --bg --name <agent> --cwd <AI_TOWN_ROOT_or_project_repo> <agent>
    hc wait <agent>
    ```
-2. **Dispatch brief** to live pane with `hc send`. For explicit callback, resolve Master's pane ID via `hc ls` (or `$env:HC_TERMINAL_ID` / `$HC_TERMINAL_ID` inside Herdr pane), pass literal pane ID (e.g. `<pane-id>`), tell worker to run `hc send` via its shell/bash tool:
-   ```sh
-   hc send <agent> "Read <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md, execute within your configured role boundaries, write your report to <AI_TOWN_ROOT>/temp/reports/<id>-<role>.md, and notify Master by running in bash/shell: hc send <master-pane-id> 'Done <id>-<role>'"
-   ```
+2. **Dispatch brief** to live pane: `hc send <agent> "TASK <id> work/<id>/task.md"` (worker resolves master pane via `hc ls` / `$HC_TERMINAL_ID` and sends `DONE <id>-<role>`).
 3. **Collect results** without polling loops:
    - Preferred: `hc wait <agent>` (or `hc wait --children any`) from Master pane — no callback needed. Then read `hc read --lines 60 <agent>` and `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`.
 4. **Never nest `tmux` inside Herdr panes** so OSC status indicators (`idle`, `working`, `blocked`, `done`) stay visible.
 5. **Respect Guardrails & Personalizations:** Enforce Single-Writer Rule, Memory Write-Gate, user preferences in `.personal/local.config.json` (`personalization`).
 
 ## Fallback When `hc` Is `MISSING` or `DEGRADED` (`os error 5`)
-- If `hc.exe` is missing or Windows named-pipe ACL/elevation mismatch blocks `hc ls --json` (`os error 5` -> `DEGRADED`), `RuntimeAdapter` falls back to manual/shell mode. Write the brief to `temp/tasks/<id>-<role>.md`, print the exact command/prompt for the user, and collect output from `temp/reports/<id>-<role>.md`.
+- If `hc.exe` is missing or Windows named-pipe ACL blocks `hc ls --json` (`os error 5`), `RuntimeAdapter` falls back to manual/shell mode: write `work/<id>/task.md`, print the prompt for the user, and read `work/<id>/report.md`.

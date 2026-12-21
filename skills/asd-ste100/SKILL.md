@@ -99,24 +99,12 @@ Follow with one-line note on anything deliberately not simplified and why.
 
 ## Boundaries
 
-**Will:**
-- Rewrite ambiguous/dense English into short, single-meaning, active-voice sentences.
-- Return rewritten text alone by default; name rules applied when user asks.
-- Preserve every fact, condition, scope qualifier.
-- Preserve strength of every hedge; add no claim source didn't make.
-- Suggest one-line glossary entry for domain terms that must stay.
+**Will:** rewrite dense/ambiguous English into short, active-voice sentences; return rewritten text alone by default (or rule table on request); preserve every fact, condition, scope qualifier, and hedge strength; suggest one-line glossary entries for domain terms.
 
-**Will not:**
-- Reproduce ASD's ~900-word dictionary verbatim — treat official download as source of truth.
-- Simplify creative, marketing, or persuasive copy where voice/nuance are the point.
-- Silently drop safety condition, exception, or scope qualifier — flag trade-off instead.
-- Convert "may have failed" → "failed", or "could be caused by X" → "X is the cause".
-- Guarantee aerospace/defense-grade STE compliance — this is a general-purpose clarity tool.
-- Make weak content true or useful — STE fixes form, not substance.
-- Shorten past clarity — stop when unambiguous, not when shortest.
+**Will not:** reproduce ASD's ~900-word dictionary; simplify creative/marketing prose; silently drop conditions or weaken/upgrade hedges (`"may have failed"` ≠ `"failed"`); guarantee aerospace compliance; shorten past clarity.
 
 ## Additional Resources
 
-- `references/writing-rules.md` — fuller summary of 9 rule sections and dictionary structure with citations.
-- `examples/before-after.md` — worked examples: rule illustrations, agent-output examples.
-- `scripts/ste-lint.py` — deterministic stdlib-only linter for structural rules. Exit 1 when hard violations exceed `--baseline` (default 0); advisory findings never fail; `--disable` silences named rules. Never flags hedges or modality.
+- `references/writing-rules.md` — 9 rule sections + dictionary structure.
+- `examples/before-after.md` — worked before/after examples.
+- `scripts/ste-lint.py` — stdlib-only structural linter (`--baseline N`, `--disable r1,r2`; exit 1 on hard violations).

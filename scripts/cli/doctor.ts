@@ -380,7 +380,7 @@ function hookInstalled(agent: string): boolean {
       file = path.join(home, '.gemini', 'config', 'hooks.json');
       break;
     case 'pi':
-      file = path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.js');
+      file = path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.ts');
       break;
     default:
       return false;

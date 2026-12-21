@@ -5,7 +5,19 @@ const ROOT = "{{AI_TOWN_ROOT}}";
 const ROLE = "{{PI_ROLE}}";
 const GUARD = path.join(ROOT, 'scripts', 'cli', 'guard.ts');
 
-export default function (pi) {
+interface PiToolEvent {
+  toolName: string;
+  input?: Record<string, unknown>;
+}
+
+interface PiExtensionApi {
+  on(
+    event: 'tool_call',
+    handler: (event: PiToolEvent) => { block: boolean; reason: string } | undefined,
+  ): void;
+}
+
+export default function (pi: PiExtensionApi) {
   pi.on('tool_call', (event) => {
     const payload = JSON.stringify({
       toolName: event.toolName,
@@ -23,9 +35,9 @@ export default function (pi) {
       return { block: true, reason: `ai-town guard failed to start: ${res.error.message}` };
     }
 
-    let out = {};
+    let out: { decision?: string; reason?: string } = {};
     try {
-      out = JSON.parse(res.stdout || '{}');
+      out = JSON.parse(res.stdout || '{}') as { decision?: string; reason?: string };
     } catch {
       out = {};
     }

@@ -1045,7 +1045,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
       'configs/cline/CLINE.md',
       'configs/cline/hooks/PreToolUse',
       'configs/antigravity/hooks.json',
-      'plugins/ai-town-pi-guard.js',
+      'plugins/ai-town-pi-guard.ts',
       'configs/herdr/settings.json',
       'configs/herdr/keys.json',
       'mcp/mcp.json',
@@ -1485,7 +1485,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
     const clineRule = path.join(home, '.cline', 'rules', 'ai-town.md');
     const clineHook = path.join(home, '.cline', 'hooks', 'PreToolUse');
     const agyHooks = path.join(home, '.gemini', 'config', 'hooks.json');
-    const piExt = path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.js');
+    const piExt = path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.ts');
     assert.ok(fs.existsSync(clineRule));
     assert.ok(fs.existsSync(clineHook));
     assert.ok(fs.existsSync(agyHooks));
@@ -1698,7 +1698,7 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
       'configs/cline/CLINE.md',
       'configs/cline/hooks/PreToolUse',
       'configs/antigravity/hooks.json',
-      'plugins/ai-town-pi-guard.js',
+      'plugins/ai-town-pi-guard.ts',
       'configs/herdr/settings.json',
       'configs/herdr/keys.json',
       'mcp/mcp.json',
