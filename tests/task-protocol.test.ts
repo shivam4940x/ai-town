@@ -1578,3 +1578,367 @@ Unnumbered prose description of the failure.
     );
   });
 });
+
+// ── WP-2.3: plan vs reality drift + bugfix test-first check ────────────────
+
+describe('WP-2.3: drift and bugfix test-first check', () => {
+  function initRepo(root: string): string {
+    const git = (args: string[]) =>
+      spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    git(['init', '-q']);
+    fs.writeFileSync(path.join(root, 'README.md'), '# fixture\n', 'utf8');
+    git(['add', 'README.md']);
+    git(['-c', 'user.email=a@b', '-c', 'user.name=t', 'commit', '-qm', 'init']);
+    return git(['rev-parse', 'HEAD']).stdout.trim();
+  }
+
+  function commitFiles(root: string, files: Record<string, string>, msg: string): string {
+    for (const [rel, content] of Object.entries(files)) {
+      const abs = path.join(root, rel);
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, content, 'utf8');
+    }
+    const git = (args: string[]) =>
+      spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    git(['add', ...Object.keys(files)]);
+    git(['-c', 'user.email=a@b', '-c', 'user.name=t', 'commit', '-qm', msg]);
+    return git(['rev-parse', 'HEAD']).stdout.trim();
+  }
+
+  const VERIFIER_ENV = {
+    ...process.env,
+    CLAUDE_SESSION_ID: 's2',
+    HC_HARNESS: 'claude',
+    OPENCODE_SESSION_ID: '',
+    HC_SESSION_ID: '',
+  };
+
+  function setupSubmittedBugfix(
+    root: string,
+    id: string,
+    opts: { reproCommit?: string; commit?: string; planFiles: string[] },
+  ): void {
+    const dir = makeTask(root, id, {
+      kind: 'build',
+      repo: root,
+      scope: ['scripts/**', 'tests/**'],
+      proof: ['echo ok'],
+      plan: 'inline',
+      state: 'submitted',
+      owner: 'opencode@t9w#s1',
+      goal: ['1. reproduce bug', '2. fix bug', '3. verify'].join('\n'),
+    });
+    const taskPath = path.join(dir, 'task.md');
+    let taskMd = fs.readFileSync(taskPath, 'utf8');
+    taskMd = taskMd.replace(
+      'plan: inline',
+      `plan: inline\nbugfix: true${opts.reproCommit ? `\nrepro_commit: ${opts.reproCommit}` : ''}`,
+    );
+    fs.writeFileSync(taskPath, taskMd, 'utf8');
+
+    fs.writeFileSync(
+      path.join(dir, 'plan.md'),
+      [
+        '---',
+        `id: ${id}`,
+        'project: ai-town',
+        'status: draft',
+        '---',
+        '',
+        '## Approach',
+        '- fix bug without editing repro test',
+        '',
+        '## Files',
+        ...opts.planFiles.map((f) => `- \`${f}\` — edit`),
+        '',
+        '## Accepted',
+        'master-pane on 2026-12-21',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    fs.writeFileSync(
+      path.join(dir, 'report.md'),
+      [
+        '---',
+        `id: ${id}`,
+        'author: opencode@t9w#s1',
+        'outcome: done',
+        'codes: []',
+        'changed: []',
+        'proof_run: []',
+        ...(opts.commit ? [`commit: ${opts.commit}`] : []),
+        '---',
+        '',
+        '## Summary',
+        '- done',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'verify.md'),
+      [
+        '---',
+        `id: ${id}`,
+        'verifier: claude@t9v#s2',
+        'verdict: pass',
+        'proof_rerun: []',
+        'scope_violations: []',
+        'codes: []',
+        '---',
+        '',
+        '## Acceptance check',
+        '- ok',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+  }
+
+  test('drift lists unplanned changed files and planned-but-untouched files', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-80`;
+    const baseSha = initRepo(root);
+    const headSha = commitFiles(root, {
+      'scripts/planned-edited.ts': 'export const a = 1;\n',
+      'scripts/unplanned-extra.ts': 'export const b = 2;\n',
+    }, 'partial work plus extra file');
+
+    const dir = makeTask(root, id, {
+      kind: 'build',
+      repo: root,
+      scope: ['scripts/**'],
+      state: 'submitted',
+    });
+    fs.writeFileSync(
+      path.join(dir, 'plan.md'),
+      [
+        '---',
+        `id: ${id}`,
+        'project: ai-town',
+        'status: draft',
+        '---',
+        '',
+        '## Files',
+        '- scripts/planned-edited.ts — edit',
+        '- `scripts/planned-untouched.ts` -> edit',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'report.md'),
+      [
+        '---',
+        `id: ${id}`,
+        'author: opencode@t9w#s1',
+        'outcome: done',
+        'codes: []',
+        'changed: []',
+        'proof_run: []',
+        `commit: ${headSha}`,
+        '---',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const jsonRes = runTask(root, ['drift', id, '--base', baseSha, '--json']);
+    expect(jsonRes.exit).toBe(0);
+    const body = JSON.parse(jsonRes.out);
+    expect(body.ok).toBe(false);
+    expect(body.has_drift).toBe(true);
+    expect(body.unplanned).toEqual(['scripts/unplanned-extra.ts']);
+    expect(body.untouched).toEqual(['scripts/planned-untouched.ts']);
+
+    const textRes = runTask(root, ['drift', id]);
+    expect(textRes.exit).toBe(0);
+    expect(textRes.out).toContain('scripts/unplanned-extra.ts');
+    expect(textRes.out).toContain('scripts/planned-untouched.ts');
+  });
+
+  test('drift passes cleanly when Files / Scope matches actual changes', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-81`;
+    const baseSha = initRepo(root);
+    const headSha = commitFiles(root, {
+      'scripts/clean.ts': 'export const ok = true;\n',
+    }, 'clean change');
+
+    const dir = makeTask(root, id, {
+      kind: 'build',
+      repo: root,
+      scope: ['scripts/**'],
+      state: 'submitted',
+    });
+    fs.writeFileSync(
+      path.join(dir, 'plan.md'),
+      [
+        '---',
+        `id: ${id}`,
+        'project: ai-town',
+        'status: draft',
+        '---',
+        '',
+        '## Files / Scope',
+        '- scripts/clean.ts',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'report.md'),
+      `---\nid: ${id}\nauthor: opencode@t9w#s1\noutcome: done\ncodes: []\nchanged: []\nproof_run: []\ncommit: ${headSha}\n---\n`,
+      'utf8',
+    );
+
+    const res = runTask(root, ['drift', id, '--base', baseSha, '--json']);
+    expect(res.exit).toBe(0);
+    const body = JSON.parse(res.out);
+    expect(body.ok).toBe(true);
+    expect(body.has_drift).toBe(false);
+    expect(body.unplanned).toEqual([]);
+    expect(body.untouched).toEqual([]);
+  });
+
+  test('bugfix: true passes when repro test is untouched after repro_commit', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-82`;
+    initRepo(root);
+    const reproSha = commitFiles(root, {
+      'tests/bug.test.ts': 'test("repro", () => { expect(1).toBe(1); });\n',
+    }, 'repro failing test');
+    const fixSha = commitFiles(root, {
+      'scripts/fix.ts': 'export const fixed = true;\n',
+    }, 'fix bug without editing test');
+
+    setupSubmittedBugfix(root, id, {
+      reproCommit: reproSha,
+      commit: fixSha,
+      planFiles: ['tests/bug.test.ts', 'scripts/fix.ts'],
+    });
+
+    const driftRes = runTask(root, ['drift', id, '--json']);
+    expect(driftRes.exit).toBe(0);
+    const body = JSON.parse(driftRes.out);
+    expect(body.ok).toBe(true);
+    expect(body.has_drift).toBe(false);
+    expect(body.bugfix.required).toBe(true);
+    expect(body.bugfix.ok).toBe(true);
+    expect(body.bugfix.test_files).toEqual(['tests/bug.test.ts']);
+    expect(body.bugfix.edited_after_repro).toEqual([]);
+    expect(body.verdict_hint).toBeNull();
+
+    const verifyRes = runTask(root, ['verify', id, '--json'], VERIFIER_ENV);
+    expect(verifyRes.exit).toBe(0);
+    expect(JSON.parse(verifyRes.out).verdict_hint).toBeUndefined();
+
+    const closeRes = runTask(root, ['close', id], VERIFIER_ENV);
+    expect(closeRes.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('closed');
+  }, 15_000);
+
+  test('bugfix: true emits "reject: test edited after repro" when test is modified after repro_commit', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-83`;
+    initRepo(root);
+    const reproSha = commitFiles(root, {
+      'tests/bug.test.ts': 'test("repro", () => { expect(1).toBe(2); });\n',
+    }, 'repro failing test');
+    const fixSha = commitFiles(root, {
+      'scripts/fix.ts': 'export const fixed = true;\n',
+      'tests/bug.test.ts': 'test("repro", () => { expect(1).toBe(1); });\n',
+    }, 'fix and weaken test');
+
+    setupSubmittedBugfix(root, id, {
+      reproCommit: reproSha,
+      commit: fixSha,
+      planFiles: ['tests/bug.test.ts', 'scripts/fix.ts'],
+    });
+
+    const driftJson = runTask(root, ['drift', id, '--json']);
+    expect(driftJson.exit).toBe(0);
+    const body = JSON.parse(driftJson.out);
+    expect(body.ok).toBe(false);
+    expect(body.bugfix.required).toBe(true);
+    expect(body.bugfix.ok).toBe(false);
+    expect(body.bugfix.edited_after_repro).toEqual(['tests/bug.test.ts']);
+    expect(body.verdict_hint).toBe('reject: test edited after repro');
+
+    const driftText = runTask(root, ['drift', id]);
+    expect(driftText.exit).toBe(0);
+    expect(driftText.out).toContain('reject: test edited after repro');
+
+    const verifyRes = runTask(root, ['verify', id, '--json'], VERIFIER_ENV);
+    expect(verifyRes.exit).toBe(0);
+    expect(JSON.parse(verifyRes.out).verdict_hint).toBe('reject: test edited after repro');
+    expect(stateOf(root, id)).toBe('verifying');
+
+    const closeRes = runTask(root, ['close', id], VERIFIER_ENV);
+    expect(closeRes.exit).toBe(1);
+    expect(closeRes.err).toContain('reject: test edited after repro');
+    expect(stateOf(root, id)).toBe('verifying');
+  }, 15_000);
+
+  test('bugfix: true flags missing repro_commit across drift, verify, and close', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-84`;
+    initRepo(root);
+    const fixSha = commitFiles(root, {
+      'scripts/fix.ts': 'export const fixed = true;\n',
+    }, 'fix without repro commit');
+
+    setupSubmittedBugfix(root, id, {
+      commit: fixSha,
+      planFiles: ['scripts/fix.ts'],
+    });
+
+    const driftRes = runTask(root, ['drift', id, '--json']);
+    expect(driftRes.exit).toBe(0);
+    const body = JSON.parse(driftRes.out);
+    expect(body.bugfix.ok).toBe(false);
+    expect(body.verdict_hint).toBe('reject: missing repro_commit');
+
+    const verifyRes = runTask(root, ['verify', id, '--json'], VERIFIER_ENV);
+    expect(verifyRes.exit).toBe(0);
+    expect(JSON.parse(verifyRes.out).verdict_hint).toBe('reject: missing repro_commit');
+
+    const closeRes = runTask(root, ['close', id], VERIFIER_ENV);
+    expect(closeRes.exit).toBe(1);
+    expect(closeRes.err).toContain('reject: missing repro_commit');
+    expect(stateOf(root, id)).toBe('verifying');
+  }, 15_000);
+
+  test('bugfix: true reads repro_commit from report.md when omitted in task.md', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-85`;
+    initRepo(root);
+    const reproSha = commitFiles(root, {
+      'tests/report-repro.test.ts': 'test("repro", () => {});\n',
+    }, 'repro commit');
+    const fixSha = commitFiles(root, {
+      'scripts/fix.ts': 'export const x = 1;\n',
+    }, 'fix commit');
+
+    setupSubmittedBugfix(root, id, {
+      commit: fixSha,
+      planFiles: ['tests/report-repro.test.ts', 'scripts/fix.ts'],
+    });
+    const reportPath = path.join(root, 'work', id, 'report.md');
+    const reportRaw = fs.readFileSync(reportPath, 'utf8');
+    fs.writeFileSync(
+      reportPath,
+      reportRaw.replace('codes: []', `codes: []\nrepro_commit: ${reproSha}`),
+      'utf8',
+    );
+
+    const driftRes = runTask(root, ['drift', id, '--json']);
+    expect(driftRes.exit).toBe(0);
+    const body = JSON.parse(driftRes.out);
+    expect(body.bugfix.ok).toBe(true);
+    expect(body.bugfix.repro_commit).toBe(reproSha);
+    expect(body.verdict_hint).toBeNull();
+  }, 15_000);
+});

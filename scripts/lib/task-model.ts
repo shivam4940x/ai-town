@@ -46,6 +46,8 @@ export interface TaskFrontmatter {
   worktree?: string;
   awaiting_from?: TaskState;
   master_pane?: string;
+  bugfix?: boolean;
+  repro_commit?: string;
   [key: string]: unknown;
 }
 
@@ -314,6 +316,10 @@ export function validateTaskFrontmatter(fm: Record<string, unknown>, source = 't
   if ('reuse' in fm && fm.reuse !== undefined && !isString(fm.reuse)) push(issues, `${source}.reuse`, 'must be string');
   if ('plan' in fm && !(isString(fm.plan) && TASK_ENUMS.plan.has(fm.plan))) push(issues, `${source}.plan`, 'must be file|inline');
   if ('state' in fm && !(isString(fm.state) && TASK_ENUMS.state.has(fm.state))) push(issues, `${source}.state`, 'must be valid task state');
+  if ('bugfix' in fm && typeof fm.bugfix !== 'boolean') push(issues, `${source}.bugfix`, 'must be boolean');
+  if ('repro_commit' in fm && fm.repro_commit !== undefined && fm.repro_commit !== null && !isString(fm.repro_commit)) {
+    push(issues, `${source}.repro_commit`, 'must be string');
+  }
 
   return issues;
 }
@@ -724,5 +730,84 @@ export function appendFact(root: string, id: string, input: {
     fs.appendFileSync(factPath(root, id), JSON.stringify(entry) + '\n', 'utf8');
     return entry;
   });
+}
+
+// ── WP-2.3: plan vs reality drift + bugfix test-first helpers ───────────────
+
+export function normalizeRepoPath(file: string): string {
+  return file.replace(/\\/g, '/').replace(/^\.\//, '').trim();
+}
+
+export function globToRegex(glob: string): RegExp {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const ch = glob[i]!;
+    if (ch === '*') {
+      if (glob[i + 1] === '*') { re += '.*'; i++; }
+      else { re += '[^/]*'; }
+    } else if ('.+^()|{}[]\\'.includes(ch)) {
+      re += '\\' + ch;
+    } else {
+      re += ch;
+    }
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/** Extract planned file paths/globs from plan.md `## Files` (or `## Files / Scope`). */
+export function extractPlanFiles(planRaw: string): string[] {
+  const { body } = parseMarkdownDoc(planRaw);
+  const filesLines = sectionLines(body, '## Files');
+  const lines = filesLines.length > 0 ? filesLines : sectionLines(body, '## Files / Scope');
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const rawLine of lines) {
+    const trimmed = rawLine.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('<!--')) continue;
+    const itemMatch = /^(?:[-*+]|\d+[.)])\s+(.+)$/.exec(trimmed);
+    if (!itemMatch) continue;
+    const item = itemMatch[1]!.trim();
+    const backtick = /^`([^`]+)`/.exec(item);
+    const candidate = backtick
+      ? backtick[1]!.trim()
+      : (item.replace(/\s*(?:->|→|—|–|\(|:\s).*$/, '').trim().split(/\s+/)[0] ?? '');
+    if (!candidate || candidate.startsWith('<') || /^(?:none|n\/a)$/i.test(candidate)) continue;
+    const norm = normalizeRepoPath(candidate);
+    if (norm && !seen.has(norm)) {
+      seen.add(norm);
+      out.push(norm);
+    }
+  }
+  return out;
+}
+
+export interface FileDriftResult {
+  planned: string[];
+  changed: string[];
+  unplanned: string[];
+  untouched: string[];
+}
+
+function matchesPlannedEntry(file: string, entry: string): boolean {
+  return entry.includes('*') ? globToRegex(entry).test(file) : file === entry;
+}
+
+/** Compare planned paths/globs against actual changed files. */
+export function computeFileDrift(planned: string[], changed: string[]): FileDriftResult {
+  const dedupe = (arr: string[]) => [...new Set(arr.map(normalizeRepoPath).filter(Boolean))];
+  const plannedNorm = dedupe(planned);
+  const changedNorm = dedupe(changed);
+  const unplanned = changedNorm.filter((f) => !plannedNorm.some((p) => matchesPlannedEntry(f, p)));
+  const untouched = plannedNorm.filter((p) => !changedNorm.some((f) => matchesPlannedEntry(f, p)));
+  return { planned: plannedNorm, changed: changedNorm, unplanned, untouched };
+}
+
+/** True when a repo-relative path looks like a test/spec/eval file. */
+export function isTestFilePath(file: string): boolean {
+  const p = normalizeRepoPath(file);
+  return /(^|\/)(?:tests?|__tests__|specs?|evals)\//i.test(p)
+    || /\.(?:test|spec)\.[^/]+$/i.test(p)
+    || /(?:^|\/)(?:test_[^/]+|[^/]+_test\.[^/]+|test\.[^/]+)$/i.test(p);
 }
 

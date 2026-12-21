@@ -39,6 +39,10 @@ import {
   readFacts,
   appendFact,
   validateFact,
+  computeFileDrift,
+  extractPlanFiles,
+  globToRegex,
+  isTestFilePath,
 } from '../lib/task-model.js';
 
 interface CliOptions {
@@ -61,6 +65,8 @@ interface CliOptions {
   confirmUser: boolean;
   force: boolean;
   by: string | undefined;
+  base: string | undefined;
+  commit: string | undefined;
   positional?: string | undefined;
 }
 
@@ -106,6 +112,8 @@ function parseOptions(argv: string[]): CliOptions {
     confirmUser: argv.includes('--confirm-user'),
     force: argv.includes('--force'),
     by: getFlag(argv, '--by'),
+    base: getFlag(argv, '--base'),
+    commit: getFlag(argv, '--commit'),
   };
 }
 
@@ -113,12 +121,14 @@ const FLAG_NAMES = new Set([
   '--json', '--table', '--plain', '--no-color', '--color',
   '--title', '--project', '--kind', '--role', '--repo', '--parent',
   '--pane', '--code', '--master', '--older', '--claim', '--evidence', '--conf', '--confirm-user', '--force', '--by',
+  '--base', '--commit',
 ]);
 
 function collectPositionals(argv: string[], options: CliOptions): string[] {
   const values = new Set(
     [options.title, options.project, options.kind, options.role, options.repo,
-      options.parent, options.pane, options.code, options.master, options.older]
+      options.parent, options.pane, options.code, options.master, options.older,
+      options.claim, options.evidence, options.conf, options.by, options.base, options.commit]
       .filter((v): v is string => typeof v === 'string'),
   );
   return argv.slice(1).filter((a) => !FLAG_NAMES.has(a) && !values.has(a));
@@ -141,6 +151,8 @@ Commands:
   verify <id> [--pane <pane>]
   close <id> [--pane <pane>]
   reject <id> "<why>" [--pane <pane>]
+  drift <id> [--base <ref>] [--commit <ref>] [--json]
+  verify-pack <id>
   archive [--older 7d]
   fact add <id> --kind <k> --claim <c> --evidence <e> [--conf high|med|low] [--pane <pane>]
   fact ls <id> [--kind <k>] [--json]
@@ -709,6 +721,20 @@ function cmdTransition(
 
   runGuards(run);
 
+  // ── WP-2.3: bugfix test-first check on verify + close ──
+  if (name === 'verify' || name === 'close') {
+    const bugfix = checkBugfixTestFirst(root, dir, fm);
+    if (bugfix.required && !bugfix.ok) {
+      const msg = `${bugfix.verdict_hint}${bugfix.reason ? ` (${bugfix.reason})` : ''}`;
+      if (name === 'close') {
+        fail(`close refused: ${msg}`);
+      }
+      extras.verdict_hint = bugfix.verdict_hint;
+      extras.bugfix_ok = false;
+      console.warn(`task: verdict_hint: ${msg}`);
+    }
+  }
+
   // ── WP-2.5: close proof re-run in temp worktree + verifier tier check ──
   if (name === 'close') {
     const pr = closeProofRerun(root, dir, fm);
@@ -796,9 +822,11 @@ function cmdTransition(
       state: fmOut.state,
       owner: typeof fmOut.owner === 'string' ? fmOut.owner : null,
       callback,
+      ...(typeof extras.verdict_hint === 'string' ? { verdict_hint: extras.verdict_hint } : {}),
     }, null, 2));
   } else {
-    console.log(`${id} ${state} -> ${run.to}`);
+    const hintSuffix = typeof extras.verdict_hint === 'string' ? ` [${extras.verdict_hint}]` : '';
+    console.log(`${id} ${state} -> ${run.to}${hintSuffix}`);
   }
 }
 
@@ -909,25 +937,319 @@ function runProofWithTimeout(commands: string[], cwd: string, timeoutMs = 180_00
   });
 }
 
-function globToRegex(glob: string): RegExp {
-  let re = '';
-  for (let i = 0; i < glob.length; i++) {
-    const ch = glob[i]!;
-    if (ch === '*') {
-      if (glob[i + 1] === '*') { re += '.*'; i++; }
-      else { re += '[^/]*'; }
-    } else if ('.+^()|{}[]\\'.includes(ch)) {
-      re += '\\' + ch;
-    } else {
-      re += ch;
-    }
-  }
-  return new RegExp(`^${re}$`);
-}
-
 function matchesScope(file: string, scope: string[]): boolean {
   if (scope.length === 0) return true;
   return scope.some((g) => globToRegex(g).test(file));
+}
+
+// ── WP-2.3: plan vs reality drift + bugfix test-first check ───────────────
+
+const EMPTY_TREE_SHA = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+interface BugfixCheckResult {
+  required: boolean;
+  ok: boolean;
+  repro_commit: string | null;
+  test_files: string[];
+  edited_after_repro: string[];
+  verdict_hint: string | null;
+  reason?: string;
+}
+
+interface DriftReport {
+  ok: boolean;
+  id: string;
+  repo: string;
+  base: string;
+  commit: string;
+  plan_found: boolean;
+  planned: string[];
+  changed: string[];
+  unplanned: string[];
+  untouched: string[];
+  has_drift: boolean;
+  bugfix: BugfixCheckResult;
+  verdict_hint: string | null;
+}
+
+function runGitCmd(cwd: string, args: string[]): { ok: boolean; stdout: string; stderr: string } {
+  const res = spawnSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' });
+  return {
+    ok: res.status === 0,
+    stdout: (res.stdout || '').trim(),
+    stderr: (res.stderr || '').trim(),
+  };
+}
+
+function resolveTaskGitRepo(root: string, fm: TaskFrontmatter): string {
+  if (typeof fm.worktree === 'string' && fm.worktree && fs.existsSync(fm.worktree)) return fm.worktree;
+  if (typeof fm.repo === 'string' && fm.repo && fs.existsSync(fm.repo)) return fm.repo;
+  return root;
+}
+
+function readReportFrontmatter(dir: string): Record<string, unknown> {
+  const reportPath = path.join(dir, 'report.md');
+  if (!fs.existsSync(reportPath)) return {};
+  try {
+    return readMarkdownDoc(reportPath).frontmatter;
+  } catch {
+    return {};
+  }
+}
+
+function resolveTargetCommit(fm: TaskFrontmatter, reportFm: Record<string, unknown>, explicit?: string): string {
+  if (explicit && explicit.trim()) return explicit.trim();
+  if (typeof reportFm.commit === 'string' && reportFm.commit.trim() && !reportFm.commit.trim().startsWith('<')) {
+    return reportFm.commit.trim();
+  }
+  return 'HEAD';
+}
+
+function resolveReproCommit(fm: TaskFrontmatter, reportFm: Record<string, unknown>): string | null {
+  for (const val of [fm.repro_commit, reportFm.repro_commit]) {
+    if (typeof val === 'string' && val.trim() && !val.trim().startsWith('<')) return val.trim();
+  }
+  return null;
+}
+
+function checkBugfixTestFirst(
+  root: string,
+  dir: string,
+  fm: TaskFrontmatter,
+  explicitCommit?: string,
+): BugfixCheckResult {
+  const isBugfix = fm.bugfix === true || String(fm.bugfix) === 'true';
+  if (!isBugfix) {
+    return {
+      required: false,
+      ok: true,
+      repro_commit: null,
+      test_files: [],
+      edited_after_repro: [],
+      verdict_hint: null,
+    };
+  }
+
+  const reportFm = readReportFrontmatter(dir);
+  const repro = resolveReproCommit(fm, reportFm);
+  if (!repro) {
+    return {
+      required: true,
+      ok: false,
+      repro_commit: null,
+      test_files: [],
+      edited_after_repro: [],
+      verdict_hint: 'reject: missing repro_commit',
+      reason: 'bugfix: true requires repro_commit in task.md or report.md',
+    };
+  }
+
+  const gitRepo = resolveTaskGitRepo(root, fm);
+  const verifyRepro = runGitCmd(gitRepo, ['rev-parse', '--verify', `${repro}^{commit}`]);
+  if (!verifyRepro.ok) {
+    return {
+      required: true,
+      ok: false,
+      repro_commit: repro,
+      test_files: [],
+      edited_after_repro: [],
+      verdict_hint: 'reject: invalid repro_commit',
+      reason: `cannot resolve repro_commit ${repro}`,
+    };
+  }
+
+  const reproTree = runGitCmd(gitRepo, ['diff-tree', '--no-commit-id', '--name-only', '-r', '--root', repro]);
+  if (!reproTree.ok) {
+    return {
+      required: true,
+      ok: false,
+      repro_commit: repro,
+      test_files: [],
+      edited_after_repro: [],
+      verdict_hint: 'reject: invalid repro_commit',
+      reason: reproTree.stderr || `git diff-tree failed for ${repro}`,
+    };
+  }
+
+  const testFiles = reproTree.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).filter(isTestFilePath);
+  if (testFiles.length === 0) {
+    return {
+      required: true,
+      ok: false,
+      repro_commit: repro,
+      test_files: [],
+      edited_after_repro: [],
+      verdict_hint: 'reject: repro_commit has no test files',
+      reason: `repro_commit ${repro} did not change any test files`,
+    };
+  }
+
+  const targetCommit = resolveTargetCommit(fm, reportFm, explicitCommit);
+  const diffRes = runGitCmd(gitRepo, ['diff', '--name-only', `${repro}..${targetCommit}`, '--', ...testFiles]);
+  if (!diffRes.ok) {
+    return {
+      required: true,
+      ok: false,
+      repro_commit: repro,
+      test_files: testFiles,
+      edited_after_repro: [],
+      verdict_hint: 'reject: invalid commit range',
+      reason: diffRes.stderr || `git diff ${repro}..${targetCommit} failed`,
+    };
+  }
+
+  const edited = diffRes.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  if (edited.length > 0) {
+    return {
+      required: true,
+      ok: false,
+      repro_commit: repro,
+      test_files: testFiles,
+      edited_after_repro: edited,
+      verdict_hint: 'reject: test edited after repro',
+      reason: `test file(s) edited after repro_commit: ${edited.join(', ')}`,
+    };
+  }
+
+  return {
+    required: true,
+    ok: true,
+    repro_commit: repro,
+    test_files: testFiles,
+    edited_after_repro: [],
+    verdict_hint: null,
+  };
+}
+
+function resolveDriftBase(
+  gitRepo: string,
+  fm: TaskFrontmatter,
+  reportFm: Record<string, unknown>,
+  commit: string,
+  reproCommit: string | null,
+  explicitBase?: string,
+): string {
+  if (explicitBase && explicitBase.trim()) return explicitBase.trim();
+  if (typeof fm.base === 'string' && fm.base.trim()) return fm.base.trim();
+  if (typeof reportFm.base === 'string' && reportFm.base.trim()) return reportFm.base.trim();
+
+  const commitSha = runGitCmd(gitRepo, ['rev-parse', '--verify', commit]);
+  if (typeof fm.worktree === 'string' && fm.worktree && typeof fm.repo === 'string' && fm.repo) {
+    if (path.resolve(fm.worktree) !== path.resolve(fm.repo) && fs.existsSync(fm.repo)) {
+      const repoHead = runGitCmd(fm.repo, ['rev-parse', '--verify', 'HEAD']);
+      if (repoHead.ok && repoHead.stdout) {
+        const mb = runGitCmd(gitRepo, ['merge-base', repoHead.stdout, commit]);
+        if (mb.ok && mb.stdout && (!reproCommit || (commitSha.ok && mb.stdout !== commitSha.stdout))) {
+          return mb.stdout;
+        }
+      }
+    }
+  }
+
+  if (reproCommit) {
+    const reproParent = runGitCmd(gitRepo, ['rev-parse', '--verify', `${reproCommit}~1`]);
+    if (reproParent.ok && reproParent.stdout) return reproParent.stdout;
+    return EMPTY_TREE_SHA;
+  }
+
+  const parent = runGitCmd(gitRepo, ['rev-parse', '--verify', `${commit}~1`]);
+  if (parent.ok && parent.stdout) return parent.stdout;
+  return EMPTY_TREE_SHA;
+}
+
+function analyzeTaskDrift(
+  root: string,
+  idOrPath: string,
+  opts: { base?: string; commit?: string } = {},
+): DriftReport {
+  const taskPath = resolveTaskFile(root, idOrPath);
+  const dir = path.dirname(taskPath);
+  const doc = readMarkdownDoc<TaskFrontmatter>(taskPath);
+  const fm = doc.frontmatter;
+  const id = typeof fm.id === 'string' && fm.id ? fm.id : normalizeIdInput(idOrPath);
+  const gitRepo = resolveTaskGitRepo(root, fm);
+  if (!runGitCmd(gitRepo, ['rev-parse', '--git-dir']).ok) {
+    fail(`Not a git repository: ${gitRepo}`);
+  }
+
+  const planPath = path.join(dir, 'plan.md');
+  const planFound = fs.existsSync(planPath);
+  const planned = planFound ? extractPlanFiles(fs.readFileSync(planPath, 'utf8')) : [];
+  const reportFm = readReportFrontmatter(dir);
+  const commit = resolveTargetCommit(fm, reportFm, opts.commit);
+  const bugfix = checkBugfixTestFirst(root, dir, fm, opts.commit);
+  const base = resolveDriftBase(gitRepo, fm, reportFm, commit, bugfix.repro_commit, opts.base);
+
+  const commitSha = runGitCmd(gitRepo, ['rev-parse', '--verify', commit]);
+  const baseSha = base === EMPTY_TREE_SHA ? { ok: true, stdout: EMPTY_TREE_SHA } : runGitCmd(gitRepo, ['rev-parse', '--verify', base]);
+  let changed: string[] = [];
+  if (!commitSha.ok) {
+    fail(`Cannot resolve commit "${commit}" in ${gitRepo}`);
+  }
+  if (!baseSha.ok) {
+    fail(`Cannot resolve base "${base}" in ${gitRepo}`);
+  }
+  if (baseSha.stdout !== commitSha.stdout) {
+    const diffRes = runGitCmd(gitRepo, ['diff', '--name-only', `${base}..${commit}`]);
+    if (!diffRes.ok) fail(`git diff failed: ${diffRes.stderr}`);
+    changed = diffRes.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  }
+
+  const drift = computeFileDrift(planned, changed);
+  const hasDrift = drift.unplanned.length > 0 || drift.untouched.length > 0;
+  const verdictHint = bugfix.verdict_hint;
+
+  return {
+    ok: !hasDrift && bugfix.ok,
+    id,
+    repo: gitRepo,
+    base,
+    commit,
+    plan_found: planFound,
+    planned: drift.planned,
+    changed: drift.changed,
+    unplanned: drift.unplanned,
+    untouched: drift.untouched,
+    has_drift: hasDrift,
+    bugfix,
+    verdict_hint: verdictHint,
+  };
+}
+
+function formatDriftText(report: DriftReport): string {
+  const lines: string[] = [
+    `drift ${report.id} (${report.base}..${report.commit})`,
+    `plan_found: ${report.plan_found ? 'yes' : 'no'}  planned: ${report.planned.length}  changed: ${report.changed.length}  unplanned: ${report.unplanned.length}  untouched: ${report.untouched.length}`,
+    'unplanned:',
+    ...(report.unplanned.length ? report.unplanned.map((f) => `  - ${f}`) : ['  - none']),
+    'untouched:',
+    ...(report.untouched.length ? report.untouched.map((f) => `  - ${f}`) : ['  - none']),
+  ];
+  if (report.bugfix.required) {
+    lines.push(
+      `bugfix: ${report.bugfix.ok ? 'pass' : 'fail'} (repro_commit: ${report.bugfix.repro_commit ?? 'missing'})`,
+    );
+    if (report.bugfix.edited_after_repro.length) {
+      lines.push(`edited_after_repro: ${report.bugfix.edited_after_repro.join(', ')}`);
+    }
+  }
+  if (report.verdict_hint) {
+    lines.push(`verdict_hint: ${report.verdict_hint}`);
+  }
+  return lines.join('\n');
+}
+
+function cmdDrift(root: string, idOrPath: string | undefined, options: CliOptions): void {
+  if (!idOrPath) fail('task drift requires <id>');
+  const report = analyzeTaskDrift(root, idOrPath, {
+    ...(options.base ? { base: options.base } : {}),
+    ...(options.commit ? { commit: options.commit } : {}),
+  });
+  if (options.json) {
+    console.log(JSON.stringify(report, null, 2));
+  } else {
+    console.log(formatDriftText(report));
+  }
 }
 
 function readFrontmatterFile(filePath: string): { fm: Record<string, unknown>; body: string; raw: string } {
@@ -1063,6 +1385,11 @@ function verifyPack(root: string, id: string): void {
   const diff = spawnSync('git', ['diff'], { cwd: root, encoding: 'utf8' });
   out.diff_stat = diffStat.stdout;
   out.diff = diff.stdout;
+  try {
+    out.drift = analyzeTaskDrift(root, id);
+  } catch {
+    out.drift = null;
+  }
   console.log(JSON.stringify(out, null, 2));
 }
 
@@ -1344,6 +1671,10 @@ function main(): void {
     const vId = positionals[0];
     if (!vId) fail('verify-pack requires <id>');
     verifyPack(root, vId);
+    return;
+  }
+  if (command === 'drift') {
+    cmdDrift(root, positional, options);
     return;
   }
   if (TRANSITION_NAMES.has(command as TransitionName)) {
