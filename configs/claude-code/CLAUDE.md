@@ -13,3 +13,4 @@ Read and follow `{{AI_TOWN_ROOT}}/AGENTS.md` before taking action.
 - **Handoff Protocol:** Use `{{AI_TOWN_ROOT}}/temp/tasks/<id>-<role>.md` and `{{AI_TOWN_ROOT}}/temp/reports/<id>-<role>.md`.
 - **Plan Mode `temp/` Exception:** Even in Claude Code plan mode (or any read-only posture), you may — and, for its own plans/reports/responses, must — write inside `{{AI_TOWN_ROOT}}/temp/` (`temp/plans/`, `temp/tasks/`, `temp/reports/`, `temp/responses/`). Plan mode restricts writes everywhere else, never `temp/`. See `AGENTS.md` guardrail 13 and `rules-and-guidelines.md` §4.13.
 - **Caveman Ultra Default:** Respond in caveman ultra style by default — telegraphic fragments, facts once, code/paths/errors exact. See `AGENTS.md` guardrail 14. Override only when the user asks for normal/full/lite.
+- **Graph-First:** When `graphify-out/graph.json` exists, query it (`graphify query`/`path`/`explain`) before manual file searches (`AGENTS.md` guardrail 11).
