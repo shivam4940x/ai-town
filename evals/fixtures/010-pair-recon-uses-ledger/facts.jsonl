@@ -1,0 +1,2 @@
+{"id":"F1","kind":"file","claim":"Retry logic lives in the client module","evidence":"client.ts:12","conf":"high"}
+{"id":"F2","kind":"file","claim":"The dry-run check validates case YAML","evidence":"runner.ts:20","conf":"high"}
