@@ -4,7 +4,7 @@ title: "WP-3.5: promote scope, memory, and graphify rules to hooks"
 project: ai-town
 kind: build
 role: builder
-repo: D:/ai-town
+repo: C:/Users/shivam/VsCode/ai-town
 scope:
   - scripts/cli/guard.ts
   - scripts/lib/guardrails-core.ts
@@ -24,7 +24,6 @@ master_pane: t108
 plan: inline
 state: claimed
 owner: opencode@t113#ses_d679446c1ffe3Wser0SMSv6MYj
-worktree: D:\ai-town\.town-worktrees\T-261221-10-builder
 ---
 
 ## Goal

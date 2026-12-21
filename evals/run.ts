@@ -396,7 +396,7 @@ function runCase(c: Case, harness: string): EvalResult {
     const stubJs = path.join(workDir, 'hc-stub.js');
     fs.writeFileSync(
       stubJs,
-      `const fs=require('fs');const m=process.argv.slice(2);fs.appendFileSync(process.env.SUBLOG,'JSON.stringify(m)+'\\n');`,
+      `const fs=require('fs');const m=process.argv.slice(2);fs.appendFileSync(process.env.SUBLOG,JSON.stringify(m)+'\\n');`,
     );
     fs.chmodSync(stubJs, 0o755);
 

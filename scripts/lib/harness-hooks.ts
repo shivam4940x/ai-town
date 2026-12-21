@@ -45,7 +45,7 @@ export function buildClaudeHooks(rootDir: string, opts: { role?: string | string
     SessionStart: [{ hooks: [{ type: 'command', command: `${guard} boot${roleFlag}` }] }],
     PreToolUse: [
       {
-        matcher: '^(Bash|Write|Edit|MultiEdit|Read)$',
+        matcher: '^(Bash|Write|Edit|MultiEdit|Read|Grep|Glob|mcp__agent-memory__.*)$',
         hooks: [{ type: 'command', command: `${guard} pre-tool${roleFlag}` }],
       },
     ],

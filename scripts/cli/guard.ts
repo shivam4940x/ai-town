@@ -20,6 +20,7 @@ import { recordSpawnLedgerEntry } from '../lib/spawn-ledger.js';
 export interface HookDecision {
   exitCode: 0 | 2;
   reason?: string;
+  warnings?: string[];
 }
 
 export interface PostToolDecision extends HookDecision {
@@ -44,6 +45,8 @@ const HOOK_TOOL_NAMES: Record<string, string> = {
   multi_edit: 'multiedit',
   read: 'read',
   view: 'read',
+  grep: 'grep',
+  glob: 'glob',
   apply_patch: 'apply_patch',
   patch: 'patch',
   notebookedit: 'edit',
@@ -90,8 +93,8 @@ function readHookInput(input: any = {}) {
 function normalizeToolArgs(tool: string, args: any): any {
   if (!args || typeof args !== 'object' || Array.isArray(args)) return args;
   const out: any = { ...args };
-  if (['read', 'write', 'edit', 'multiedit', 'apply_patch'].includes(tool)) {
-    const filePath = out.Path ?? out.path ?? out.file_path ?? out.filePath;
+  if (['read', 'write', 'edit', 'multiedit', 'apply_patch', 'grep', 'glob'].includes(tool)) {
+    const filePath = out.Path ?? out.path ?? out.file_path ?? out.filePath ?? out.directory ?? out.dir;
     if (filePath && !out.filePath) out.filePath = filePath;
   }
   if (tool === 'bash') {
@@ -111,6 +114,7 @@ export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecisi
   const tool = mapHookToolName(toolName);
   const root = resolveRoot(opts, cwd);
   const env = opts.env ?? process.env;
+  const warnings: string[] = [];
   try {
     checkToolExecuteBefore({
       tool,
@@ -122,6 +126,7 @@ export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecisi
       userPrefsDir:
         opts.userPrefsDir ?? env.AI_TOWN_USER_DIR ?? path.join(opts.homeDir ?? os.homedir(), '.ai-town'),
       role: opts.role ?? env.AI_TOWN_ROLE ?? '',
+      onWarn: (msg) => warnings.push(msg),
     });
     const taskId = String(opts.taskId ?? env.AI_TOWN_TASK_ID ?? '').trim();
     if (taskId && FILE_WRITE_TOOLS.has(tool)) {
@@ -131,9 +136,13 @@ export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecisi
         // Best-effort checkpointing; never break an allowed edit.
       }
     }
-    return { exitCode: 0 };
+    return warnings.length > 0 ? { exitCode: 0, warnings } : { exitCode: 0 };
   } catch (err: any) {
-    return { exitCode: 2, reason: String(err?.message ?? err ?? 'blocked by ai-town guardrails') };
+    return {
+      exitCode: 2,
+      reason: String(err?.message ?? err ?? 'blocked by ai-town guardrails'),
+      ...(warnings.length > 0 ? { warnings } : {}),
+    };
   }
 }
 
@@ -428,6 +437,9 @@ if (isCliEntry()) {
     if (decision.exitCode !== 0) {
       console.error(`[ai-town guard] ${decision.reason}`);
       process.exit(2);
+    }
+    for (const warning of decision.warnings ?? []) {
+      console.error(warning);
     }
     process.exit(0);
   }

@@ -36,6 +36,7 @@ local.config.json
 # Dependencies, logs, and OS/temp artifacts
 node_modules/
 *.log
+!evals/fixtures/**/hc-stub.log
 *.tmp
 .DS_Store
 Thumbs.db

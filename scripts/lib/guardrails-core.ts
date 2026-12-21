@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { globToRegex } from './task-model.js';
+import { globToRegex, normalizeRepoPath, readMarkdownDoc } from './task-model.js';
 
 /**
  * Harness-agnostic guardrail logic shared by the OpenCode plugin, the Kilo
@@ -12,7 +12,7 @@ import { globToRegex } from './task-model.js';
  * consume it without pulling OpenCode internals.
  */
 
-export const FILE_READ_TOOLS = new Set(['read', 'view']);
+export const FILE_READ_TOOLS = new Set(['read', 'view', 'grep', 'glob']);
 export const FILE_WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch', 'multiedit', 'patch']);
 export const SHELL_TOOLS = new Set(['bash', 'shell', 'run_command', 'terminal']);
 export const ALLOWED_MEMORY_ROLES = new Set(['master', 'coordinator', 'lead', 'ops']);
@@ -484,6 +484,8 @@ export interface ActiveTask {
   scope: string[];
   state: string;
   owner: string;
+  repo?: string;
+  worktree?: string;
 }
 
 /**
@@ -614,13 +616,36 @@ export function resolveCurrentTask(rootDir: string, paneId: string): ActiveTask 
     const state = String(row?.state ?? '');
     if (state !== 'claimed' && state !== 'in_progress') continue;
     if (!ownerMatchesPane(String(row?.owner ?? ''), paneId)) continue;
+    const id = String(row?.id ?? '');
+    let scope = Array.isArray(row?.scope) ? row.scope.map((glob) => String(glob)) : [];
+    let repo = typeof row?.repo === 'string' ? row.repo : '';
+    let worktree = typeof row?.worktree === 'string' ? row.worktree : '';
+    const taskMdPath = id ? path.join(rootDir, 'work', id, 'task.md') : '';
+    if (taskMdPath && fs.existsSync(taskMdPath)) {
+      try {
+        const fm = readMarkdownDoc(taskMdPath).frontmatter;
+        if (scope.length === 0 && Array.isArray(fm?.scope)) {
+          scope = fm.scope.map((glob) => String(glob));
+        }
+        if (!repo && typeof fm?.repo === 'string') {
+          repo = fm.repo;
+        }
+        if (!worktree && typeof fm?.worktree === 'string') {
+          worktree = fm.worktree;
+        }
+      } catch {
+        // Keep board row values if task.md cannot be parsed.
+      }
+    }
     return {
-      id: String(row?.id ?? ''),
+      id,
       project: String(row?.project ?? ''),
       kind: String(row?.kind ?? ''),
-      scope: Array.isArray(row?.scope) ? row.scope.map((glob) => String(glob)) : [],
+      scope,
       state,
       owner: String(row?.owner ?? ''),
+      ...(repo ? { repo } : {}),
+      ...(worktree ? { worktree } : {}),
     };
   }
   return null;
@@ -642,6 +667,8 @@ function readBoardJson(rootDir: string): ActiveTask[] {
         scope: Array.isArray(row.scope) ? row.scope.map((glob) => String(glob)) : [],
         state: String(row.state ?? ''),
         owner: String(row.owner ?? ''),
+        ...(typeof row.repo === 'string' && row.repo ? { repo: row.repo } : {}),
+        ...(typeof row.worktree === 'string' && row.worktree ? { worktree: row.worktree } : {}),
       }));
   } catch {
     return [];
@@ -662,21 +689,48 @@ function escapeRegExp(value: string): string {
 function resolveTaskDirs(rootDir: string, currentTask: ActiveTask): { work: string; temp: string } {
   return {
     work: path.resolve(rootDir, 'work', currentTask.id),
-    temp: path.resolve(rootDir, 'temp', currentTask.project),
+    temp: currentTask.project ? path.resolve(rootDir, 'temp', currentTask.project) : path.resolve(rootDir, 'temp'),
   };
 }
 
 function checkScopeWriteBlock(resolved: string | null, rawPath: string, rootDir: string, currentTask: ActiveTask): string | null {
   if (!resolved) return null;
-  const { work, temp } = resolveTaskDirs(rootDir, currentTask);
-  const allowed = [path.resolve(rootDir, 'work', currentTask.id), path.resolve(rootDir, 'temp', currentTask.project)];
+  const allowed: string[] = [];
+  if (rootDir && currentTask.id) allowed.push(path.resolve(rootDir, 'work', currentTask.id));
+  if (rootDir && currentTask.project) allowed.push(path.resolve(rootDir, 'temp', currentTask.project));
   const inAllowed = allowed.some((base) => isInsideDir(resolved, base));
-  const inScope = currentTask.scope.some((glob) => globToRegex(glob).test(resolved));
-  if (inAllowed || inScope) return null;
+  if (inAllowed) return null;
+
+  const baseCandidates = [currentTask.worktree, currentTask.repo, rootDir].filter(
+    (v): v is string => typeof v === 'string' && v.trim().length > 0,
+  );
+  const matchedBase = baseCandidates.find((base) => isInsideDir(resolved, base));
+  let inScope = false;
+  if (matchedBase) {
+    const rel = normalizeRepoPath(path.relative(resolveRealPath(matchedBase), resolveRealPath(resolved)));
+    inScope = currentTask.scope.some((glob) => globToRegex(normalizeRepoPath(glob)).test(rel));
+  }
+  if (inScope) return null;
+  const { work, temp } = resolveTaskDirs(rootDir, currentTask);
   return `Blocked by ai-town guardrails: write outside task scope ${JSON.stringify(currentTask.scope)} ("${rawPath}"). Allowed: ${work}/, ${temp}/, or any scope glob.`;
 }
 
+const SYSTEM_TEMP_DIRS = new Set([
+  'tasks',
+  'reports',
+  'plans',
+  'responses',
+  'verify',
+  'guard',
+  'help',
+  'town',
+  'checkpoints',
+  'logs',
+  'scratch',
+]);
+
 function crossProjectReadHit(resolved: string, rootDir: string, currentProject: string): string | null {
+  if (!rootDir) return null;
   for (const relDir of ['temp', path.join('memory', 'projects')]) {
     const base = path.resolve(rootDir, relDir);
     let entries: string[];
@@ -685,17 +739,20 @@ function crossProjectReadHit(resolved: string, rootDir: string, currentProject: 
     } catch {
       continue;
     }
+    const isTemp = relDir === 'temp';
     for (const proj of entries) {
       if (!proj || proj === currentProject) continue;
+      if (isTemp && SYSTEM_TEMP_DIRS.has(proj)) continue;
+      if (!isTemp && proj === '_example') continue;
       const projBase = path.resolve(base, proj);
-      if (isInsideDir(resolved, projBase)) return `${relDir}/${proj}/`;
+      if (isInsideDir(resolved, projBase)) return `${relDir.replace(/\\/g, '/')}/${proj}/`;
     }
   }
   return null;
 }
 
 function memoryToolName(toolName: string): string {
-  return toolName.replace(/^mcp__agent-memory__/, '');
+  return toolName.replace(/^mcp__agent[-_]memory__/, '');
 }
 
 function checkMemoryStoreBlock(toolName: string, args: any, currentTask: ActiveTask): string | null {
@@ -711,7 +768,7 @@ function checkMemoryStoreBlock(toolName: string, args: any, currentTask: ActiveT
 
 function checkMemorySearchWarn(toolName: string, args: any, currentTask: ActiveTask, onWarn: (message: string) => void): void {
   const name = memoryToolName(toolName);
-  if (name !== 'memory_search' && name !== 'memory_recall' && name !== 'search' && name !== 'recall') return;
+  if (name !== 'memory_search' && name !== 'memory_recall' && name !== 'memory_query' && name !== 'search' && name !== 'recall') return;
   const tags = normalizeTags(args?.tags ?? args?.tag ?? []);
   const hasProject = tags.some((t) => t.startsWith('project:'));
   if (hasProject) return;

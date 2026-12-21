@@ -4,7 +4,7 @@ title: "WP-3.1: cutover herdr templates and dispatch skills to v2"
 project: ai-town
 kind: build
 role: builder
-repo: D:/ai-town
+repo: C:/Users/shivam/VsCode/ai-town
 scope:
   - configs/herdr-core/templates/builder.md
   - configs/herdr-core/templates/scout.md
@@ -26,9 +26,8 @@ skills:
 reuse: wp31-cutover
 master_pane: t108
 plan: inline
-state: submitted
+state: verifying
 owner: opencode@t112#ses_d67944864ffecnG9uq5MQoKIC5
-worktree: D:\ai-town\.town-worktrees\T-261221-09-builder
 ---
 
 ## Goal
@@ -56,6 +55,7 @@ worktree: D:\ai-town\.town-worktrees\T-261221-09-builder
 
 ## Out of scope
 - Legacy archiving (WP-3.2), `town/BOOT.md` / `town/RULES.md` rewrite (WP-3.3), role cards (WP-3.4).
+
 
 
 
