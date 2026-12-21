@@ -1942,3 +1942,157 @@ describe('WP-2.3: drift and bugfix test-first check', () => {
     expect(body.verdict_hint).toBeNull();
   }, 15_000);
 });
+
+// ── WP-2.7: heartbeat budget enforcement and handoff resume ─────────────────
+
+describe('WP-2.7: heartbeat budget enforcement and handoff resume', () => {
+  function makeBudgetTask(
+    root: string,
+    id: string,
+    budget: { max_turns?: number; max_tokens?: number; max_cost_usd?: number },
+    state = 'claimed',
+  ): string {
+    const dir = makeTask(root, id, { state });
+    const taskPath = path.join(dir, 'task.md');
+    const budgetLines = [
+      'budget:',
+      '  tier: medium',
+      ...(budget.max_turns !== undefined ? [`  max_turns: ${budget.max_turns}`] : []),
+      ...(budget.max_tokens !== undefined ? [`  max_tokens: ${budget.max_tokens}`] : []),
+      ...(budget.max_cost_usd !== undefined ? [`  max_cost_usd: ${budget.max_cost_usd}`] : []),
+    ].join('\n');
+    const updated = fs.readFileSync(taskPath, 'utf8').replace('budget:\n  tier: fast', budgetLines);
+    fs.writeFileSync(taskPath, updated, 'utf8');
+    return dir;
+  }
+
+  function validHandoffMd(id: string): string {
+    return [
+      '---',
+      `id: ${id}`,
+      'from: opencode@t9w#s1',
+      'to: fresh',
+      'at: 2026-12-21T10:00:00Z',
+      '---',
+      '',
+      '## State',
+      'Implemented parser; tests pending.',
+      '',
+      '## Next step',
+      'Add unit tests and run bun test.',
+      '',
+      '## Open questions',
+      '- none',
+      '',
+      '## Files touched',
+      '- scripts/cli/task.ts',
+      '',
+      '## Facts added',
+      '- f1: budget uses 80% threshold',
+      '',
+    ].join('\n');
+  }
+
+  test('heartbeat records turns, tokens, cost in log.jsonl below 80%', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-80`;
+    makeBudgetTask(root, id, { max_turns: 20, max_tokens: 10000, max_cost_usd: 1.0 });
+
+    const res = runTask(root, ['heartbeat', id, '--turns', '10', '--tokens', '4000', '--cost', '0.25']);
+    expect(res.exit).toBe(0);
+    expect(res.out).not.toContain('HANDOFF REQUIRED');
+    expect(stateOf(root, id)).toBe('in_progress');
+    expect(fieldOf(root, id, 'handoff_required')).toBe('');
+
+    const entry = logOf(root, id).at(-1);
+    expect(entry?.turns).toBe(10);
+    expect(entry?.tokens).toBe(4000);
+    expect(entry?.cost).toBe(0.25);
+  });
+
+  test('heartbeat at >= 80% of max_turns, max_tokens, or max_cost_usd sets handoff_required and prints HANDOFF REQUIRED', () => {
+    const root = mkRoot(); roots.push(root);
+
+    const idTurns = `T-${todayIdDate()}-81`;
+    makeBudgetTask(root, idTurns, { max_turns: 10 });
+    const resTurns = runTask(root, ['heartbeat', idTurns, '--turns', '8']);
+    expect(resTurns.exit).toBe(0);
+    expect(resTurns.out).toContain('HANDOFF REQUIRED');
+    expect(stateOf(root, idTurns)).toBe('in_progress');
+    expect(fieldOf(root, idTurns, 'handoff_required')).toBe('true');
+
+    const idTokens = `T-${todayIdDate()}-82`;
+    makeBudgetTask(root, idTokens, { max_tokens: 1000 });
+    const resTokens = runTask(root, ['heartbeat', idTokens, '--tokens', '800']);
+    expect(resTokens.exit).toBe(0);
+    expect(resTokens.out).toContain('HANDOFF REQUIRED');
+    expect(fieldOf(root, idTokens, 'handoff_required')).toBe('true');
+
+    const idCost = `T-${todayIdDate()}-83`;
+    makeBudgetTask(root, idCost, { max_cost_usd: 0.3 });
+    const resCost = runTask(root, ['heartbeat', idCost, '--cost', '0.24', '--json']);
+    expect(resCost.exit).toBe(0);
+    const body = JSON.parse(resCost.out);
+    expect(body.handoff_required).toBe(true);
+    expect(fieldOf(root, idCost, 'handoff_required')).toBe('true');
+  });
+
+  test('heartbeat at >= 100% transitions to blocked with code budget and delivers ASSIST', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-84`;
+    makeBudgetTask(root, id, { max_turns: 10, max_cost_usd: 1.0 }, 'in_progress');
+
+    const res = runTask(root, ['heartbeat', id, '--turns', '10', '--cost', '1.0']);
+    expect(res.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('blocked');
+    expect(logOf(root, id).at(-1)?.code).toBe('budget');
+    expect(outboxOf(root, id)).toContain(`ASSIST ${id} budget`);
+  });
+
+  test('handoff validates handoff.md headings and delivers HANDOFF callback', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-85`;
+    const dir = makeBudgetTask(root, id, { max_turns: 10 }, 'in_progress');
+
+    const missing = runTask(root, ['handoff', id]);
+    expect(missing.exit).toBe(1);
+    expect(missing.err).toContain('handoff.md');
+
+    for (const heading of ['## State', '## Next step', '## Open questions', '## Files touched', '## Facts added']) {
+      fs.writeFileSync(path.join(dir, 'handoff.md'), validHandoffMd(id).replace(heading, '## Other'), 'utf8');
+      const bad = runTask(root, ['handoff', id]);
+      expect(bad.exit).toBe(1);
+      expect(bad.err).toContain(`missing heading ${heading}`);
+    }
+
+    fs.writeFileSync(path.join(dir, 'handoff.md'), validHandoffMd(id), 'utf8');
+    const ok = runTask(root, ['handoff', id]);
+    expect(ok.exit).toBe(0);
+    expect(ok.out).toContain(`handoff work/${id}/handoff.md`);
+    expect(stateOf(root, id)).toBe('ready');
+    expect(outboxOf(root, id)).toContain(`HANDOFF ${id} work/${id}/handoff.md`);
+    expect(logOf(root, id).at(-1)?.command).toBe('handoff');
+  });
+
+  test('claim injects existing work/<id>/handoff.md FIRST in work/<id>/context.md', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-86`;
+    const dir = makeBudgetTask(root, id, { max_turns: 10 }, 'in_progress');
+    fs.writeFileSync(path.join(dir, 'handoff.md'), validHandoffMd(id), 'utf8');
+
+    expect(runTask(root, ['handoff', id]).exit).toBe(0);
+    expect(runTask(root, ['claim', id], { CLAUDE_SESSION_ID: 's2', HC_TERMINAL_ID: 't9b' }).exit).toBe(0);
+
+    const ctx = fs.readFileSync(path.join(dir, 'context.md'), 'utf8');
+    const pHandoff = ctx.indexOf('## Handoff');
+    const pState = ctx.indexOf('Implemented parser; tests pending.');
+    const pProj = ctx.indexOf('## Project Context');
+    const pFacts = ctx.indexOf('\n## Facts\n');
+    const pGloss = ctx.indexOf('\n## Glossary\n');
+    expect(pHandoff).toBeGreaterThan(0);
+    expect(pState).toBeGreaterThan(pHandoff);
+    expect(pProj).toBeGreaterThan(pState);
+    expect(pFacts).toBeGreaterThan(pProj);
+    expect(pGloss).toBeGreaterThan(pFacts);
+  });
+});

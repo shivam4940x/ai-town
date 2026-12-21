@@ -23,6 +23,7 @@ export type TaskState =
 export interface TaskBudget {
   tier: TaskTier;
   max_turns?: number;
+  max_tokens?: number;
   max_cost_usd?: number;
   wall_clock?: string;
 }
@@ -45,6 +46,7 @@ export interface TaskFrontmatter {
   owner?: string;
   worktree?: string;
   awaiting_from?: TaskState;
+  handoff_required?: boolean;
   master_pane?: string;
   bugfix?: boolean;
   repro_commit?: string;
@@ -304,6 +306,7 @@ export function validateTaskFrontmatter(fm: Record<string, unknown>, source = 't
       const budget = b as Record<string, unknown>;
       if (!isString(budget.tier) || !TASK_ENUMS.tier.has(budget.tier)) push(issues, `${source}.budget.tier`, 'must be fast|medium|high');
       if ('max_turns' in budget && !(isInt(budget.max_turns) && budget.max_turns >= 1)) push(issues, `${source}.budget.max_turns`, 'must be integer >= 1');
+      if ('max_tokens' in budget && !(isInt(budget.max_tokens) && budget.max_tokens >= 1)) push(issues, `${source}.budget.max_tokens`, 'must be integer >= 1');
       if ('max_cost_usd' in budget && !(typeof budget.max_cost_usd === 'number' && budget.max_cost_usd >= 0)) push(issues, `${source}.budget.max_cost_usd`, 'must be number >= 0');
       if ('wall_clock' in budget && !isString(budget.wall_clock)) push(issues, `${source}.budget.wall_clock`, 'must be string');
     }
@@ -554,6 +557,66 @@ export function lintReportDoc(doc: ParsedMarkdownDoc, source = 'report'): LintIs
 
 export function lintReportFile(filePath: string): LintIssue[] {
   return lintReportDoc(parseMarkdownDoc<TaskFrontmatter>(fs.readFileSync(filePath, 'utf8')), path.basename(filePath));
+}
+
+export const REQUIRED_HANDOFF_HEADINGS = [
+  '## State',
+  '## Next step',
+  '## Open questions',
+  '## Files touched',
+  '## Facts added',
+];
+
+/** Validate required sections of work/<id>/handoff.md. */
+export function lintHandoffDoc(doc: ParsedMarkdownDoc, source = 'handoff'): LintIssue[] {
+  const issues: LintIssue[] = [];
+  const headingLines = new Set(doc.body.split(/\r?\n/).map((l) => l.trim()));
+  for (const heading of REQUIRED_HANDOFF_HEADINGS) {
+    if (!headingLines.has(heading)) {
+      push(issues, `${source}.body`, `missing heading ${heading}`);
+    }
+  }
+  return issues;
+}
+
+export function lintHandoffFile(filePath: string): LintIssue[] {
+  return lintHandoffDoc(parseMarkdownDoc(fs.readFileSync(filePath, 'utf8')), path.basename(filePath));
+}
+
+export interface BudgetEvaluation {
+  maxRatio: number;
+  handoffRequired: boolean;
+  exceeded: boolean;
+  breaches: string[];
+}
+
+/** Evaluate heartbeat usage metrics against configured task budget limits. */
+export function evaluateBudget(
+  budget: Record<string, unknown> | undefined,
+  metrics: { turns?: number | undefined; tokens?: number | undefined; cost?: number | undefined },
+): BudgetEvaluation {
+  if (!budget || typeof budget !== 'object') {
+    return { maxRatio: 0, handoffRequired: false, exceeded: false, breaches: [] };
+  }
+  const checks: Array<{ key: string; value: number | undefined; limit: unknown }> = [
+    { key: 'turns', value: metrics.turns, limit: budget.max_turns },
+    { key: 'tokens', value: metrics.tokens, limit: budget.max_tokens },
+    { key: 'cost_usd', value: metrics.cost, limit: budget.max_cost_usd },
+  ];
+  let maxRatio = 0;
+  const breaches: string[] = [];
+  for (const { key, value, limit } of checks) {
+    if (value === undefined || typeof limit !== 'number' || !Number.isFinite(limit) || limit < 0) continue;
+    const ratio = limit > 0 ? value / limit : (value > 0 ? Infinity : 0);
+    if (ratio > maxRatio) maxRatio = ratio;
+    if (ratio + 1e-9 >= 0.8) breaches.push(`${key} ${value}/${limit}`);
+  }
+  return {
+    maxRatio,
+    handoffRequired: maxRatio + 1e-9 >= 0.8,
+    exceeded: maxRatio + 1e-9 >= 1.0,
+    breaches,
+  };
 }
 
 export interface TaskIdentity {

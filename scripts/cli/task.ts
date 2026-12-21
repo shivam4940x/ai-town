@@ -12,11 +12,13 @@ import { createWorktree } from './worktree.js';
 import {
   buildCallbackMessage,
   deliverCallback,
+  evaluateBudget,
   findTransition,
   getTaskDir,
   getTaskLogPath,
   getTaskPath,
   getWorkDir,
+  lintHandoffFile,
   lintReportFile,
   lintTaskFile,
   normalizeTaskIdDate,
@@ -67,6 +69,9 @@ interface CliOptions {
   by: string | undefined;
   base: string | undefined;
   commit: string | undefined;
+  turns: string | undefined;
+  tokens: string | undefined;
+  cost: string | undefined;
   positional?: string | undefined;
 }
 
@@ -114,6 +119,9 @@ function parseOptions(argv: string[]): CliOptions {
     by: getFlag(argv, '--by'),
     base: getFlag(argv, '--base'),
     commit: getFlag(argv, '--commit'),
+    turns: getFlag(argv, '--turns'),
+    tokens: getFlag(argv, '--tokens'),
+    cost: getFlag(argv, '--cost'),
   };
 }
 
@@ -122,13 +130,15 @@ const FLAG_NAMES = new Set([
   '--title', '--project', '--kind', '--role', '--repo', '--parent',
   '--pane', '--code', '--master', '--older', '--claim', '--evidence', '--conf', '--confirm-user', '--force', '--by',
   '--base', '--commit',
+  '--turns', '--tokens', '--cost',
 ]);
 
 function collectPositionals(argv: string[], options: CliOptions): string[] {
   const values = new Set(
     [options.title, options.project, options.kind, options.role, options.repo,
       options.parent, options.pane, options.code, options.master, options.older,
-      options.claim, options.evidence, options.conf, options.by, options.base, options.commit]
+      options.claim, options.evidence, options.conf, options.by, options.base, options.commit,
+      options.turns, options.tokens, options.cost]
       .filter((v): v is string => typeof v === 'string'),
   );
   return argv.slice(1).filter((a) => !FLAG_NAMES.has(a) && !values.has(a));
@@ -143,7 +153,8 @@ Commands:
   board [--table|--json]
   ready <id> [--force]
   claim <id> [--pane <pane>] [--master <pane>]
-  heartbeat <id> [--pane <pane>]
+  heartbeat <id> [--turns <n>] [--tokens <n>] [--cost <usd>] [--pane <pane>]
+  handoff <id> [--pane <pane>] [--master <pane>]
   block <id> "<reason>" --code <code> [--pane <pane>]
   await-user <id> "<question>" [--pane <pane>]
   resume <id> [--pane <pane>]
@@ -674,6 +685,15 @@ function callbackMessage(run: TransitionRun): string | null {
   }
 }
 
+function parseMetricNumber(raw: string | undefined, flag: string, integer: boolean): number | undefined {
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || (integer && !Number.isInteger(n))) {
+    fail(`Invalid ${flag}: ${raw}`);
+  }
+  return n;
+}
+
 function cmdTransition(
   root: string,
   name: TransitionName,
@@ -709,7 +729,32 @@ function cmdTransition(
     patch.awaiting_from = state;
   }
   if (name === 'resume' && state === 'awaiting_user') patch.awaiting_from = undefined;
-  if (name === 'claim') patch.owner = identity.raw;
+  if (name === 'claim') {
+    patch.owner = identity.raw;
+    if (fm.handoff_required) patch.handoff_required = undefined;
+  }
+  let budgetHandoffRequired = false;
+  let budgetExceeded = false;
+  if (name === 'heartbeat') {
+    const turns = parseMetricNumber(options.turns, '--turns', true);
+    const tokens = parseMetricNumber(options.tokens, '--tokens', true);
+    const cost = parseMetricNumber(options.cost, '--cost', false);
+    if (turns !== undefined) extras.turns = turns;
+    if (tokens !== undefined) extras.tokens = tokens;
+    if (cost !== undefined) extras.cost = cost;
+    const budgetEval = evaluateBudget(
+      fm.budget as unknown as Record<string, unknown> | undefined,
+      { turns, tokens, cost },
+    );
+    budgetHandoffRequired = budgetEval.handoffRequired;
+    budgetExceeded = budgetEval.exceeded;
+    if (budgetHandoffRequired) patch.handoff_required = true;
+    if (budgetExceeded) {
+      run.to = 'blocked';
+      extras.code = 'budget';
+      extras.reason = `budget limit reached (${budgetEval.breaches.join(', ')})`;
+    }
+  }
   if (name === 'block') {
     const code = options.code?.trim();
     if (!code) fail('block requires --code');
@@ -797,7 +842,17 @@ function cmdTransition(
   });
 
   let callback: { ok: boolean; warning?: string } | null = null;
-  if (transition.effects.includes('callback') && !skipStandardCallback) {
+  if (name === 'heartbeat' && budgetExceeded) {
+    const message = buildCallbackMessage('ASSIST', id, ['budget']);
+    const master = options.master || process.env.HC_MASTER_PANE
+      || (typeof fm.master_pane === 'string' ? fm.master_pane : 'master');
+    callback = deliverCallback({
+      root, id, message,
+      bin: process.env.TOWN_HC_BIN || 'hc',
+      master,
+    });
+    if (callback.warning) console.warn(`task: ${callback.warning}`);
+  } else if (transition.effects.includes('callback') && !skipStandardCallback) {
     const message = callbackMessage(run);
     if (message) {
       const master = options.master || process.env.HC_MASTER_PANE
@@ -821,12 +876,15 @@ function cmdTransition(
       to: run.to,
       state: fmOut.state,
       owner: typeof fmOut.owner === 'string' ? fmOut.owner : null,
+      ...(fmOut.handoff_required ? { handoff_required: true } : {}),
+      ...(budgetExceeded ? { code: 'budget' } : {}),
       callback,
       ...(typeof extras.verdict_hint === 'string' ? { verdict_hint: extras.verdict_hint } : {}),
     }, null, 2));
   } else {
     const hintSuffix = typeof extras.verdict_hint === 'string' ? ` [${extras.verdict_hint}]` : '';
     console.log(`${id} ${state} -> ${run.to}${hintSuffix}`);
+    if (budgetHandoffRequired) console.log('HANDOFF REQUIRED');
   }
 }
 
@@ -1452,9 +1510,15 @@ function writeTaskContext(root: string, id: string, fm: TaskFrontmatter, body: s
     ? '\n## Unverified\n> Some project context files failed strict freshness; treat as unverified.\n'
     : '';
 
+  const handoffPath = path.join(dir, 'handoff.md');
+  const handoffSection = fs.existsSync(handoffPath)
+    ? ['## Handoff', '', fs.readFileSync(handoffPath, 'utf8').trim(), '']
+    : [];
+
   const content = [
     '# Task Context',
     '',
+    ...handoffSection,
     '## Project Context',
     '',
     contextMd,
@@ -1626,6 +1690,70 @@ function cmdFact(root: string, positionals: string[], options: CliOptions): void
   fail(`Unknown fact subcommand: ${sub}`);
 }
 
+/** WP-2.7: validate work/<id>/handoff.md, reopen for next claim, and deliver HANDOFF callback. */
+function cmdHandoff(root: string, idOrPath: string | undefined, options: CliOptions, argv: string[]): void {
+  if (!idOrPath) fail('task handoff requires <id>');
+  const taskPath = resolveTaskFile(root, idOrPath);
+  const dir = path.dirname(taskPath);
+  const doc = readMarkdownDoc<TaskFrontmatter>(taskPath);
+  const fm = doc.frontmatter;
+  const id = typeof fm.id === 'string' && fm.id ? fm.id : normalizeIdInput(idOrPath);
+
+  const handoffPath = path.join(dir, 'handoff.md');
+  if (!fs.existsSync(handoffPath)) fail(`handoff requires handoff.md: ${handoffPath}`);
+  const issues = lintHandoffFile(handoffPath);
+  if (issues.length) fail(`handoff.md validation failed:\n${formatIssues(issues)}`);
+
+  const identity = resolveIdentity(argv, root, id, fm, true);
+  const state = (typeof fm.state === 'string' ? fm.state : 'draft') as TaskState;
+  const nextState: TaskState = state === 'claimed' || state === 'in_progress' || state === 'blocked' ? 'ready' : state;
+  if (nextState !== state || fm.handoff_required) {
+    writeTaskFrontmatter(taskPath, {
+      ...(nextState !== state ? { state: nextState } : {}),
+      ...(fm.handoff_required ? { handoff_required: undefined } : {}),
+    });
+  }
+
+  const pointer = `work/${id}/handoff.md`;
+  fs.appendFileSync(
+    getTaskLogPath(root, id),
+    JSON.stringify({
+      ts: new Date().toISOString(),
+      from: state,
+      to: nextState,
+      by: identity.raw,
+      command: 'handoff',
+      path: pointer,
+    }) + '\n',
+    'utf8',
+  );
+  writeBoardJson(root, collectBoard(root));
+  appendEvent(root, {
+    type: 'task.handoff',
+    actor: identity.raw,
+    state: 'ok',
+    detail: `${id} handoff ${pointer}`,
+    source: 'task',
+    meta: { id, from: state, to: nextState, path: pointer },
+  });
+
+  const message = buildCallbackMessage('HANDOFF', id, [pointer]);
+  const master = options.master || process.env.HC_MASTER_PANE
+    || (typeof fm.master_pane === 'string' ? fm.master_pane : 'master');
+  const callback = deliverCallback({
+    root, id, message,
+    bin: process.env.TOWN_HC_BIN || 'hc',
+    master,
+  });
+  if (callback.warning) console.warn(`task: ${callback.warning}`);
+
+  if (options.json) {
+    console.log(JSON.stringify({ ok: true, id, command: 'handoff', from: state, to: nextState, path: pointer, callback }, null, 2));
+  } else {
+    console.log(`${id} handoff ${pointer}`);
+  }
+}
+
 function main(): void {
   const root = process.env.TOWN_ROOT ? path.resolve(process.env.TOWN_ROOT) : getRootDir(import.meta.url);
   const argv = process.argv.slice(2);
@@ -1675,6 +1803,10 @@ function main(): void {
   }
   if (command === 'drift') {
     cmdDrift(root, positional, options);
+    return;
+  }
+  if (command === 'handoff') {
+    cmdHandoff(root, positional, options, argv);
     return;
   }
   if (TRANSITION_NAMES.has(command as TransitionName)) {
