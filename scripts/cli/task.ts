@@ -10,6 +10,7 @@ import { appendEvent } from '../lib/event-log.js';
 import { withLock } from '../lib/state-store.js';
 import { createWorktree } from './worktree.js';
 import { loadConfig, suggestHarness, type RegistryAgent } from './model-router.js';
+import { usage as harnessUsage } from '../adapters/usage.js';
 import {
   buildCallbackMessage,
   deliverCallback,
@@ -131,7 +132,7 @@ const FLAG_NAMES = new Set([
   '--title', '--project', '--kind', '--role', '--repo', '--parent',
   '--pane', '--code', '--master', '--older', '--claim', '--evidence', '--conf', '--confirm-user', '--force', '--by',
   '--base', '--commit',
-  '--turns', '--tokens', '--cost',
+  '--turns', '--tokens', '--cost', '--auto-usage',
 ]);
 
 function collectPositionals(argv: string[], options: CliOptions): string[] {
@@ -154,7 +155,7 @@ Commands:
   board [--table|--json]
   ready <id> [--force]
   claim <id> [--pane <pane>] [--master <pane>]
-  heartbeat <id> [--turns <n>] [--tokens <n>] [--cost <usd>] [--pane <pane>]
+  heartbeat <id> [--turns <n>] [--tokens <n>] [--cost <usd>] [--auto-usage] [--pane <pane>]
   handoff <id> [--pane <pane>] [--master <pane>]
   block <id> "<reason>" --code <code> [--pane <pane>]
   await-user <id> "<question>" [--pane <pane>]
@@ -739,7 +740,16 @@ function cmdTransition(
   let budgetExceeded = false;
   if (name === 'heartbeat') {
     const turns = parseMetricNumber(options.turns, '--turns', true);
-    const tokens = parseMetricNumber(options.tokens, '--tokens', true);
+    let tokens = parseMetricNumber(options.tokens, '--tokens', true);
+    if (argv.includes('--auto-usage')) {
+      const usage = harnessUsage(identity.harness);
+      if (usage) {
+        extras.usage = usage;
+        tokens ??= usage.input_tokens + usage.output_tokens;
+      } else {
+        console.warn(`task: --auto-usage: no usage source for harness ${identity.harness}`);
+      }
+    }
     const cost = parseMetricNumber(options.cost, '--cost', false);
     if (turns !== undefined) extras.turns = turns;
     if (tokens !== undefined) extras.tokens = tokens;
