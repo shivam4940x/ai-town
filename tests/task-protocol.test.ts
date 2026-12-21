@@ -926,4 +926,71 @@ describe('WP-1.7: context injection on claim', () => {
     expect(p3).toBeGreaterThanOrEqual(0);
     expect(p1 < p2 && p2 < p3).toBe(true);
   });
+
+  test('claim injects matching glossary terms into context.md Glossary section', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-70`;
+
+    // glossaryTerms reads root/town/glossary.md; write it into the temp root.
+    fs.mkdirSync(path.join(root, 'town'), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, 'town', 'glossary.md'),
+      '# Town v2 Glossary\n\n- task.ts\n- DoR\n- worktree\n- fact ledger\n- handoff\n- ASSIST\n- board\n- scope\n',
+      'utf8',
+    );
+
+    // Task body contains glossary terms (case-insensitive match against body).
+    const taskMd = [
+      '---',
+      `id: ${id}`,
+      'title: Glossary test',
+      'project: ai-town',
+      'kind: docs',
+      'role: builder',
+      `repo: ${root.replace(/\\/g, '/')}`,
+      'scope:',
+      '  - scripts/**',
+      'proof:',
+      '  - echo ok',
+      'budget:',
+      '  tier: fast',
+      'reuse: t9w',
+      'plan: inline',
+      'state: ready',
+      '---',
+      '',
+      '## Goal',
+      'test glossary',
+      '',
+      '## Context',
+      '- board scope DoR task.ts worktree fact ledger handoff ASSIST',
+      '',
+      '## Constraints',
+      '- none',
+      '',
+      '## Acceptance',
+      '- glossary terms matched',
+      '',
+      '## Out of scope',
+      '- none',
+      '',
+    ].join('\n');
+
+    const dir = path.join(root, 'work', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'task.md'), taskMd, 'utf8');
+
+    expect(runTask(root, ['claim', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('claimed');
+
+    const ctx = fs.readFileSync(path.join(dir, 'context.md'), 'utf8');
+    const p1 = ctx.indexOf('## Project Context');
+    const p2 = ctx.indexOf('## Facts');
+    const p3 = ctx.indexOf('## Glossary');
+    expect(p1 < p2 && p2 < p3).toBe(true);
+
+    for (const term of ['task.ts', 'DoR', 'worktree', 'fact ledger', 'handoff', 'ASSIST', 'board', 'scope']) {
+      expect(ctx).toContain(`- ${term}`);
+    }
+  });
 });
