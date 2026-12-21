@@ -618,7 +618,7 @@ export function resolveCurrentTask(rootDir: string, paneId: string): ActiveTask 
       id: String(row?.id ?? ''),
       project: String(row?.project ?? ''),
       kind: String(row?.kind ?? ''),
-      scope: Array.isArray(row?.scope) ? (row.scope as unknown[]) : [],
+      scope: Array.isArray(row?.scope) ? row.scope.map((glob) => String(glob)) : [],
       state,
       owner: String(row?.owner ?? ''),
     };
@@ -626,11 +626,23 @@ export function resolveCurrentTask(rootDir: string, paneId: string): ActiveTask 
   return null;
 }
 
-function readBoardJson(rootDir: string): unknown[] {
+function readBoardJson(rootDir: string): ActiveTask[] {
   try {
     const raw = fs.readFileSync(path.join(rootDir, 'work', 'board.json'), 'utf8');
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((row) => row && typeof row === 'object')
+      .map((row) => row as Partial<ActiveTask>)
+      .filter((row): row is ActiveTask => typeof row.id === 'string')
+      .map((row) => ({
+        id: row.id,
+        project: String(row.project ?? ''),
+        kind: String(row.kind ?? ''),
+        scope: Array.isArray(row.scope) ? row.scope.map((glob) => String(glob)) : [],
+        state: String(row.state ?? ''),
+        owner: String(row.owner ?? ''),
+      }));
   } catch {
     return [];
   }
