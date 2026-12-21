@@ -1,6 +1,9 @@
 ---
 updated: 2026-12-01
 stale_after_days: 30
+repo: <PROJECTS_ROOT>/example-project
+aliases: [example-project]
+denylist: [example-client, example.internal]
 ---
 
 # Example Project — Project Memory

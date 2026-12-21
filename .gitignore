@@ -41,3 +41,10 @@ node_modules/
 Thumbs.db
 # OS/temp artifacts
 graphify-out/
+
+# Town v2 generated board
+work/board.json
+
+# Eval results (generated, wipe-safe)
+evals/results/
+

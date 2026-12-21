@@ -564,6 +564,38 @@ describe('M5 guardrail hardening', () => {
     );
   });
 
+  it('does not false-positive on destructive git text inside quoted/heredoc args', () => {
+    const allowed = [
+      "git commit -m \"explain git reset --hard\"",
+      "git commit -m 'mention git push --force in docs'",
+      'grep "git reset --hard" file',
+      "echo 'git clean -fd'",
+      "cat <<'EOF'\ngit reset --hard\ngit push --force\nEOF",
+    ];
+    for (const command of allowed) {
+      assert.doesNotThrow(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command }, homeDir, rootDir, userPrefsDir }),
+        `expected allow for: ${command}`,
+      );
+    }
+  });
+
+  it('still blocks executed destructive commands outside inert text', () => {
+    const blocked = [
+      'git reset --hard',
+      'bash -c "git reset --hard"',
+      'cmd && git push -f',
+      "powershell -Command \"git clean -fd\"",
+    ];
+    for (const command of blocked) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command }, homeDir, rootDir, userPrefsDir }),
+        /destructive command/,
+        `expected block for: ${command}`,
+      );
+    }
+  });
+
   // ── Worktree / Single-Writer check ───────────────────────────────────────────
 
   it('worktree check: blocks builder write in primary checkout when AI_TOWN_WORKTREE_REQUIRED=1', () => {

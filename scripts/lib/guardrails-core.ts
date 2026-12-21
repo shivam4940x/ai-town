@@ -258,6 +258,104 @@ function isDangerousShellDelete(cmd: any, { homeDir, rootDir }: any) {
 
 const GIT_PREFIX = '\\bgit(?:\\s+(?:-C|-c|--git-dir|--work-tree)(?:=\\S+|\\s+\\S+))*\\s+';
 
+/**
+ * Strip inert text so destructive-command checks match executed commands, not quoted/heredoc content.
+ * Bias: on unterminated quote/heredoc, return original command (keep blocking behavior).
+ */
+function stripInertText(cmd: string): string {
+  let out = '';
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i]!;
+    const next = cmd[i + 1];
+
+    // Line comment (best-effort; keeps # inside words/paths untouched by only matching whitespace-start).
+    if (ch === '#' && (i === 0 || /\s/.test(cmd[i - 1]!))) {
+      const nl = cmd.indexOf('\n', i);
+      if (nl === -1) return out;
+      out += ' ';
+      i = nl - 1;
+      continue;
+    }
+
+    // Heredoc body: <<'EOF' ... EOF, <<"EOF" ... EOF, <<-EOF ... EOF, <<EOF ... EOF
+    if (ch === '<' && next === '<') {
+      let j = i + 2;
+      if (cmd[j] === '-') j++;
+      while (j < cmd.length && /[ \t]/.test(cmd[j]!)) j++;
+      let delim = '';
+      let quotedDelim = false;
+      if (cmd[j] === "'" || cmd[j] === '"') {
+        quotedDelim = true;
+        const quote = cmd[j]!;
+        j++;
+        const end = cmd.indexOf(quote, j);
+        if (end === -1) return cmd;
+        delim = cmd.slice(j, end);
+        j = end + 1;
+      } else {
+        const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(cmd.slice(j));
+        if (!m) { out += ch; continue; }
+        delim = m[0];
+        j += delim.length;
+      }
+      const nl = cmd.indexOf('\n', j);
+      if (nl === -1) return cmd; // unterminated heredoc
+      const bodyStart = nl + 1;
+      const lines = cmd.slice(bodyStart).split(/\n/);
+      let pos = bodyStart;
+      let found = false;
+      for (let li = 0; li < lines.length; li++) {
+        const line = lines[li]!;
+        const check = quotedDelim ? line : line.replace(/^\t+/, '');
+        if (check === delim) {
+          found = true;
+          i = pos + line.length; // continue after delimiter line
+          break;
+        }
+        pos += line.length + 1;
+      }
+      if (!found) return cmd;
+      out += ' ';
+      continue;
+    }
+
+    // Single-quoted string: inert.
+    if (ch === "'") {
+      const end = cmd.indexOf("'", i + 1);
+      if (end === -1) return cmd;
+      out += "''";
+      i = end;
+      continue;
+    }
+
+    // Double-quoted string: strip inert text. Keep when it contains command substitution/backticks
+    // (could execute) or when unterminated (bias: block). Exec payloads were already extracted.
+    if (ch === '"') {
+      let j = i + 1;
+      let closed = false;
+      let hasExec = false;
+      while (j < cmd.length) {
+        const c = cmd[j]!;
+        if (c === '\\') { j += 2; continue; }
+        if (c === '`' || (c === '$' && cmd[j + 1] === '(')) { hasExec = true; }
+        if (c === '"') { closed = true; break; }
+        j++;
+      }
+      if (!closed) return cmd; // unterminated: keep blocking behavior
+      if (hasExec) {
+        out += ch;
+        continue;
+      }
+      out += '""';
+      i = j;
+      continue;
+    }
+
+    out += ch;
+  }
+  return out;
+}
+
 /** Cheap, unambiguous bypasses that would silently destroy uncommitted work. */
 function findDestructiveGitCommand(cmd: string) {
   if (new RegExp(`${GIT_PREFIX}clean\\b[^\\n;|&]*(?:^|\\s)-[a-z]*f`, 'i').test(cmd)) {
@@ -282,41 +380,67 @@ function findDestructiveGitCommand(cmd: string) {
   return '';
 }
 
+function extractExecutablePayloads(cmd: string): string[] {
+  const payloads: string[] = [];
+  const patterns = [
+    /\b(?:bash|sh|zsh)\s+(?:-lc|-c)\s+("([^"\\]|\\.)*"|'[^']*'|[^\s;|&]+)/gi,
+    /\b(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)\s+(?:-NoProfile\s+)?(?:-Command|-c)\s+("([^"\\]|\\.)*"|'[^']*'|[^\s;|&]+)/gi,
+  ];
+  for (const re of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(cmd)) !== null) {
+      let payload = m[1] ?? '';
+      if ((payload.startsWith('"') && payload.endsWith('"')) || (payload.startsWith("'") && payload.endsWith("'"))) {
+        payload = payload.slice(1, -1);
+      }
+      if (payload.trim()) payloads.push(payload);
+    }
+  }
+  return payloads;
+}
+
 function checkShellCommand(command: any, ctx: any) {
   const cmd = String(command || '');
   if (!cmd.trim()) return;
 
-  if (new RegExp(`${GIT_PREFIX}reset\\b[^\\n;|&]*--hard\\b`, 'i').test(cmd)) {
+  // Executed payloads (bash -c / sh -c / powershell -Command) must be checked as commands.
+  for (const payload of extractExecutablePayloads(cmd)) {
+    checkShellCommand(payload, ctx);
+  }
+
+  const scan = stripInertText(cmd);
+
+  if (new RegExp(`${GIT_PREFIX}reset\\b[^\\n;|&]*--hard\\b`, 'i').test(scan)) {
     throw new Error('Blocked by ai-town guardrails: destructive command "git reset --hard" is prohibited.');
   }
-  if (new RegExp(`${GIT_PREFIX}push\\b[^\\n;|&]*(?:\\s--force(?=$|\\s)|\\s-f(?=$|\\s))`, 'i').test(cmd)) {
+  if (new RegExp(`${GIT_PREFIX}push\\b[^\\n;|&]*(?:\\s--force(?=$|\\s)|\\s-f(?=$|\\s))`, 'i').test(scan)) {
     throw new Error('Blocked by ai-town guardrails: destructive command "git push --force/-f" is prohibited.');
   }
-  const destructiveGit = findDestructiveGitCommand(cmd);
+  const destructiveGit = findDestructiveGitCommand(scan);
   if (destructiveGit) {
     throw new Error(
       `Blocked by ai-town guardrails: destructive command "${destructiveGit}" is prohibited (it discards uncommitted work).`,
     );
   }
-  if (isDangerousShellDelete(cmd, ctx)) {
+  if (isDangerousShellDelete(scan, ctx)) {
     throw new Error(
       'Blocked by ai-town guardrails: destructive recursive deletion targeting home, ai-town root, or drive root is prohibited.',
     );
   }
 
   // Allow explicit .env.example / .env.sample / .env.template references while blocking real .env.
-  const withoutAllowedEnv = cmd.replace(/\.env\.(?:example|sample|template)\b/gi, '');
+  const withoutAllowedEnv = scan.replace(/\.env\.(?:example|sample|template)\b/gi, '');
   if (/(?:^|[\s"'`\\/])\.env(?:\.[A-Za-z0-9_-]+)?(?=$|[\s"'`])/i.test(withoutAllowedEnv)) {
     throw new Error('Blocked by ai-town guardrails: shell access to .env files is prohibited.');
   }
-  if (/(?:~|\$HOME|%USERPROFILE%|[A-Za-z]:)?[\\/]\.ssh(?:[\\/]|$|\s)/i.test(cmd)) {
+  if (/(?:~|\$HOME|%USERPROFILE%|[A-Za-z]:)?[\\/]\.ssh(?:[\\/]|$|\s)/i.test(scan)) {
     throw new Error('Blocked by ai-town guardrails: shell access to ~/.ssh is prohibited.');
   }
-  if (/(?:^|[\s"'`\\/])(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|[^\s"'`]+\.(?:pem|key))(?=$|[\s"'`])/i.test(cmd)) {
+  if (/(?:^|[\s"'`\\/])(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|[^\s"'`]+\.(?:pem|key))(?=$|[\s"'`])/i.test(scan)) {
     throw new Error('Blocked by ai-town guardrails: shell access to private key files is prohibited.');
   }
 
-  if (hasObviousShellWrite(cmd)) {
+  if (hasObviousShellWrite(scan)) {
     if (/[\\/]\.ai-town[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd) || /[\\/]\.personal[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd)) {
       throw new Error('Blocked by ai-town guardrails: writes to personal preferences directory are prohibited.');
     }

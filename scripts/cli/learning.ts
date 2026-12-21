@@ -1,9 +1,11 @@
 #!/usr/bin/env bun
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { getRootDir } from '../lib/common.js';
 import { AgentMemoryClient } from '../lib/agent-memory-client.js';
+import { runLeakCheck } from './leak-check.js';
 import {
   LearningError,
   applyLearningProposal,
@@ -15,6 +17,8 @@ import {
   rollbackLearningEntry,
   suggestPrunes,
   writeLearningProposal,
+  exportTown,
+  importTown,
   type LearningProposal,
 } from '../lib/learning.js';
 
@@ -28,6 +32,8 @@ Commands:
   ledger                   Print the append-only learning ledger
   rollback <ledger-id>     Restore a town-memory file from its pre-apply backup
   prune                    List stale/isolated memory to review (report-only)
+  export-town              Export scope:town agent-memory entries to memory/town/learnings.jsonl
+  import-town              Import memory/town/learnings.jsonl into agent-memory (idempotent by id)
 
 Options:
   --root <dir>             AI Town root (default: repository root)
@@ -38,6 +44,9 @@ Options:
   --dry-run                apply without writing
   --reason <text>          why a proposal was rejected (stored beside it)
   --no-agent-memory        skip Tier 3 writes/reads
+  --commit                 stage only memory/town/LEARNINGS.md, run leak-check, and commit
+  --push                   also git push after commit (default off; config learnings.autoPush default false)
+  --title <title>          commit title (default: first applied symptom)
   --limit <n>              ledger rows (default 20)
   --json                   Machine-readable output
   -h, --help               Show this help`;
@@ -159,8 +168,40 @@ async function run(argv: string[]): Promise<number> {
             !dryRun && result.applied.length > 0 && result.skipped.length === 0
               ? archiveLearningProposal(root, proposalPath)
               : null;
+
+          let committed: { committed: boolean; pushed: boolean; title: string } | null = null;
+          if (argv.includes('--commit') && !dryRun && result.applied.length > 0) {
+            const title =
+              readOption(argv, '--title') ??
+              proposal.entries[0]?.symptom?.slice(0, 60).replace(/\s+/g, ' ') ??
+              'learnings';
+            const learningsFile = path.join(root, 'memory', 'town', 'LEARNINGS.md');
+            // Stage only the committed town learnings file.
+            const add = spawnSync('git', ['add', 'memory/town/LEARNINGS.md'], { cwd: root, encoding: 'utf8' });
+            if (add.status !== 0) throw new Error(`git add failed: ${add.stderr}`);
+            // G1/G2 pre-commit gate on staged content.
+            const leak = runLeakCheck({ root, staged: true });
+            if (!leak.ok) {
+              const hits = leak.hits.map((h) => `${h.file}:${h.line} [${h.kind}] ${h.term}`).join('\n');
+              throw new Error(`leak-check blocked commit:\n${hits}`);
+            }
+            const commit = spawnSync(
+              'git',
+              ['commit', '-m', `docs(learnings): ${title}`],
+              { cwd: root, encoding: 'utf8' },
+            );
+            if (commit.status !== 0) throw new Error(`git commit failed: ${commit.stderr}`);
+            let pushed = false;
+            if (argv.includes('--push')) {
+              const push = spawnSync('git', ['push'], { cwd: root, encoding: 'utf8' });
+              if (push.status !== 0) throw new Error(`git push failed: ${push.stderr}`);
+              pushed = true;
+            }
+            committed = { committed: true, pushed, title };
+          }
+
           if (json) {
-            console.log(JSON.stringify({ ...result, archived }, null, 2));
+            console.log(JSON.stringify({ ...result, archived, committed }, null, 2));
           } else {
             console.log(`${dryRun ? 'DRY RUN — ' : ''}applied ${result.applied.length}, skipped ${result.skipped.length}.`);
             for (const entry of result.applied) {
@@ -170,6 +211,7 @@ async function run(argv: string[]): Promise<number> {
               console.log(`  SKIP ${entry.entryId}: ${entry.reason}`);
             }
             if (archived) console.log(`  Archived proposal: ${archived}`);
+            if (committed) console.log(`  Committed: ${committed.title}${committed.pushed ? ' (pushed)' : ''}`);
           }
           return result.skipped.length && result.applied.length === 0 ? 2 : 0;
         } finally {
@@ -257,6 +299,20 @@ async function run(argv: string[]): Promise<number> {
             console.log(`  ${suggestion.kind.padEnd(14)} ${suggestion.target}  — ${suggestion.reason}`);
           }
         }
+        return 0;
+      }
+
+      case 'export-town': {
+        const result = await exportTown(root);
+        if (json) console.log(JSON.stringify(result, null, 2));
+        else console.log(`Exported ${result.exported} scope:town entry(ies) to ${result.path}`);
+        return 0;
+      }
+
+      case 'import-town': {
+        const result = await importTown(root);
+        if (json) console.log(JSON.stringify(result, null, 2));
+        else console.log(`Imported ${result.imported} entry(ies) (${result.skipped} already present).`);
         return 0;
       }
 

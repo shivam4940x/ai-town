@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+bun scripts/cli/leak-check.ts --staged || exit 1

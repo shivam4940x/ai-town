@@ -1,0 +1,13 @@
+id: 005-recon-claims-cited
+role: scout
+input:
+  type: scenario
+  text: "Scout report: every claim has an evidence path"
+fixture: evals/fixtures/005-recon-claims-cited
+run: scout writes report with cited claims
+checks:
+  - type: file_exists
+    path: report.md
+  - type: report_field
+    field: outcome
+    value: done

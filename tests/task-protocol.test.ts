@@ -1,0 +1,929 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { buildCallbackMessage, deliverCallback, isFailureCode, readFacts } from '../scripts/lib/task-model.js';
+
+function mkRoot(): string {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'town-task-'));
+}
+
+function runTask(root: string, args: string[], extraEnv: Record<string, string> = {}) {
+  const proc = Bun.spawnSync({
+    cmd: [process.execPath, 'scripts/cli/task.ts', ...args],
+    cwd: path.resolve(import.meta.dir, '..'),
+    env: {
+      ...process.env,
+      TOWN_ROOT: root,
+      NO_COLOR: '1',
+      TOWN_HC_BIN: path.join(root, 'hc-missing'),
+      HC_TERMINAL_ID: 't9w',
+      HC_HARNESS: 'opencode',
+      CLAUDE_SESSION_ID: 's1',
+      OPENCODE_SESSION_ID: '',
+      HC_SESSION_ID: '',
+      HC_MASTER_PANE: 't109',
+      ...extraEnv,
+    },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  return {
+    exit: proc.exitCode,
+    out: new TextDecoder().decode(proc.stdout).trim(),
+    err: new TextDecoder().decode(proc.stderr).trim(),
+  };
+}
+
+function todayIdDate(d = new Date()): string {
+  const yy = String(d.getUTCFullYear() % 100).padStart(2, '0');
+  const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(d.getUTCDate()).padStart(2, '0');
+  return `${yy}${mm}${dd}`;
+}
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true });
+});
+
+describe('task.ts new / id allocation', () => {
+  test('allocates next id and avoids collision with v1 temp/tasks id', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const date = todayIdDate();
+    // v1-style existing task in temp/tasks should block T-<date>-01
+    fs.mkdirSync(path.join(root, 'temp', 'tasks'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'temp', 'tasks', `T-${date}-01-builder.md`), '# old v1\n', 'utf8');
+
+    const res = runTask(root, [
+      'new',
+      '--title', 'Test task',
+      '--project', 'ai-town',
+      '--kind', 'build',
+      '--role', 'builder',
+      '--repo', root,
+    ]);
+    expect(res.exit).toBe(0);
+    expect(res.out).toContain(`T-${date}-02`);
+
+    const taskPath = path.join(root, 'work', `T-${date}-02`, 'task.md');
+    expect(fs.existsSync(taskPath)).toBe(true);
+    const content = fs.readFileSync(taskPath, 'utf8');
+    expect(content).toContain(`id: T-${date}-02`);
+    expect(content).toContain('## Goal');
+    expect(content).toContain('## Acceptance');
+
+    const logPath = path.join(root, 'work', `T-${date}-02`, 'log.jsonl');
+    const lines = fs.readFileSync(logPath, 'utf8').trim().split('\n');
+    expect(lines).toHaveLength(1);
+    const entry = JSON.parse(lines[0]!);
+    expect(entry.from).toBeNull();
+    expect(entry.to).toBe('draft');
+    expect(entry.by).toBe('task-cli');
+    expect(typeof entry.ts).toBe('string');
+  });
+
+  test('increments within same date when work/ already has id', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const date = todayIdDate();
+    fs.mkdirSync(path.join(root, 'work', `T-${date}-03`), { recursive: true });
+    fs.writeFileSync(path.join(root, 'work', `T-${date}-03`, 'task.md'), '---\nid: T-' + date + '-03\n---\n', 'utf8');
+
+    const res = runTask(root, [
+      'new', '--title', 'Another', '--project', 'ai-town', '--kind', 'recon', '--role', 'scout', '--repo', root,
+    ]);
+    expect(res.exit).toBe(0);
+    expect(res.out).toContain(`T-${date}-04`);
+  });
+});
+
+describe('task.ts lint', () => {
+  test('validates golden examples', () => {
+    const root = path.resolve(import.meta.dir, '..');
+    for (const name of ['task-build.md', 'task-recon.md']) {
+      const res = runTask(root, ['lint', path.join(root, 'town', 'examples', name), '--json']);
+      expect(res.exit).toBe(0);
+      const body = JSON.parse(res.out);
+      expect(body.ok).toBe(true);
+      expect(body.issues).toEqual([]);
+    }
+  });
+
+  test('rejects raw templates', () => {
+    const root = path.resolve(import.meta.dir, '..');
+    const res = runTask(root, ['lint', path.join(root, 'town', 'templates', 'task.md'), '--json']);
+    expect(res.exit).toBe(2);
+    const body = JSON.parse(res.out);
+    expect(body.ok).toBe(false);
+    expect(body.issues.length).toBeGreaterThan(0);
+    // template uses placeholders that should fail schema
+    const msgs = body.issues.map((i: { message: string }) => i.message).join(' | ');
+    expect(msgs).toMatch(/placeholder|match|scope|proof|repo/i);
+  });
+
+  test('fails on missing headings / bad id', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const bad = path.join(root, 'bad.md');
+    fs.writeFileSync(bad, `---
+id: nope
+title: Hi
+project: ai-town
+kind: build
+role: builder
+repo: ${root.replace(/\\/g, '/')}
+scope: []
+proof: []
+budget:
+  tier: medium
+---
+
+## Goal
+x
+`, 'utf8');
+    const res = runTask(root, ['lint', bad, '--json']);
+    expect(res.exit).toBe(2);
+    const body = JSON.parse(res.out);
+    expect(body.ok).toBe(false);
+    const paths = body.issues.map((i: { path: string; message: string }) => `${i.path}:${i.message}`).join('\n');
+    expect(paths).toContain('id');
+    expect(paths).toContain('scope');
+    expect(paths).toContain('proof');
+    expect(paths).toContain('missing heading');
+  });
+});
+
+describe('task.ts board', () => {
+  test('generates board.json and table output', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const date = todayIdDate();
+    const id = `T-${date}-01`;
+    const dir = path.join(root, 'work', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'task.md'), `---
+id: ${id}
+title: Board test
+project: ai-town
+kind: docs
+role: builder
+repo: ${root.replace(/\\/g, '/')}
+scope: []
+proof:
+  - echo ok
+budget:
+  tier: fast
+reuse: t10b
+state: draft
+---
+
+## Goal
+Test board
+
+## Context
+- none
+
+## Constraints
+- none
+
+## Acceptance
+- board shows row
+
+## Out of scope
+- none
+`, 'utf8');
+    fs.writeFileSync(path.join(dir, 'log.jsonl'), JSON.stringify({ ts: '2026-12-21T00:00:00.000Z', from: null, to: 'draft', by: 'test' }) + '\n', 'utf8');
+
+    const res = runTask(root, ['board', '--json']);
+    expect(res.exit).toBe(0);
+    const body = JSON.parse(res.out);
+    expect(body.ok).toBe(true);
+    expect(body.count).toBe(1);
+    expect(body.rows[0].id).toBe(id);
+    expect(body.rows[0].state).toBe('draft');
+    expect(body.rows[0].owner).toBe('t10b');
+    expect(body.rows[0].updated).toBe('2026-12-21T00:00:00.000Z');
+
+    const boardPath = path.join(root, 'work', 'board.json');
+    expect(fs.existsSync(boardPath)).toBe(true);
+    const board = JSON.parse(fs.readFileSync(boardPath, 'utf8'));
+    expect(board).toHaveLength(1);
+    expect(board[0].title).toBe('Board test');
+
+    const tableRes = runTask(root, ['board', '--table']);
+    expect(tableRes.exit).toBe(0);
+    expect(tableRes.out).toContain('Town Board');
+    expect(tableRes.out).toContain(id);
+    expect(tableRes.out).toContain('draft');
+  });
+});
+
+// ── WP-1.3: state machine + callbacks ───────────────────────────────────────
+
+interface MakeOpts {
+  kind?: string;
+  state?: string;
+  owner?: string;
+  proof?: string[];
+  scope?: string[];
+  repo?: string;
+  title?: string;
+  logTs?: string;
+}
+
+function makeTask(root: string, id: string, opts: MakeOpts = {}): string {
+  const dir = path.join(root, 'work', id);
+  fs.mkdirSync(dir, { recursive: true });
+  const scope = opts.scope ?? ['scripts/**'];
+  const proof = opts.proof ?? ['echo ok'];
+  const content = [
+    '---',
+    `id: ${id}`,
+    `title: ${opts.title ?? 'Transition test'}`,
+    'project: ai-town',
+    `kind: ${opts.kind ?? 'docs'}`,
+    'role: builder',
+    `repo: ${(opts.repo ?? root).replace(/\\/g, '/')}`,
+    'scope:',
+    ...(scope.length ? scope.map((s) => `  - ${s}`) : ['  []']),
+    'proof:',
+    ...(proof.length ? proof.map((c) => `  - ${JSON.stringify(c)}`) : ['  []']),
+    'budget:',
+    '  tier: fast',
+    'reuse: t9w',
+    'plan: inline',
+    `state: ${opts.state ?? 'draft'}`,
+    ...(opts.owner ? [`owner: ${opts.owner}`] : []),
+    '---',
+    '',
+    '## Goal',
+    'test',
+    '',
+    '## Context',
+    '- none',
+    '',
+    '## Constraints',
+    '- none',
+    '',
+    '## Acceptance',
+    '- proof[0] runs ok',
+    '',
+    '## Out of scope',
+    '- none',
+    '',
+  ].join('\n');
+  fs.writeFileSync(path.join(dir, 'task.md'), content, 'utf8');
+  if (opts.logTs) {
+    fs.writeFileSync(
+      path.join(dir, 'log.jsonl'),
+      JSON.stringify({ ts: opts.logTs, from: null, to: opts.state ?? 'draft', by: 'test' }) + '\n',
+      'utf8',
+    );
+  }
+  return dir;
+}
+
+function stateOf(root: string, id: string): string {
+  const raw = fs.readFileSync(path.join(root, 'work', id, 'task.md'), 'utf8');
+  return /^state:\s*(\S+)/m.exec(raw)?.[1] ?? '';
+}
+
+function fieldOf(root: string, id: string, key: string): string {
+  const raw = fs.readFileSync(path.join(root, 'work', id, 'task.md'), 'utf8');
+  return new RegExp(`^${key}:\\s*(.+)$`, 'm').exec(raw)?.[1]?.trim() ?? '';
+}
+
+function logOf(root: string, id: string): Array<Record<string, unknown>> {
+  return fs.readFileSync(path.join(root, 'work', id, 'log.jsonl'), 'utf8')
+    .split(/\r?\n/).filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+function outboxOf(root: string, id: string): string {
+  const p = path.join(root, 'work', id, 'outbox.txt');
+  return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
+}
+
+function makeReport(dir: string, id: string, outcome = 'done'): void {
+  fs.writeFileSync(path.join(dir, 'report.md'), `---
+id: ${id}
+author: opencode@t9w#s1
+outcome: ${outcome}
+codes: []
+changed: []
+proof_run: []
+---
+
+## Summary
+- done
+`, 'utf8');
+}
+
+function makeVerify(dir: string, id: string, verdict: string, verifier: string): void {
+  fs.writeFileSync(path.join(dir, 'verify.md'), `---
+id: ${id}
+verifier: ${verifier}
+verdict: ${verdict}
+proof_rerun: []
+scope_violations: []
+codes: []
+---
+
+## Acceptance check
+- 1/1 ok
+
+## Findings
+- Important: none
+`, 'utf8');
+}
+
+const VERIFIER = { CLAUDE_SESSION_ID: 's2', HC_HARNESS: 'claude' };
+
+describe('task.ts transitions', () => {
+  test('happy path: ready -> claim -> heartbeat -> submit -> verify -> close', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-01`;
+    const dir = makeTask(root, id);
+
+    expect(runTask(root, ['ready', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('ready');
+    expect(runTask(root, ['claim', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('claimed');
+    expect(fieldOf(root, id, 'owner')).toBe('opencode@t9w#s1');
+    expect(outboxOf(root, id)).toContain(`CLAIM ${id} t9w work/${id}/task.md`);
+    expect(runTask(root, ['heartbeat', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('in_progress');
+
+    makeReport(dir, id);
+    expect(runTask(root, ['submit', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('submitted');
+    expect(outboxOf(root, id)).toContain(`DONE ${id} work/${id}/report.md`);
+
+    makeVerify(dir, id, 'pass', 'claude@t9v#s2');
+    expect(runTask(root, ['verify', id], VERIFIER).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('verifying');
+    expect(runTask(root, ['close', id], VERIFIER).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('closed');
+    expect(outboxOf(root, id)).toContain(`CLOSE ${id} pass work/${id}/verify.md`);
+
+    const log = logOf(root, id);
+    expect(log.map((e) => e.command)).toEqual(['ready', 'claim', 'heartbeat', 'submit', 'verify', 'close']);
+    const board = JSON.parse(fs.readFileSync(path.join(root, 'work', 'board.json'), 'utf8')) as Array<{ state: string }>;
+    expect(board[0]?.state).toBe('closed');
+    const events = fs.readFileSync(path.join(root, 'temp', 'events.jsonl'), 'utf8');
+    expect(events).toContain('task.close');
+  });
+
+  test('block -> resume round trip with ASSIST callback', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-02`;
+    makeTask(root, id);
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, id]).exit).toBe(0);
+
+    const blocked = runTask(root, ['block', id, 'need scope', '--code', 'scope']);
+    expect(blocked.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('blocked');
+    expect(logOf(root, id).at(-1)?.code).toBe('scope');
+    expect(outboxOf(root, id)).toContain(`ASSIST ${id} scope: need scope`);
+
+    expect(runTask(root, ['resume', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('in_progress');
+  });
+
+  test('awaiting_user round trip restores previous state', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-03`;
+    makeTask(root, id);
+    expect(runTask(root, ['ready', id]).exit).toBe(0);
+
+    const asked = runTask(root, ['await-user', id, 'which repo?']);
+    expect(asked.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('awaiting_user');
+    expect(fieldOf(root, id, 'awaiting_from')).toBe('ready');
+    expect(outboxOf(root, id)).toContain(`ASK ${id} work/${id}/task.md: which repo?`);
+
+    expect(runTask(root, ['resume', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('ready');
+    expect(fieldOf(root, id, 'awaiting_from')).toBe('');
+  });
+
+  test('reject -> resume loop, then loop breaker at two rejections', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-04`;
+    const dir = makeTask(root, id);
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, id]).exit).toBe(0);
+    makeReport(dir, id);
+    expect(runTask(root, ['submit', id]).exit).toBe(0);
+
+    expect(runTask(root, ['verify', id], VERIFIER).exit).toBe(0);
+    expect(runTask(root, ['reject', id, 'fix tests'], VERIFIER).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('rejected');
+    expect(outboxOf(root, id)).toContain(`VERIFY ${id} reject work/${id}/verify.md`);
+    expect(runTask(root, ['resume', id], VERIFIER).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('in_progress');
+
+    expect(runTask(root, ['submit', id]).exit).toBe(0);
+    expect(runTask(root, ['verify', id], VERIFIER).exit).toBe(0);
+    expect(runTask(root, ['reject', id, 'still wrong'], VERIFIER).exit).toBe(0);
+    const third = runTask(root, ['resume', id], VERIFIER);
+    expect(third.exit).toBe(1);
+    expect(third.err).toContain('Max rejection loops');
+    expect(stateOf(root, id)).toBe('rejected');
+  });
+
+  test('verify refuses self-verification', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-05`;
+    const dir = makeTask(root, id);
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, id]).exit).toBe(0);
+    makeReport(dir, id);
+    expect(runTask(root, ['submit', id]).exit).toBe(0);
+
+    const self = runTask(root, ['verify', id]); // same harness + session as author
+    expect(self.exit).toBe(1);
+    expect(self.err).toContain('Self-verify refused');
+    expect(stateOf(root, id)).toBe('submitted');
+  });
+
+  test('close requires verify.md with verdict pass and re-runs proof', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-06`;
+    const dir = makeTask(root, id);
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, id]).exit).toBe(0);
+    makeReport(dir, id);
+    expect(runTask(root, ['submit', id]).exit).toBe(0);
+    expect(runTask(root, ['verify', id], VERIFIER).exit).toBe(0);
+
+    const missing = runTask(root, ['close', id], VERIFIER);
+    expect(missing.exit).toBe(1);
+    expect(missing.err).toContain('requires verify.md');
+
+    makeVerify(dir, id, 'reject', 'claude@t9v#s2');
+    const failed = runTask(root, ['close', id], VERIFIER);
+    expect(failed.exit).toBe(1);
+    expect(failed.err).toContain('verdict must be pass');
+
+    // proof from task front-matter is re-run in the task repo and exits recorded
+    const proofTask = `T-${todayIdDate()}-07`;
+    const proofDir = makeTask(root, proofTask, { proof: ['echo ok'] });
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, proofTask]).exit).toBe(0);
+    makeReport(proofDir, proofTask);
+    expect(runTask(root, ['submit', proofTask]).exit).toBe(0);
+    makeVerify(proofDir, proofTask, 'pass', 'claude@t9v#s2');
+    expect(runTask(root, ['verify', proofTask], VERIFIER).exit).toBe(0);
+    expect(runTask(root, ['close', proofTask], VERIFIER).exit).toBe(0);
+    const proof = fs.readFileSync(path.join(proofDir, 'proof.jsonl'), 'utf8').trim();
+    expect(JSON.parse(proof)).toMatchObject({ cmd: 'echo ok', exit: 0 });
+    expect(logOf(root, proofTask).at(-1)?.proof).toBeDefined();
+  });
+
+  test('submit lints report.md', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-08`;
+    const dir = makeTask(root, id);
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, id]).exit).toBe(0);
+
+    const missing = runTask(root, ['submit', id]);
+    expect(missing.exit).toBe(1);
+    expect(missing.err).toContain('requires report.md');
+
+    makeReport(dir, id, 'bogus');
+    const bad = runTask(root, ['submit', id]);
+    expect(bad.exit).toBe(1);
+    expect(bad.err).toContain('outcome');
+
+    makeReport(dir, id);
+    expect(runTask(root, ['submit', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('submitted');
+  });
+
+  test('ready runs DoR lint', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-09`;
+    makeTask(root, id, { title: '<placeholder>' });
+    const res = runTask(root, ['ready', id]);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('DoR failed');
+    expect(stateOf(root, id)).toBe('draft');
+  });
+
+  test('build claim creates worktree and takes writer lock', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const repo = path.join(root, 'repo');
+    fs.mkdirSync(repo, { recursive: true });
+    const init = Bun.spawnSync({ cmd: ['git', 'init', '-q'], cwd: repo, stdout: 'pipe', stderr: 'pipe' });
+    expect(init.exitCode).toBe(0);
+    const commit = Bun.spawnSync({
+      cmd: ['git', '-c', 'user.email=a@b', '-c', 'user.name=t', 'commit', '--allow-empty', '-qm', 'init'],
+      cwd: repo, stdout: 'pipe', stderr: 'pipe',
+    });
+    expect(commit.exitCode).toBe(0);
+    const id = `T-${todayIdDate()}-10`;
+    makeTask(root, id, { kind: 'build', repo, scope: ['scripts/**'], proof: ['echo ok'] });
+    expect(runTask(root, ['ready', id]).exit).toBe(0);
+    expect(runTask(root, ['claim', id]).exit).toBe(0);
+    const wt = fieldOf(root, id, 'worktree');
+    expect(wt).toContain('.town-worktrees');
+    expect(fs.existsSync(wt)).toBe(true);
+    expect(logOf(root, id).at(-1)?.worktree).toBe(wt);
+    expect(fs.existsSync(path.join(repo, 'temp', '.locks'))).toBe(false);
+  });
+
+  test('refuses at least five illegal transitions', () => {
+    const cases: Array<{ cmd: string; state: string }> = [
+      { cmd: 'claim', state: 'draft' },
+      { cmd: 'heartbeat', state: 'draft' },
+      { cmd: 'submit', state: 'draft' },
+      { cmd: 'verify', state: 'draft' },
+      { cmd: 'close', state: 'submitted' },
+      { cmd: 'reject', state: 'draft' },
+      { cmd: 'resume', state: 'draft' },
+      { cmd: 'ready', state: 'claimed' },
+    ];
+    const root = mkRoot();
+    roots.push(root);
+    cases.forEach((c, i) => {
+      const id = `T-${todayIdDate()}-${String(20 + i).padStart(2, '0')}`;
+      makeTask(root, id, { state: c.state });
+      const res = runTask(root, [c.cmd, id]);
+      expect(res.exit).toBe(1);
+      expect(res.err).toContain('Illegal transition');
+      expect(stateOf(root, id)).toBe(c.state);
+    });
+  });
+
+  test('archive moves old closed tasks to _archive and regenerates board', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-11`;
+    makeTask(root, id, { state: 'closed', logTs: '2020-01-02T00:00:00.000Z' });
+    const res = runTask(root, ['archive', '--older', '7d', '--json']);
+    expect(res.exit).toBe(0);
+    const dest = path.join(root, 'work', '_archive', '2020-01', id);
+    expect(fs.existsSync(path.join(dest, 'task.md'))).toBe(true);
+    expect(fs.existsSync(path.join(root, 'work', id))).toBe(false);
+    expect(fs.readFileSync(path.join(dest, 'task.md'), 'utf8')).toContain('state: archived');
+    const board = JSON.parse(fs.readFileSync(path.join(root, 'work', 'board.json'), 'utf8')) as unknown[];
+    expect(board).toHaveLength(0);
+    expect(JSON.parse(res.out).archived).toHaveLength(1);
+  });
+});
+
+describe('callback delivery injection', () => {
+  test('buildCallbackMessage follows pointer-only grammar', () => {
+    expect(buildCallbackMessage('DONE', 'T-261220-03', ['', 'work/T-261220-03/report.md']))
+      .toBe('DONE T-261220-03 work/T-261220-03/report.md');
+    expect(buildCallbackMessage('ASSIST', 'T-261220-03', ['scope', '', 'need write to scripts/lib/lock.ts']))
+      .toBe('ASSIST T-261220-03 scope: need write to scripts/lib/lock.ts');
+    const ask = buildCallbackMessage('ASK', 'T-261220-03', ['work/T-261220-03/task.md', '', 'x'.repeat(200)]);
+    expect(ask.length).toBe('ASK T-261220-03 work/T-261220-03/task.md: '.length + 120);
+  });
+
+  test('deliverCallback retries once then queues to outbox', () => {
+    const root = mkRoot();
+    roots.push(root);
+    const id = `T-${todayIdDate()}-12`;
+    makeTask(root, id);
+
+    const sends: string[][] = [];
+    const ok = deliverCallback({
+      root, id, message: 'DONE ' + id, bin: 'hc-fake', master: 't109',
+      send: (bin, args) => { sends.push([bin, ...args]); return { status: 0 }; },
+    });
+    expect(ok.ok).toBe(true);
+    expect(sends).toEqual([['hc-fake', 'send', 't109', `DONE ${id}`]]);
+    expect(outboxOf(root, id)).toBe('');
+
+    let calls = 0;
+    const failed = deliverCallback({
+      root, id, message: `ASSIST ${id} scope: blocked`, bin: 'hc-fake', master: 't109',
+      send: () => { calls++; return { status: 1 }; },
+    });
+    expect(calls).toBe(2);
+    expect(failed.ok).toBe(false);
+    expect(failed.warning).toContain('outbox.txt');
+    expect(outboxOf(root, id)).toContain(`ASSIST ${id} scope: blocked`);
+  });
+});
+
+// ── WP-1.4: Definition of Ready + failure codes ───────────────────────────
+
+describe('WP-1.4: Definition of Ready + failure codes', () => {
+  function dorTask(root: string, id: string, overrides: Partial<{
+    kind: string; proof: string[]; scope: string[]; project: string;
+    acceptance: string; openQuestions: string;
+  }> = {}): string {
+    const kind = overrides.kind ?? 'build';
+    const proof = overrides.proof ?? (kind === 'recon' ? [] : ['echo ok']);
+    const scope = overrides.scope ?? (kind === 'build' ? [] : ['scripts/**']);
+    const project = overrides.project ?? 'ai-town';
+    const acceptance = overrides.acceptance ?? '- proof[0] runs ok';
+    const openQuestions = overrides.openQuestions ?? '';
+    const content = [
+      '---',
+      `id: ${id}`,
+      'title: Dor test',
+      `project: ${project}`,
+      `kind: ${kind}`,
+      'role: builder',
+      `repo: ${root.replace(/\\/g, '/')}`,
+      'scope:',
+      ...(scope.length ? scope.map((s) => `  - ${s}`) : ['  []']),
+      'proof:',
+      ...(proof.length ? proof.map((c) => `  - ${JSON.stringify(c)}`) : ['  []']),
+      'budget:',
+      '  tier: fast',
+      'reuse: t9w',
+      'plan: inline',
+      'state: draft',
+      '---',
+      '',
+      '## Goal',
+      'x',
+      '',
+      '## Context',
+      '- none',
+      '',
+      '## Constraints',
+      '- none',
+      '',
+      '## Acceptance',
+      acceptance,
+      '',
+      ...(openQuestions ? ['## Open questions', '- ' + openQuestions, ''] : []),
+      '## Out of scope',
+      '- none',
+      '',
+    ].join('\n');
+    const dir = path.join(root, 'work', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'task.md'), content, 'utf8');
+    return dir;
+  }
+
+  test('ready rejects missing proof for non-recon', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-30`;
+    dorTask(root, id, { kind: 'docs', proof: [] });
+    const res = runTask(root, ['ready', id]);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('DoR failed');
+    expect(res.err).toContain('proof');
+    expect(stateOf(root, id)).toBe('draft');
+  });
+
+  test('ready rejects empty scope for build', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-31`;
+    dorTask(root, id, { kind: 'build', scope: [] });
+    const res = runTask(root, ['ready', id]);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('scope');
+    expect(stateOf(root, id)).toBe('draft');
+  });
+
+  test('ready rejects acceptance bullet not mapped to proof or manual', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-32`;
+    dorTask(root, id, { kind: 'build', acceptance: '- something unchecked' });
+    const res = runTask(root, ['ready', id]);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('acceptance');
+    expect(stateOf(root, id)).toBe('draft');
+  });
+
+  test('ready accepts manual acceptance without proof reference', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-33`;
+    dorTask(root, id, { kind: 'build', scope: ['scripts/**'], acceptance: '- manual: review screenshot' });
+    const res = runTask(root, ['ready', id]);
+    expect(res.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('ready');
+  });
+
+  test('ready rejects missing project', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-34`;
+    dorTask(root, id, { project: '' });
+    const res = runTask(root, ['ready', id]);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('project');
+    expect(stateOf(root, id)).toBe('draft');
+  });
+
+  test('ready rejects non-empty Open questions', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-35`;
+    dorTask(root, id, { openQuestions: 'why is this hard?' });
+    const res = runTask(root, ['ready', id]);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('Open questions');
+    expect(stateOf(root, id)).toBe('draft');
+  });
+
+  test('ready lists all violations at once', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-36`;
+    dorTask(root, id, {
+      kind: 'build', proof: ['echo ok'], scope: [], project: '',
+      acceptance: '- unchecked', openQuestions: 'why?',
+    });
+    const res = runTask(root, ['ready', id]);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('scope');
+    expect(res.err).toContain('project');
+    expect(res.err).toContain('acceptance');
+    expect(res.err).toContain('Open questions');
+    expect(stateOf(root, id)).toBe('draft');
+  });
+
+  test('block --code rejects codes outside failure enum', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-37`;
+    makeTask(root, id);
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, id]).exit).toBe(0);
+    const res = runTask(root, ['block', id, 'weird reason', '--code', 'not-a-code']);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('block --code must be one of');
+    expect(stateOf(root, id)).toBe('in_progress');
+  });
+
+  test('block --code accepts every failure code', { timeout: 30000 }, () => {
+    const root = mkRoot(); roots.push(root);
+    const codes = ['scope', 'permission', 'missing-context', 'ambiguous-spec',
+      'env-broken', 'test-flaky', 'tool-error', 'budget'];
+    codes.forEach((code, i) => {
+      const id = `T-${todayIdDate()}-${String(38 + i).padStart(2, '0')}`;
+      makeTask(root, id);
+      for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, id]).exit).toBe(0);
+      const res = runTask(root, ['block', id, 'r', '--code', code]);
+      expect(res.exit).toBe(0);
+      expect(stateOf(root, id)).toBe('blocked');
+    });
+  });
+
+  test('isFailureCode enum membership', () => {
+    expect(isFailureCode('scope')).toBe(true);
+    expect(isFailureCode('budget')).toBe(true);
+    expect(isFailureCode('nope')).toBe(false);
+    expect(isFailureCode('')).toBe(false);
+  });
+});
+
+// ── WP-1.6: fact ledger ───────────────────────────────────────────────────
+
+describe('WP-1.6: fact ledger', () => {
+  test('fact add -> ls round trip', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-40`;
+    makeTask(root, id);
+
+    const add = runTask(root, ['fact', 'add', id,
+      '--kind', 'decision', '--claim', 'use bun', '--evidence', 'read task-model.ts',
+      '--conf', 'high']);
+    expect(add.exit).toBe(0);
+    expect(add.out).toContain(`fact f1 added to ${id}`);
+
+    const ls = runTask(root, ['fact', 'ls', id]);
+    expect(ls.exit).toBe(0);
+    expect(ls.out).toContain('f1 decision high');
+    expect(ls.out).toContain('use bun');
+
+    // second fact id is f2
+    const add2 = runTask(root, ['fact', 'add', id,
+      '--kind', 'risk', '--claim', 'slow', '--evidence', 'no benchmarks']);
+    expect(add2.exit).toBe(0);
+    expect(add2.out).toContain('fact f2 added to');
+
+    const ls2 = runTask(root, ['fact', 'ls', id]);
+    expect(ls2.out).toContain('f1 ');
+    expect(ls2.out).toContain('f2 ');
+  });
+
+  test('fact ls filters by kind', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-41`;
+    makeTask(root, id);
+    runTask(root, ['fact', 'add', id, '--kind', 'decision', '--claim', 'c1', '--evidence', 'e1']);
+    runTask(root, ['fact', 'add', id, '--kind', 'risk', '--claim', 'c2', '--evidence', 'e2']);
+    const ls = runTask(root, ['fact', 'ls', id, '--kind', 'risk']);
+    expect(ls.exit).toBe(0);
+    expect(ls.out).toContain('c2');
+    expect(ls.out).not.toContain('c1');
+  });
+
+  test('fact ls --json', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-42`;
+    makeTask(root, id);
+    runTask(root, ['fact', 'add', id, '--kind', 'decision', '--claim', 'c1', '--evidence', 'e1']);
+    const res = runTask(root, ['fact', 'ls', id, '--json']);
+    expect(res.exit).toBe(0);
+    const body = JSON.parse(res.out);
+    expect(body.ok).toBe(true);
+    expect(body.count).toBe(1);
+    expect(body.facts[0].claim).toBe('c1');
+  });
+
+  test('fact add rejects empty evidence', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-43`;
+    makeTask(root, id);
+    const res = runTask(root, ['fact', 'add', id, '--kind', 'decision', '--claim', 'c', '--evidence', '']);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('fact');
+    expect(res.err).toContain('evidence');
+  });
+
+  test('fact add rejects invalid kind', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-44`;
+    makeTask(root, id);
+    const res = runTask(root, ['fact', 'add', id, '--kind', 'nonsense', '--claim', 'c', '--evidence', 'e']);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('kind');
+  });
+
+  test('fact add rejects invalid conf', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-45`;
+    makeTask(root, id);
+    const res = runTask(root, ['fact', 'add', id, '--kind', 'decision', '--claim', 'c', '--evidence', 'e', '--conf', 'ultra']);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('conf');
+  });
+
+  test('fact refute appends refutes kind with ref', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-46`;
+    makeTask(root, id);
+    runTask(root, ['fact', 'add', id, '--kind', 'decision', '--claim', 'c1', '--evidence', 'e1']);
+    const res = runTask(root, ['fact', 'refute', id, 'f1', '--claim', 'wrong', '--evidence', 'proof']);
+    expect(res.exit).toBe(0);
+    expect(res.out).toContain(`fact f2 refutes f1 on ${id}`);
+    const ls = runTask(root, ['fact', 'ls', id, '--kind', 'refutes']);
+    expect(ls.out).toContain('refutes');
+    expect(ls.out).toContain('wrong');
+  });
+
+  test('concurrent fact appends do not corrupt', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-47`;
+    makeTask(root, id);
+
+    const N = 8;
+    const procs = Array.from({ length: N }, (_, i) =>
+      Bun.spawnSync({
+        cmd: [process.execPath, 'scripts/cli/task.ts', 'fact', 'add', id,
+          '--kind', 'command', '--claim', `cmd-${i}`, '--evidence', `ev-${i}`, '--conf', 'med'],
+        cwd: path.resolve(import.meta.dir, '..'),
+        env: { ...process.env, TOWN_ROOT: root, NO_COLOR: '1' },
+        stdout: 'pipe', stderr: 'pipe',
+      }),
+    );
+    let ok = 0;
+    for (const p of procs) {
+      if (p.exitCode === 0) ok++;
+    }
+    expect(ok).toBe(N);
+
+    const facts = readFacts(root, id);
+    expect(facts.length).toBe(N);
+    const ids = facts.map((f) => f.id).sort();
+    expect(ids).toEqual(Array.from({ length: N }, (_, i) => `f${i + 1}`));
+    const claims = new Set(facts.map((f) => f.claim));
+    expect(claims.size).toBe(N);
+  });
+});
+
+// ── WP-1.7: context injection on claim ──────────────────────────────────────
+
+describe('WP-1.7: context injection on claim', () => {
+  test('claim creates work/<id>/context.md with sections in order', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-60`;
+    makeTask(root, id, { state: 'ready', kind: 'docs' });
+    expect(runTask(root, ['claim', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('claimed');
+
+    const ctx = fs.readFileSync(path.join(root, 'work', id, 'context.md'), 'utf8');
+    expect(ctx).toContain('# Task Context');
+    const p1 = ctx.indexOf('## Project Context');
+    const p2 = ctx.indexOf('## Facts');
+    const p3 = ctx.indexOf('## Glossary');
+    expect(p1).toBeGreaterThanOrEqual(0);
+    expect(p2).toBeGreaterThanOrEqual(0);
+    expect(p3).toBeGreaterThanOrEqual(0);
+    expect(p1 < p2 && p2 < p3).toBe(true);
+  });
+});

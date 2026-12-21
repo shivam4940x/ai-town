@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { normalizePathForCompare } from '../lib/common.js';
+import { parseMarkdownDoc, lintTaskDoc, type LintIssue } from '../lib/task-model.js';
 
 export interface BriefLintResult {
   ok: boolean;
@@ -11,10 +12,21 @@ export interface BriefLintResult {
   warnings: string[];
 }
 
+function lintIssuesToResult(issues: LintIssue[], filePath: string): BriefLintResult {
+  const errors = issues.map((i) => `${i.path}: ${i.message}`);
+  return { ok: issues.length === 0, filePath, errors, warnings: [] };
+}
+
 /** Validate a task brief before dispatching to a worker harness. */
 export function lintBriefContent(content: string, filePath = '<inline>'): BriefLintResult {
   const errors: string[] = [];
   const warnings: string[] = [];
+
+  // v2 task.md (front-matter id: T-YYYYMMDD-NN): delegate to task.ts lint rules.
+  if (/^---\s*\n/.test(content) && /id:\s*T-\d{6}-\d{2}(?:\.\d+)?/.test(content)) {
+    const issues = lintTaskDoc(parseMarkdownDoc(content), filePath);
+    return lintIssuesToResult(issues, filePath);
+  }
 
   if (!/^#\s+Task\b/m.test(content)) {
     errors.push('Missing "# Task <id>: <title>" header');

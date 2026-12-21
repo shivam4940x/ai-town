@@ -1,0 +1,965 @@
+#!/usr/bin/env bun
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { boxedTable, resolveTheme, table, type ColorMode } from '../lib/ascii-ui.js';
+import { getRootDir } from '../lib/common.js';
+import { appendEvent } from '../lib/event-log.js';
+import { withLock } from '../lib/state-store.js';
+import { createWorktree } from './worktree.js';
+import {
+  buildCallbackMessage,
+  deliverCallback,
+  findTransition,
+  getTaskDir,
+  getTaskLogPath,
+  getTaskPath,
+  getWorkDir,
+  lintReportFile,
+  lintTaskFile,
+  normalizeTaskIdDate,
+  parseMarkdownDoc,
+  readMarkdownDoc,
+  sameActor,
+  FAILURE_CODES,
+  isFailureCode,
+  writeTaskFrontmatter,
+  type LintIssue,
+  type ParsedMarkdownDoc,
+  type TaskFrontmatter,
+  type TaskIdentity,
+  type TaskState,
+  type TaskTransition,
+  type TransitionName,
+  buildFactIdentity,
+  readFacts,
+  appendFact,
+  validateFact,
+} from '../lib/task-model.js';
+
+interface CliOptions {
+  json: boolean;
+  table: boolean;
+  color: ColorMode;
+  title: string | undefined;
+  project: string | undefined;
+  kind: string | undefined;
+  role: string | undefined;
+  repo: string | undefined;
+  parent: string | undefined;
+  pane: string | undefined;
+  code: string | undefined;
+  master: string | undefined;
+  older: string | undefined;
+  claim: string | undefined;
+  evidence: string | undefined;
+  conf: string | undefined;
+}
+
+interface BoardRow {
+  id: string;
+  title: string;
+  project: string;
+  kind: string;
+  role: string;
+  state: string;
+  owner: string;
+  updated: string;
+}
+
+const TRANSITION_NAMES = new Set<TransitionName>([
+  'ready', 'claim', 'heartbeat', 'block', 'await-user', 'resume', 'submit',
+  'verify', 'close', 'reject', 'archive',
+]);
+
+function getFlag(argv: string[], name: string): string | undefined {
+  const i = argv.indexOf(name);
+  return i >= 0 && i + 1 < argv.length ? argv[i + 1] : undefined;
+}
+
+function parseOptions(argv: string[]): CliOptions {
+  return {
+    json: argv.includes('--json'),
+    table: argv.includes('--table'),
+    color: argv.includes('--plain') || argv.includes('--no-color') ? 'never' : argv.includes('--color') ? 'always' : 'auto',
+    title: getFlag(argv, '--title'),
+    project: getFlag(argv, '--project'),
+    kind: getFlag(argv, '--kind'),
+    role: getFlag(argv, '--role'),
+    repo: getFlag(argv, '--repo'),
+    parent: getFlag(argv, '--parent'),
+    pane: getFlag(argv, '--pane'),
+    code: getFlag(argv, '--code'),
+    master: getFlag(argv, '--master'),
+    older: getFlag(argv, '--older'),
+    claim: getFlag(argv, '--claim'),
+    evidence: getFlag(argv, '--evidence'),
+    conf: getFlag(argv, '--conf'),
+  };
+}
+
+const FLAG_NAMES = new Set([
+  '--json', '--table', '--plain', '--no-color', '--color',
+  '--title', '--project', '--kind', '--role', '--repo', '--parent',
+  '--pane', '--code', '--master', '--older', '--claim', '--evidence', '--conf',
+]);
+
+function collectPositionals(argv: string[], options: CliOptions): string[] {
+  const values = new Set(
+    [options.title, options.project, options.kind, options.role, options.repo,
+      options.parent, options.pane, options.code, options.master, options.older]
+      .filter((v): v is string => typeof v === 'string'),
+  );
+  return argv.slice(1).filter((a) => !FLAG_NAMES.has(a) && !values.has(a));
+}
+
+function printHelp(): void {
+  console.log(`Usage: bun scripts/cli/task.ts <command> [args] [options]
+
+Commands:
+  new --title <t> --project <p> --kind <k> --role <r> --repo <abs-path> [--parent <id>]
+  lint <id|path>
+  board [--table|--json]
+  ready <id>
+  claim <id> [--pane <pane>] [--master <pane>]
+  heartbeat <id> [--pane <pane>]
+  block <id> "<reason>" --code <code> [--pane <pane>]
+  await-user <id> "<question>" [--pane <pane>]
+  resume <id> [--pane <pane>]
+  submit <id> [--pane <pane>]
+  verify <id> [--pane <pane>]
+  close <id> [--pane <pane>]
+  reject <id> "<why>" [--pane <pane>]
+  archive [--older 7d]
+  fact add <id> --kind <k> --claim <c> --evidence <e> [--conf high|med|low] [--pane <pane>]
+  fact ls <id> [--kind <k>] [--json]
+  fact refute <id> <fid> --claim <c> --evidence <e> [--conf high|med|low] [--pane <pane>]
+
+Options:
+  --json      Machine-readable output
+  --table     ASCII table output
+  --plain     No ANSI color
+`);
+}
+
+function fail(message: string): never {
+  console.error(message);
+  process.exit(1);
+}
+
+function ensureDir(dir: string): void {
+  fs.mkdirSync(dir, { recursive: true });
+}
+
+function normalizeIdInput(input: string): string {
+  return input.replace(/\\/g, '/').replace(/\/task\.md$/i, '').replace(/\/$/, '').split('/').pop() || input;
+}
+
+function resolveTaskFile(root: string, idOrPath: string): string {
+  if (idOrPath.endsWith('.md')) {
+    const abs = path.isAbsolute(idOrPath) ? idOrPath : path.resolve(root, idOrPath);
+    if (!fs.existsSync(abs)) fail(`Task file not found: ${abs}`);
+    return abs;
+  }
+  const id = normalizeIdInput(idOrPath);
+  const p = getTaskPath(root, id);
+  if (fs.existsSync(p)) return p;
+  fail(`Task not found: ${id} (${p})`);
+}
+
+function listExistingTaskIds(root: string): Set<string> {
+  const ids = new Set<string>();
+  const addMatches = (name: string) => {
+    const base = name.replace(/\.md$/i, '');
+    ids.add(base);
+    // Capture full v2 ids (T-YYMMDD-NN or T-YYMMDD-NN.N) wherever they appear.
+    const re = /T-\d{6}-\d{2}(?:\.\d+)?/g;
+    for (const m of base.matchAll(re)) ids.add(m[0]);
+    // v1 numeric ids like "006-..." / "006"
+    const num = /^(\d{1,6})(?:[-_.]|$)/.exec(base);
+    if (num) ids.add(num[1]!);
+  };
+
+  const workDir = getWorkDir(root);
+  if (fs.existsSync(workDir)) {
+    for (const ent of fs.readdirSync(workDir, { withFileTypes: true })) {
+      if (!ent.isDirectory()) continue;
+      addMatches(ent.name);
+      const taskPath = path.join(workDir, ent.name, 'task.md');
+      if (fs.existsSync(taskPath)) {
+        try {
+          const doc = readMarkdownDoc<TaskFrontmatter>(taskPath);
+          if (typeof doc.frontmatter.id === 'string' && doc.frontmatter.id) addMatches(doc.frontmatter.id);
+        } catch {
+          // ignore unreadable task files during allocation scan
+        }
+      }
+    }
+  }
+
+  // v1 collision guard: scan temp/tasks (files and dirs)
+  const tempTasks = path.join(root, 'temp', 'tasks');
+  const scan = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) {
+        addMatches(ent.name);
+        scan(full);
+      } else if (ent.isFile()) {
+        addMatches(ent.name);
+      }
+    }
+  };
+  scan(tempTasks);
+  return ids;
+}
+
+function allocateTaskId(root: string, now = new Date()): string {
+  return withLock(root, 'task-id', () => {
+    const date = normalizeTaskIdDate(now);
+    const used = listExistingTaskIds(root);
+    let max = 0;
+    const re = new RegExp(`^T-${date}-(\\d{2})(?:\\.\\d+)?$`);
+    for (const id of used) {
+      const m = re.exec(id);
+      if (m) max = Math.max(max, Number(m[1]));
+    }
+    // also guard against exact collisions by bumping
+    let n = max + 1;
+    while (true) {
+      const candidate = `T-${date}-${String(n).padStart(2, '0')}`;
+      if (!used.has(candidate) && !fs.existsSync(getTaskDir(root, candidate))) return candidate;
+      n++;
+      if (n > 999) fail(`No available task id for date ${date}`);
+    }
+  });
+}
+
+function yamlQuote(value: string): string {
+  if (/^[A-Za-z0-9_./:@#\\-]+$/.test(value)) return value;
+  return JSON.stringify(value);
+}
+
+function renderTaskTemplate(opts: {
+  id: string;
+  title: string;
+  project: string;
+  kind: string;
+  role: string;
+  repo: string;
+  parent: string | undefined;
+}): string {
+  const parent = opts.parent ? yamlQuote(opts.parent) : 'null';
+  const scope = opts.kind === 'build' ? '  - <path-or-glob>' : '[]';
+  const proof = opts.kind === 'recon' ? '[]' : '  - <command>';
+  return `---
+id: ${opts.id}
+title: ${yamlQuote(opts.title)}
+project: ${yamlQuote(opts.project)}
+kind: ${opts.kind}
+role: ${opts.role}
+repo: ${yamlQuote(opts.repo)}
+scope:
+${scope === '[]' ? '  []' : scope}
+proof:
+${proof === '[]' ? '  []' : proof}
+budget:
+  tier: medium
+  max_turns: 20
+parent: ${parent}
+skills: []
+reuse: <pane-or-spawn-reason>
+plan: inline
+state: draft
+---
+
+## Goal
+${opts.title}
+
+## Context
+- Intent/Spec/Plan: <link>
+- Files: <paths>
+- Prior tasks: <ids>
+
+## Constraints
+- Stay within declared scope.
+- Do not touch node_modules/, .git/, graphify-out/.
+
+## Acceptance
+- <checkable bullet mapped to proof>
+
+## Out of scope
+- <explicit exclusion>
+`;
+}
+
+function cmdNew(root: string, options: CliOptions): void {
+  const title = options.title?.trim();
+  const project = options.project?.trim();
+  const kind = options.kind?.trim();
+  const role = options.role?.trim();
+  const repo = options.repo?.trim();
+  const parent = options.parent?.trim();
+  if (!title || !project || !kind || !role || !repo) {
+    fail('task new requires --title --project --kind --role --repo');
+  }
+  const allowedKinds = new Set(['recon', 'build', 'review', 'ops', 'graph-refresh', 'docs']);
+  const allowedRoles = new Set(['master', 'builder', 'scout', 'reviewer', 'ops', 'co-lead']);
+  if (!allowedKinds.has(kind)) fail(`Invalid --kind: ${kind}`);
+  if (!allowedRoles.has(role)) fail(`Invalid --role: ${role}`);
+  if (!path.isAbsolute(repo)) fail(`--repo must be an absolute path: ${repo}`);
+  if (parent && !/^T-\d{6}-\d{2}(?:\.\d+)?$/.test(parent)) fail(`Invalid --parent: ${parent}`);
+
+  const id = allocateTaskId(root);
+  const dir = getTaskDir(root, id);
+  const taskPath = getTaskPath(root, id);
+  ensureDir(dir);
+  if (fs.existsSync(taskPath)) fail(`Task already exists: ${taskPath}`);
+
+  const content = renderTaskTemplate({ id, title, project, kind, role, repo, parent });
+  fs.writeFileSync(taskPath, content, 'utf8');
+
+  const ts = new Date().toISOString();
+  const logEntry = { ts, from: null, to: 'draft', by: 'task-cli', command: 'new' };
+  fs.appendFileSync(getTaskLogPath(root, id), JSON.stringify(logEntry) + '\n', 'utf8');
+  appendEvent(root, {
+    type: 'task.new',
+    actor: 'task-cli',
+    state: 'ok',
+    detail: `Created ${id} (${kind}/${role})`,
+    source: 'task',
+    meta: { id, project, kind, role, repo, parent: parent ?? null, path: path.relative(root, taskPath) },
+  });
+
+  const rel = path.relative(root, taskPath).replace(/\\/g, '/');
+  if (options.json) {
+    console.log(JSON.stringify({ ok: true, id, path: rel, state: 'draft' }, null, 2));
+  } else {
+    console.log(`${id} ${rel}`);
+  }
+}
+
+function formatIssues(issues: LintIssue[]): string {
+  return issues.map((i) => `- ${i.path}: ${i.message}`).join('\n');
+}
+
+function cmdLint(root: string, target: string | undefined, options: CliOptions): void {
+  if (!target) fail('task lint requires <id|path>');
+  const file = resolveTaskFile(root, target);
+  const issues = lintTaskFile(file);
+  const ok = issues.length === 0;
+  const rel = path.relative(root, file).replace(/\\/g, '/');
+  if (options.json) {
+    console.log(JSON.stringify({ ok, path: rel, issues }, null, 2));
+  } else if (ok) {
+    console.log(`OK ${rel}`);
+  } else {
+    console.error(`FAIL ${rel}\n${formatIssues(issues)}`);
+  }
+  process.exit(ok ? 0 : 2);
+}
+
+function readLastLogEntry(logPath: string): Record<string, unknown> | null {
+  if (!fs.existsSync(logPath)) return null;
+  try {
+    const lines = fs.readFileSync(logPath, 'utf8').split(/\r?\n/).filter(Boolean);
+    if (lines.length === 0) return null;
+    return JSON.parse(lines[lines.length - 1]!) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+function collectBoard(root: string): BoardRow[] {
+  const workDir = getWorkDir(root);
+  if (!fs.existsSync(workDir)) return [];
+  const rows: BoardRow[] = [];
+  for (const ent of fs.readdirSync(workDir, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    const taskPath = path.join(workDir, ent.name, 'task.md');
+    if (!fs.existsSync(taskPath)) continue;
+    try {
+      const doc = readMarkdownDoc<TaskFrontmatter>(taskPath);
+      const fm = doc.frontmatter;
+      const last = readLastLogEntry(path.join(workDir, ent.name, 'log.jsonl'));
+      const updated = (typeof last?.ts === 'string' && last.ts) || fs.statSync(taskPath).mtime.toISOString();
+      rows.push({
+        id: typeof fm.id === 'string' ? fm.id : ent.name,
+        title: typeof fm.title === 'string' ? fm.title : '',
+        project: typeof fm.project === 'string' ? fm.project : '',
+        kind: typeof fm.kind === 'string' ? fm.kind : '',
+        role: typeof fm.role === 'string' ? fm.role : '',
+        state: typeof fm.state === 'string' ? fm.state : 'unknown',
+        owner: typeof fm.owner === 'string' ? fm.owner : typeof fm.reuse === 'string' ? fm.reuse : '',
+        updated,
+      });
+    } catch {
+      rows.push({
+        id: ent.name,
+        title: '(unreadable task.md)',
+        project: '',
+        kind: '',
+        role: '',
+        state: 'error',
+        owner: '',
+        updated: fs.statSync(taskPath).mtime.toISOString(),
+      });
+    }
+  }
+  rows.sort((a, b) => a.id.localeCompare(b.id));
+  return rows;
+}
+
+function writeBoardJson(root: string, rows: BoardRow[]): string {
+  const outPath = path.join(getWorkDir(root), 'board.json');
+  ensureDir(path.dirname(outPath));
+  fs.writeFileSync(outPath, JSON.stringify(rows, null, 2) + '\n', 'utf8');
+  return outPath;
+}
+
+function renderBoardTable(rows: BoardRow[], options: CliOptions): string {
+  const theme = resolveTheme();
+  const headers = ['ID', 'State', 'Kind', 'Role', 'Title', 'Owner'];
+  const body = rows.map((r) => [r.id, r.state, r.kind, r.role, r.title, r.owner]);
+  const width = Math.max(60, Math.min(process.stdout?.columns ?? 100, 140));
+  return boxedTable('Town Board', headers, body, {
+    theme,
+    color: options.color,
+    width,
+  });
+}
+
+function cmdBoard(root: string, options: CliOptions): void {
+  const rows = collectBoard(root);
+  const outPath = writeBoardJson(root, rows);
+  if (options.json) {
+    console.log(JSON.stringify({ ok: true, path: path.relative(root, outPath).replace(/\\/g, '/'), count: rows.length, rows }, null, 2));
+    return;
+  }
+  console.log(renderBoardTable(rows, options));
+  console.log(`board: ${path.relative(root, outPath).replace(/\\/g, '/')}`);
+}
+
+// ── State machine transitions ────────────────────────────────────────────────
+
+interface TransitionRun {
+  root: string;
+  id: string;
+  dir: string;
+  taskPath: string;
+  name: TransitionName;
+  transition: TaskTransition;
+  doc: ParsedMarkdownDoc<TaskFrontmatter>;
+  fm: TaskFrontmatter;
+  state: TaskState;
+  to: TaskState;
+  identity: TaskIdentity;
+  positionals: string[];
+  options: CliOptions;
+  patch: Record<string, unknown>;
+  extras: Record<string, unknown>;
+}
+
+/** Worker commands reuse work/<id>/.session; verifier commands get a fresh process id. */
+function resolveIdentity(
+  argv: string[],
+  root: string,
+  id: string,
+  fm: TaskFrontmatter,
+  reuseStored: boolean,
+): TaskIdentity {
+  const pane = getFlag(argv, '--pane') || process.env.HC_TERMINAL_ID
+    || (typeof fm.reuse === 'string' ? fm.reuse : 'local');
+  const harness = process.env.HC_HARNESS || process.env.TOWN_HARNESS || 'opencode';
+  let session = process.env.CLAUDE_SESSION_ID || process.env.OPENCODE_SESSION_ID || process.env.HC_SESSION_ID;
+  if (!session && reuseStored) {
+    const file = path.join(getTaskDir(root, id), '.session');
+    if (fs.existsSync(file)) session = fs.readFileSync(file, 'utf8').trim();
+  }
+  if (!session) {
+    // shortcut: process-local session id; verifiers should pass a harness env id.
+    session = `${process.pid}-${Date.now().toString(36)}`;
+    if (reuseStored) fs.writeFileSync(path.join(getTaskDir(root, id), '.session'), session, 'utf8');
+  }
+  return { harness, pane, session, raw: `${harness}@${pane}#${session}` };
+}
+
+function countRejects(dir: string): number {
+  const logPath = path.join(dir, 'log.jsonl');
+  if (!fs.existsSync(logPath)) return 0;
+  let count = 0;
+  for (const line of fs.readFileSync(logPath, 'utf8').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    try {
+      const entry = JSON.parse(line) as Record<string, unknown>;
+      if (entry.command === 'reject' || entry.to === 'rejected') count++;
+    } catch {
+      // ignore corrupt line
+    }
+  }
+  return count;
+}
+
+function runGuards(run: TransitionRun): void {
+  for (const guard of run.transition.guards) {
+    switch (guard) {
+      case 'dor': {
+        const issues = lintTaskFile(run.taskPath);
+        if (issues.length) fail(`DoR failed for ${run.id}: ${formatIssues(issues)}`);
+        break;
+      }
+      case 'worktree': {
+        if (run.fm.kind === 'build') {
+          const wt = createWorktree(run.fm.repo, { id: run.id, role: run.fm.role });
+          withLock(run.root, `wt-${wt.worktreePath}`, () => true);
+          run.patch.worktree = wt.worktreePath;
+          run.extras.worktree = wt.worktreePath;
+        }
+        break;
+      }
+      case 'report-lint': {
+        const report = path.join(run.dir, 'report.md');
+        if (!fs.existsSync(report)) fail(`submit requires report.md: ${report}`);
+        const issues = lintReportFile(report);
+        if (issues.length) fail(`report.md lint failed: ${formatIssues(issues)}`);
+        const doc = readMarkdownDoc<TaskFrontmatter>(report);
+        if (doc.frontmatter.id !== run.id) fail(`report.md id mismatch: expected ${run.id}`);
+        break;
+      }
+      case 'not-self': {
+        const owner = run.fm.owner;
+        if (typeof owner === 'string' && sameActor(owner, run.identity.raw)) {
+          fail(`Self-verify refused: ${run.identity.raw} is author ${owner}`);
+        }
+        const verifyPath = path.join(run.dir, 'verify.md');
+        if (fs.existsSync(verifyPath) && typeof owner === 'string') {
+          const verifier = readMarkdownDoc<TaskFrontmatter>(verifyPath).frontmatter.verifier;
+          if (typeof verifier === 'string' && sameActor(verifier, owner)) {
+            fail(`Self-verify refused: verify.md verifier ${verifier} is author ${owner}`);
+          }
+        }
+        break;
+      }
+      case 'verify-pass': {
+        const verifyPath = path.join(run.dir, 'verify.md');
+        if (!fs.existsSync(verifyPath)) fail(`close requires verify.md: ${verifyPath}`);
+        const verdict = readMarkdownDoc<TaskFrontmatter>(verifyPath).frontmatter.verdict;
+        if (verdict !== 'pass') fail(`verify.md verdict must be pass (got ${String(verdict)})`);
+        break;
+      }
+      case 'proof-rerun': {
+        const proof = Array.isArray(run.fm.proof) ? run.fm.proof.filter((c): c is string => typeof c === 'string') : [];
+        if (proof.length === 0) break;
+        const cwd = typeof run.fm.worktree === 'string' && fs.existsSync(run.fm.worktree)
+          ? run.fm.worktree
+          : run.fm.repo;
+        const shell = process.platform === 'win32' ? 'cmd' : 'sh';
+        const shellArgs = (cmd: string) => (process.platform === 'win32' ? ['/c', cmd] : ['-c', cmd]);
+        const results = proof.map((cmd) => {
+          const res = spawnSync(shell, shellArgs(cmd), { cwd, encoding: 'utf8', stdio: 'pipe' });
+          return { cmd, exit: res.status ?? 1 };
+        });
+        fs.writeFileSync(
+          path.join(run.dir, 'proof.jsonl'),
+          results.map((r) => JSON.stringify(r)).join('\n') + '\n',
+          'utf8',
+        );
+        run.extras.proof = results;
+        const failed = results.filter((r) => r.exit !== 0);
+        if (failed.length) {
+          fail(`proof re-run failed: ${failed.map((r) => `${r.cmd} -> ${r.exit}`).join(', ')}`);
+        }
+        break;
+      }
+      case 'loop-limit': {
+        const rejects = countRejects(run.dir);
+        if (rejects >= 2) fail(`Max rejection loops (2) reached for ${run.id}; escalate to human`);
+        break;
+      }
+      case 'older':
+        break; // archive range checked by cmdArchive
+    }
+  }
+}
+
+function callbackMessage(run: TransitionRun): string | null {
+  const id = run.id;
+  const reasonOrWhy = run.positionals.slice(1).join(' ');
+  switch (run.transition.verb) {
+    case 'CLAIM':
+      return buildCallbackMessage('CLAIM', id, [run.identity.pane, `work/${id}/task.md`]);
+    case 'DONE':
+      return buildCallbackMessage('DONE', id, ['', `work/${id}/report.md`]);
+    case 'ASSIST':
+      return buildCallbackMessage('ASSIST', id, [run.options.code || 'scope', '', reasonOrWhy]);
+    case 'ASK':
+      return buildCallbackMessage('ASK', id, [`work/${id}/task.md`, '', reasonOrWhy]);
+    case 'CLOSE':
+      return buildCallbackMessage('CLOSE', id, ['pass', `work/${id}/verify.md`]);
+    case 'VERIFY':
+      return buildCallbackMessage('VERIFY', id, ['reject', `work/${id}/verify.md`]);
+    default:
+      return null;
+  }
+}
+
+function cmdTransition(
+  root: string,
+  name: TransitionName,
+  idOrPath: string | undefined,
+  positionals: string[],
+  options: CliOptions,
+  argv: string[],
+): void {
+  if (!idOrPath) fail(`task ${name} requires <id>`);
+  const taskPath = resolveTaskFile(root, idOrPath);
+  const dir = path.dirname(taskPath);
+  const doc = readMarkdownDoc<TaskFrontmatter>(taskPath);
+  const fm = doc.frontmatter;
+  const id = typeof fm.id === 'string' && fm.id ? fm.id : normalizeIdInput(idOrPath);
+  const state = (typeof fm.state === 'string' ? fm.state : 'draft') as TaskState;
+  const transition = findTransition(name, state);
+  if (!transition) fail(`Illegal transition: ${name} from ${state} (${id})`);
+
+  const verifierCommand = name === 'verify' || name === 'close' || name === 'reject';
+  const identity = resolveIdentity(argv, root, id, fm, !verifierCommand);
+  const patch: Record<string, unknown> = {};
+  const extras: Record<string, unknown> = {};
+  const run: TransitionRun = {
+    root, id, dir, taskPath, name, transition, doc, fm, state,
+    to: transition.to === '@previous'
+      ? ((typeof fm.awaiting_from === 'string' ? fm.awaiting_from : 'in_progress') as TaskState)
+      : transition.to,
+    identity, positionals, options, patch, extras,
+  };
+
+  if (name === 'await-user') {
+    if (!positionals.slice(1).join(' ').trim()) fail('await-user requires a question');
+    patch.awaiting_from = state;
+  }
+  if (name === 'resume' && state === 'awaiting_user') patch.awaiting_from = undefined;
+  if (name === 'claim') patch.owner = identity.raw;
+  if (name === 'block') {
+    const code = options.code?.trim();
+    if (!code) fail('block requires --code');
+    if (!isFailureCode(code)) fail(`block --code must be one of ${[...FAILURE_CODES].join('|')}`);
+    extras.code = code;
+    extras.reason = positionals.slice(1).join(' ');
+  }
+  if (name === 'reject') extras.reason = positionals.slice(1).join(' ');
+
+  runGuards(run);
+  patch.state = run.to;
+  const updated = writeTaskFrontmatter(taskPath, patch);
+
+  if (name === 'claim') {
+    writeTaskContext(root, id, fm, doc.body);
+  }
+
+  const logEntry = {
+    ts: new Date().toISOString(),
+    from: state,
+    to: run.to,
+    by: identity.raw,
+    command: name,
+    ...extras,
+  };
+  fs.appendFileSync(getTaskLogPath(root, id), JSON.stringify(logEntry) + '\n', 'utf8');
+  writeBoardJson(root, collectBoard(root));
+  appendEvent(root, {
+    type: `task.${name}`,
+    actor: identity.raw,
+    state: 'ok',
+    detail: `${id} ${state} -> ${run.to}`,
+    source: 'task',
+    meta: { id, from: state, to: run.to, command: name },
+  });
+
+  let callback: { ok: boolean; warning?: string } | null = null;
+  if (transition.effects.includes('callback')) {
+    const message = callbackMessage(run);
+    if (message) {
+      const master = options.master || process.env.HC_MASTER_PANE
+        || (typeof fm.master_pane === 'string' ? fm.master_pane : 'master');
+      callback = deliverCallback({
+        root, id, message,
+        bin: process.env.TOWN_HC_BIN || 'hc',
+        master,
+      });
+      if (callback.warning) console.warn(`task: ${callback.warning}`);
+    }
+  }
+
+  const fmOut = updated.frontmatter;
+  if (options.json) {
+    console.log(JSON.stringify({
+      ok: true,
+      id,
+      command: name,
+      from: state,
+      to: run.to,
+      state: fmOut.state,
+      owner: typeof fmOut.owner === 'string' ? fmOut.owner : null,
+      callback,
+    }, null, 2));
+  } else {
+    console.log(`${id} ${state} -> ${run.to}`);
+  }
+}
+
+function parseOlder(raw: string | undefined): number {
+  const value = (raw || '7d').trim();
+  const match = /^(\d+)([smhd])?$/.exec(value);
+  if (!match) fail(`Invalid --older: ${value}`);
+  const multipliers: Record<string, number> = { s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+  return Number(match[1]) * (multipliers[match[2] || 'd'] || 86_400_000);
+}
+
+function cmdArchive(root: string, options: CliOptions): void {
+  const olderMs = parseOlder(options.older);
+  const workDir = getWorkDir(root);
+  if (!fs.existsSync(workDir)) {
+    if (options.json) console.log(JSON.stringify({ ok: true, archived: [] }, null, 2));
+    else console.log('archive: 0 task(s)');
+    return;
+  }
+  const now = Date.now();
+  const archived: string[] = [];
+  for (const ent of fs.readdirSync(workDir, { withFileTypes: true })) {
+    if (!ent.isDirectory() || ent.name === '_archive' || ent.name.startsWith('.')) continue;
+    const taskPath = path.join(workDir, ent.name, 'task.md');
+    if (!fs.existsSync(taskPath)) continue;
+    try {
+      const doc = readMarkdownDoc<TaskFrontmatter>(taskPath);
+      if (doc.frontmatter.state !== 'closed') continue;
+      const last = readLastLogEntry(path.join(workDir, ent.name, 'log.jsonl'));
+      const ts = typeof last?.ts === 'string' ? last.ts : fs.statSync(taskPath).mtime.toISOString();
+      const age = now - Date.parse(ts);
+      if (!Number.isFinite(age) || age <= olderMs) continue;
+
+      const id = typeof doc.frontmatter.id === 'string' && doc.frontmatter.id ? doc.frontmatter.id : ent.name;
+      fs.appendFileSync(
+        path.join(workDir, ent.name, 'log.jsonl'),
+        JSON.stringify({
+          ts: new Date().toISOString(), from: 'closed', to: 'archived',
+          by: 'task-cli', command: 'archive',
+        }) + '\n',
+        'utf8',
+      );
+      writeTaskFrontmatter(taskPath, { state: 'archived' });
+      const month = ts.slice(0, 7);
+      const dest = path.join(workDir, '_archive', month, ent.name);
+      ensureDir(path.dirname(dest));
+      fs.renameSync(path.join(workDir, ent.name), dest);
+      appendEvent(root, {
+        type: 'task.archive',
+        actor: 'task-cli',
+        state: 'ok',
+        detail: `${id} closed -> archived`,
+        source: 'task',
+        meta: { id, from: 'closed', to: 'archived', command: 'archive' },
+      });
+      archived.push(path.relative(root, dest).replace(/\\/g, '/'));
+    } catch (err) {
+      console.warn(`archive: skipped ${ent.name}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  writeBoardJson(root, collectBoard(root));
+  if (options.json) console.log(JSON.stringify({ ok: true, archived }, null, 2));
+  else if (archived.length) for (const p of archived) console.log(`archived ${p}`);
+  else console.log('archive: 0 task(s)');
+}
+
+function requireTask(root: string, id: string): void {
+  if (!fs.existsSync(getTaskPath(root, id))) fail(`Task not found: ${id}`);
+}
+
+function tierMaxChars(tier: string | undefined): number {
+  switch (tier) {
+    case 'fast': return 8000;
+    case 'high': return 40000;
+    default: return 20000;
+  }
+}
+
+function glossaryTerms(root: string, body: string): string[] {
+  const p = path.join(root, 'town', 'glossary.md');
+  if (!fs.existsSync(p)) return [];
+  let text: string;
+  try { text = fs.readFileSync(p, 'utf8'); } catch { return []; }
+  const lowerBody = body.toLowerCase();
+  return text.split(/\r?\n/)
+    .map((l) => l.trim().replace(/^[-*]\s*/, '').replace(/\*\*/g, '').trim())
+    .filter((t) => t.length >= 3 && lowerBody.includes(t.toLowerCase()));
+}
+
+/** WP-1.7: write work/<id>/context.md on claim — project context -> facts -> glossary. */
+function writeTaskContext(root: string, id: string, fm: TaskFrontmatter, body: string): void {
+  const project = typeof fm.project === 'string' ? fm.project : '';
+  const maxChars = tierMaxChars((fm.budget as unknown as Record<string, unknown> | undefined)?.tier as string | undefined);
+  const dir = getTaskDir(root, id);
+
+  let contextMd = '';
+  let unverified = false;
+  try {
+    const res = spawnSync(process.execPath, [
+      path.join(root, 'scripts', 'cli', 'project-context.ts'),
+      '--project', project,
+      '--strict-freshness',
+      '--max-chars', String(maxChars),
+      '--dedupe-task', id,
+      '--json',
+    ], { cwd: root, encoding: 'utf8', stdio: 'pipe', env: { ...process.env, NO_COLOR: '1' } });
+    if (res.status === 2) unverified = true;
+    let parsed: { markdown?: string } = {};
+    try { parsed = res.stdout ? JSON.parse(res.stdout) : {}; } catch {}
+    contextMd = typeof parsed.markdown === 'string' ? parsed.markdown : '';
+  } catch {
+    contextMd = `# Project Context: ${project}\n\n> Project context unavailable.\n`;
+    unverified = true;
+  }
+
+  const facts = readFacts(root, id);
+  const factsMd = facts.length
+    ? facts.map((f) => `- ${f.id} ${f.kind} ${f.conf} ${f.at}  ${f.claim}`).join('\n')
+    : '_No facts._';
+
+  const terms = glossaryTerms(root, body);
+  const glossaryMd = terms.length
+    ? terms.map((t) => `- ${t}`).join('\n')
+    : '_No glossary terms matched._';
+
+  const unverifiedBanner = unverified
+    ? '\n## Unverified\n> Some project context files failed strict freshness; treat as unverified.\n'
+    : '';
+
+  const content = [
+    '# Task Context',
+    '',
+    '## Project Context',
+    '',
+    contextMd,
+    '',
+    '## Facts',
+    '',
+    factsMd,
+    '',
+    '## Glossary',
+    '',
+    glossaryMd,
+    unverifiedBanner,
+  ].join('\n');
+
+  fs.writeFileSync(path.join(dir, 'context.md'), content, 'utf8');
+}
+
+function cmdFact(root: string, positionals: string[], options: CliOptions): void {
+  const sub = positionals[0];
+  if (!sub) fail('fact requires <add|ls|refute>');
+  const pane = options.pane;
+
+  if (sub === 'add') {
+    const id = positionals[1];
+    if (!id) fail('fact add <id> --kind <k> --claim <c> --evidence <e>');
+    requireTask(root, id);
+    const kind = options.kind;
+    const claim = options.claim;
+    const evidence = options.evidence;
+    if (!kind || !claim || evidence === undefined) fail('fact add requires --kind, --claim and --evidence');
+    const identity = buildFactIdentity(root, id, pane);
+    const entry = appendFact(root, id, {
+      by: identity.raw, kind: kind as any, claim, evidence,
+      conf: (options.conf as any) ?? 'low',
+    });
+    if (options.json) console.log(JSON.stringify({ ok: true, id, fact: entry }, null, 2));
+    else console.log(`fact ${entry.id} added to ${id}`);
+    return;
+  }
+
+  if (sub === 'ls') {
+    const id = positionals[1];
+    if (!id) fail('fact ls <id>');
+    const facts = readFacts(root, id);
+    const filtered = options.kind ? facts.filter((f) => f.kind === options.kind) : facts;
+    if (options.json) {
+      console.log(JSON.stringify({ ok: true, id, count: filtered.length, facts: filtered }, null, 2));
+    } else {
+      for (const f of filtered) console.log(`${f.id} ${f.kind} ${f.conf} ${f.at}  ${f.claim}`);
+      if (!filtered.length) console.log(`(no facts for ${id})`);
+    }
+    return;
+  }
+
+  if (sub === 'refute') {
+    const id = positionals[1];
+    const fid = positionals[2];
+    if (!id || !fid) fail('fact refute <id> <fid> --claim <c> --evidence <e>');
+    requireTask(root, id);
+    const claim = options.claim;
+    const evidence = options.evidence;
+    if (!claim || evidence === undefined) fail('fact refute requires --claim and --evidence');
+    const identity = buildFactIdentity(root, id, pane);
+    const entry = appendFact(root, id, {
+      by: identity.raw, kind: 'refutes', claim, evidence,
+      conf: (options.conf as any) ?? 'low', ref: fid,
+    });
+    if (options.json) console.log(JSON.stringify({ ok: true, id, fact: entry }, null, 2));
+    else console.log(`fact ${entry.id} refutes ${fid} on ${id}`);
+    return;
+  }
+
+  fail(`Unknown fact subcommand: ${sub}`);
+}
+
+function main(): void {
+  const root = process.env.TOWN_ROOT ? path.resolve(process.env.TOWN_ROOT) : getRootDir(import.meta.url);
+  const argv = process.argv.slice(2);
+  const command = argv[0];
+  const options = parseOptions(argv);
+  const positionals = collectPositionals(argv, options);
+  const positional = positionals[0];
+
+  if (!command || command === '--help' || command === '-h' || command === 'help') {
+    printHelp();
+    return;
+  }
+
+  if (command === 'new') {
+    cmdNew(root, options);
+    return;
+  }
+  if (command === 'lint') {
+    cmdLint(root, positional, options);
+    return;
+  }
+  if (command === 'board') {
+    cmdBoard(root, options);
+    return;
+  }
+  if (command === 'archive') {
+    cmdArchive(root, options);
+    return;
+  }
+  if (command === 'fact') {
+    cmdFact(root, positionals, options);
+    return;
+  }
+  if (TRANSITION_NAMES.has(command as TransitionName)) {
+    cmdTransition(root, command as TransitionName, positional, positionals, options, argv);
+    return;
+  }
+  fail(`Unknown command: ${command}`);
+}
+
+const entry = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const self = fileURLToPath(import.meta.url);
+if (entry === self) {
+  try {
+    main();
+  } catch (err) {
+    console.error(`task: ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  }
+}

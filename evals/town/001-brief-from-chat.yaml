@@ -1,0 +1,10 @@
+id: 001-brief-from-chat
+role: master
+input:
+  type: user_message
+  text: "Add a retry helper to the agent-memory client."
+fixture: evals/fixtures/001-brief-from-chat
+run: master produces work/<id>/task.md from the user message
+checks:
+  - type: lint_passes
+    target: task.md

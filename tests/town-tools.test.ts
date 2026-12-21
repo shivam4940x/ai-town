@@ -219,6 +219,90 @@ describe('town-status scorecard and lint-brief', () => {
   });
 });
 
+describe('lint-brief v2 task.md delegation', () => {
+  const validV2 = [
+    '---',
+    'id: T-261220-01',
+    'title: Add retry to memory client',
+    'project: ai-town',
+    'kind: build',
+    'role: builder',
+    'repo: D:/ai-town',
+    'scope:',
+    '  - scripts/lib/agent-memory-client.ts',
+    'proof:',
+    '  - bun test tests/memory.test.ts',
+    'budget:',
+    '  tier: medium',
+    'reuse: t6v',
+    'plan: file',
+    'state: ready',
+    '---',
+    '',
+    '## Goal',
+    'Add retry.',
+    '',
+    '## Context',
+    '- none',
+    '',
+    '## Constraints',
+    '- none',
+    '',
+    '## Acceptance',
+    '- proof[0] exits 0',
+    '',
+    '## Out of scope',
+    '- none',
+    '',
+  ].join('\n');
+
+  const invalidV2 = [
+    '---',
+    'id: T-261220-02',
+    'title: Bad brief',
+    'project: ai-town',
+    'kind: build',
+    'role: builder',
+    'repo: D:/ai-town',
+    'scope: []',
+    'proof: []',
+    'budget:',
+    '  tier: fast',
+    'state: ready',
+    '---',
+    '',
+    '## Goal',
+    'x',
+    '',
+    '## Context',
+    '- none',
+    '',
+    '## Constraints',
+    '- none',
+    '',
+    '## Acceptance',
+    '- something unchecked',
+    '',
+    '## Out of scope',
+    '- none',
+    '',
+  ].join('\n');
+
+  it('passes a valid v2 task.md', () => {
+    const res = lintBriefContent(validV2);
+    assert.equal(res.ok, true);
+    assert.equal(res.errors.length, 0);
+  });
+
+  it('fails an invalid v2 task.md', () => {
+    const res = lintBriefContent(invalidV2);
+    assert.equal(res.ok, false);
+    assert.equal(res.errors.length >= 2, true);
+    const joined = res.errors.join(' ');
+    assert.ok(joined.includes('scope') || joined.includes('proof'));
+  });
+});
+
 describe('dispatch role validation', () => {
   function makeDispatchRoot(roles: Record<string, string | string[]>, enabled: string[]) {
     const root = makeTempDir('ai-town-dispatch-');

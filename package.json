@@ -21,7 +21,9 @@
     "learning:review": "bun scripts/cli/learning.ts review",
     "learning:apply": "bun scripts/cli/learning.ts apply",
     "learning:reject": "bun scripts/cli/learning.ts reject",
-    "skills:audit": "bun scripts/cli/skill-audit.ts"
+    "skills:audit": "bun scripts/cli/skill-audit.ts",
+    "task": "bun scripts/cli/task.ts",
+    "evals": "bun evals/run.ts"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

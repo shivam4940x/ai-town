@@ -15,6 +15,7 @@ import {
   resolveHarnessCommand,
   SUPPORTED_HARNESSES,
 } from '../lib/common.js';
+import { readTownBootLines } from '../lib/guardrails-core.js';
 import { createRuntimeAdapter } from '../adapters/runtime-adapter.js';
 import { createContextProvider } from '../adapters/context-provider.js';
 import { checkManifest, type ManifestCheckReport } from './manifest.js';
@@ -23,9 +24,10 @@ import { summarizeState } from './town-loop.js';
 import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, type StrayDbFinding } from '../lib/memory.js';
 import { syncConfigs } from './sync-configs.js';
 import { scanConflicts } from './scan-conflicts.js';
+import { runLeakCheck } from './leak-check.js';
 import { banner, card, DEFAULT_THEME, dim, emphasis, statusPill, table, type Tone } from '../lib/ascii-ui.js';
 
-const ROOT = getRootDir(import.meta.url);
+let ROOT = getRootDir(import.meta.url);
 
 // Core CLIs: only bun + git are strictly required.
 const CORE_CLIS = ['bun', 'git'];
@@ -92,9 +94,63 @@ const args = process.argv.slice(2);
 const declineIdx = args.indexOf('--decline');
 const undeclineIdx = args.indexOf('--undecline');
 const jsonOutput = args.includes('--json');
+const strictMode = args.includes('--strict');
+const rootArgIdx = args.indexOf('--root');
+if (rootArgIdx !== -1 && args[rootArgIdx + 1]) ROOT = path.resolve(args[rootArgIdx + 1]!);
+const subcommand = args.find((a, i) => !a.startsWith('--') && (i === 0 || args[i - 1] !== '--root')) ?? '';
 
 if (declineIdx !== -1 || undeclineIdx !== -1) {
-  await runDeclineCommand({ args, declineIdx, undeclineIdx });
+  await runDeclineCommand({ args, declineIdx, undeclineIdx, root: ROOT });
+  process.exit(0);
+}
+
+if (subcommand === 'boot-tokens') {
+  const localCfgForBoot = loadLocalConfig(ROOT);
+  const roleNames = new Set<string>();
+  for (const val of Object.values(localCfgForBoot.roles || {})) {
+    for (const r of normalizeRoles(val as any)) roleNames.add(r);
+  }
+  if (roleNames.size === 0) roleNames.add('master');
+
+  const files: Array<{ label: string; text: string }> = [];
+  const addFile = (label: string, filePath: string) => {
+    if (!fs.existsSync(filePath)) return;
+    files.push({ label, text: fs.readFileSync(filePath, 'utf8') });
+  };
+
+  addFile('AGENTS.md', path.join(ROOT, 'AGENTS.md'));
+  addFile('~/.claude/CLAUDE.md', path.join(os.homedir(), '.claude', 'CLAUDE.md'));
+  for (const role of [...roleNames].sort()) {
+    const lines = readTownBootLines(ROOT, role);
+    files.push({ label: `boot-lines:${role}`, text: lines.join('\n') + '\n' });
+  }
+  const templatesDir = path.join(ROOT, 'configs', 'herdr-core', 'templates');
+  for (const role of [...roleNames].sort()) {
+    const templatePath = path.join(templatesDir, `${role}.md`);
+    if (fs.existsSync(templatePath)) addFile(`configs/herdr-core/templates/${role}.md`, templatePath);
+  }
+  addFile('skills/token-economy/SKILL.md', path.join(ROOT, 'skills', 'token-economy', 'SKILL.md'));
+
+  // shortcut: chars/4 estimate, swap for tokenizer if precision needed
+  const rows = files.map((f) => {
+    const chars = f.text.length;
+    const estTokens = Math.ceil(chars / 4);
+    return { label: f.label, chars, estTokens };
+  });
+  const totalChars = rows.reduce((s, r) => s + r.chars, 0);
+  const totalEstTokens = rows.reduce((s, r) => s + r.estTokens, 0);
+
+  if (jsonOutput) {
+    console.log(JSON.stringify({ totalChars, totalEstTokens, estimate: 'chars/4', files: rows }, null, 2));
+  } else {
+    const labelWidth = Math.max('FILE'.length, ...rows.map((r) => r.label.length));
+    console.log(`${'FILE'.padEnd(labelWidth)}  CHARS   EST_TOKENS`);
+    for (const r of rows) {
+      console.log(`${r.label.padEnd(labelWidth)}  ${String(r.chars).padStart(5)}   ${String(r.estTokens).padStart(10)}`);
+    }
+    console.log(`${'TOTAL'.padEnd(labelWidth)}  ${String(totalChars).padStart(5)}   ${String(totalEstTokens).padStart(10)}`);
+    console.log('estimate: chars/4 (shortcut: chars/4 estimate, swap for tokenizer if precision needed)');
+  }
   process.exit(0);
 }
 
@@ -513,6 +569,22 @@ function checkMemoryFreshness(declined: string[]): { check: Check; staleMemory?:
   return { check: { name: 'memory freshness', state: 'pass', detail: 'no stale memory files' }, staleMemory: stale };
 }
 
+function checkTownLeaks(declined: string[]): Check {
+  if (declined.includes('town leaks')) return { name: 'town leaks', state: 'not-run', detail: 'town leaks check declined by user' };
+  try {
+    const result = runLeakCheck({ root: ROOT });
+    if (result.ok) {
+      const warn = result.warnings.length ? `; WARN: ${result.warnings[0]}` : '';
+      return { name: 'town leaks', state: 'pass', detail: `no leaks (${result.filesScanned} files, ${result.denylistTerms} denylist terms)${warn}` };
+    }
+    const preview = result.hits.slice(0, 3).map((h) => `${h.file}:${h.line}:${h.term}`).join('; ');
+    return { name: 'town leaks', state: 'fail', detail: `${result.hits.length} leak(s): ${preview}${result.hits.length > 3 ? `; +${result.hits.length - 3} more` : ''}` };
+  } catch (err: any) {
+    const detail = String(err?.message || err || 'leak-check failed').trim().slice(0, 300);
+    return { name: 'town leaks', state: 'warn', detail: detail || 'leak-check failed' };
+  }
+}
+
 function checkTownLoopState(): Check {
   const tempDir = path.join(ROOT, 'temp');
   const corruptFiles = fs.existsSync(tempDir)
@@ -642,6 +714,7 @@ const setup: Record<string, Check> = {
   'sync-configs --check': syncCheck.check,
   'memory/agent-memory-db': memoryDbCheck.check,
   'memory freshness': freshnessCheck.check,
+  'town leaks': checkTownLeaks(declined),
   'preflight conflicts': checkPreflightConflicts(declined, {
     syncResult: syncCheck.syncResult,
     strayDbs: memoryDbCheck.strayDbs,
@@ -763,4 +836,8 @@ if (jsonOutput) {
     console.log(`\n${statusPill('DECLINED', 'info')} ${declined.join(', ')} (restore: bun scripts/cli/doctor.ts --undecline <name>)`);
   }
   console.log(`\n${statusPill(requiredReady ? 'READY' : 'ACTION NEEDED', requiredReady ? 'ok' : 'warn')} Wrote device status to ${statusPath}`);
+}
+
+if (strictMode && checks.some((c) => c.state === 'fail')) {
+  process.exit(1);
 }

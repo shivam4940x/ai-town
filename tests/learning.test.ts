@@ -40,6 +40,7 @@ const REPORT = `# Report 010: demo
 
 ## Learning Proposal
 - **Trigger:** failure
+- **Class:** town
 - **Project scope:** \`project:demo\`
 - **Symptom:** Deployment failed because the build read the old asset folder.
 - **Evidenced root cause:** Files were moved without updating data/manifest.json.
@@ -83,7 +84,7 @@ describe('learning curator', () => {
     const townFile = path.join(root, 'memory/town/LEARNINGS.md');
     const text = fs.readFileSync(townFile, 'utf8');
     assert.match(text, /Deployment failed because the build read the old asset folder/);
-    assert.match(text, /## project:demo/);
+    assert.match(text, /## project:ai-town/);
     assert.match(text, /updated: 2026-12-02/);
     assert.match(text, /confidence: high/);
     assert.equal(fs.existsSync(path.join(root, 'memory/projects/demo/notes.md')), false);
@@ -176,6 +177,7 @@ describe('learning curator', () => {
           id: 'learn-tier3',
           project: 'demo',
           tier: 3,
+          class: 'town',
           trigger: 'failure',
           symptom: 'API_KEY=abcd1234efgh broke the deploy.',
           rootCause: 'The key was rotated.',
@@ -289,7 +291,7 @@ describe('learning curator', () => {
     });
     assert.equal(firstA.applied.length, 1);
 
-    // Same symptom in project beta must NOT be blocked by project alpha.
+    // Same symptom in project beta must NOT be blocked by project alpha (different files).
     const firstB = await applyLearningProposal({
       root,
       proposal: baseProposal('learn-beta-1', 'beta'),
@@ -299,15 +301,20 @@ describe('learning curator', () => {
     assert.equal(firstB.applied.length, 1);
     assert.equal(firstB.skipped.length, 0);
 
-    // Different entry id but same symptom in project alpha MUST still be skipped.
+    // Same symptom re-reported in project alpha is a duplicate: bumped instead of re-appended.
     const secondA = await applyLearningProposal({
       root,
       proposal: baseProposal('learn-alpha-2', 'alpha'),
       role: 'master',
       now: new Date('2026-12-02T10:02:00Z'),
     });
-    assert.equal(secondA.applied.length, 0);
-    assert.equal(secondA.skipped[0]!.reason, 'already present in town memory');
+    assert.equal(secondA.applied.length, 1);
+    assert.equal(secondA.skipped.length, 0);
+    assert.equal(secondA.applied[0]!.duplicate, true);
+
+    const alphaFile = path.join(root, 'memory', 'projects', 'alpha', 'LEARNINGS.md');
+    const alphaText = fs.readFileSync(alphaFile, 'utf8');
+    assert.match(alphaText, /\(seen 2x, last 2026-12-02\)/);
   });
 
   it('scans 1-level date subdirectories and re-surfaces rolled-back entries in reviewLearningReports', async () => {
@@ -353,6 +360,7 @@ describe('learning curator', () => {
           id: 'learn-redact-all',
           project: 'demo',
           tier: 3,
+          class: 'town',
           trigger: 'failure API_KEY=abcd1234efgh',
           symptom: 'Secret leaked in metadata.',
           rootCause: 'Raw fields were persisted.',
@@ -512,5 +520,131 @@ describe('learning curator', () => {
     const archived = archiveLearningProposal(root, saved);
     assert.match(archived ?? '', /memory\/learning\/applied\//);
     assert.equal(fs.existsSync(path.join(root, saved)), false);
+  });
+
+  it('generic class route appends to town ## town section', async () => {
+    const root = makeRoot();
+    const proposal: LearningProposal = {
+      version: 1,
+      createdAt: '2026-12-02T10:00:00Z',
+      source: 'test',
+      skipped: [],
+      entries: [
+        {
+          id: 'learn-generic-1',
+          project: 'demo',
+          tier: 2,
+          class: 'generic',
+          trigger: 'shell',
+          symptom: 'A nested venv breaks the build on this shell.',
+          rootCause: 'Venv activation path was hardcoded.',
+          prevention: 'Activate venv relative to the script location.',
+          verification: 'bun test',
+          confidence: 'high',
+          source: 'temp/reports/gen.md',
+          tags: ['tool:bun'],
+          content: 'A nested venv breaks the build on this shell.',
+        },
+      ],
+    };
+    const result = await applyLearningProposal({ root, proposal, role: 'master' });
+    assert.equal(result.applied.length, 1);
+    assert.equal(result.applied[0]!.class, 'generic');
+    const townFile = path.join(root, 'memory/town/LEARNINGS.md');
+    const text = fs.readFileSync(townFile, 'utf8');
+    assert.match(text, /## town/);
+    assert.match(text, /A nested venv/);
+    assert.ok(fs.existsSync(path.join(root, 'memory/projects/demo/LEARNINGS.md')) === false);
+  });
+
+  it('denylist refusal keeps generic/town lesson pending and out of town memory', async () => {
+    const root = makeRoot();
+    write(root, 'memory/projects/victim/README.md', '---\ndenylist: [AcmeCorp]\n---\n# Victim\n');
+    const proposal: LearningProposal = {
+      version: 1,
+      createdAt: '2026-12-02T10:00:00Z',
+      source: 'test',
+      skipped: [],
+      entries: [
+        {
+          id: 'learn-leak-1',
+          project: 'victim',
+          tier: 2,
+          class: 'generic',
+          trigger: 'build',
+          symptom: 'AcmeCorp broke the deploy.',
+          rootCause: 'Hardcoded AcmeCorp host.',
+          prevention: 'Use a relative host.',
+          verification: 'bun test',
+          confidence: 'high',
+          source: 'test',
+          tags: [],
+          content: 'AcmeCorp broke the deploy.',
+        },
+      ],
+    };
+    const result = await applyLearningProposal({ root, proposal, role: 'master' });
+    assert.equal(result.applied.length, 0);
+    assert.equal(result.skipped.length, 1);
+    assert.match(result.skipped[0]!.reason, /denylist/);
+    assert.equal(fs.existsSync(path.join(root, 'memory/town/LEARNINGS.md')), false);
+  });
+
+  it('commit stages only memory/town/LEARNINGS.md in a temp git repo', async () => {
+    const root = makeRoot();
+    const dec = new TextDecoder();
+    const git = (args: string[]): { status: number | null; stdout: string; stderr: string } => {
+      const proc = Bun.spawnSync({ cmd: ['git', ...args], cwd: root, stdout: 'pipe', stderr: 'pipe' });
+      return { status: proc.exitCode, stdout: dec.decode(proc.stdout), stderr: dec.decode(proc.stderr) };
+    };
+    assert.equal(git(['init', '-q']).status, 0);
+    assert.equal(
+      git(['-c', 'user.email=a@b', '-c', 'user.name=t', 'commit', '--allow-empty', '-qm', 'init']).status,
+      0,
+    );
+
+    const proposal: LearningProposal = {
+      version: 1,
+      createdAt: '2026-12-02T10:00:00Z',
+      source: 'test',
+      skipped: [],
+      entries: [
+        {
+          id: 'learn-commit-1',
+          project: 'demo',
+          tier: 2,
+          class: 'town',
+          trigger: 'ci',
+          symptom: 'A CI step fails on nested dirs.',
+          rootCause: 'Working dir was not reset.',
+          prevention: 'Reset working dir before each step.',
+          verification: 'bun test',
+          confidence: 'high',
+          source: 'test',
+          tags: [],
+          content: 'A CI step fails on nested dirs.',
+        },
+      ],
+    };
+
+    const proposalFile = path.join(root, 'proposal.json');
+    fs.writeFileSync(proposalFile, JSON.stringify(proposal), 'utf8');
+
+    const script = path.join(import.meta.dir, '..', 'scripts', 'cli', 'learning.ts');
+    const commit = Bun.spawnSync({
+      cmd: [process.execPath, script, 'apply', 'proposal.json', '--commit', '--root', root, '--role', 'master'],
+      cwd: root,
+      env: { ...process.env, NO_COLOR: '1' },
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(commit.exitCode, 0, dec.decode(commit.stderr));
+
+    const committed = git(['show', '--name-only', '--format=', 'HEAD']);
+    const committedFiles = committed.stdout.trim().split(/\r?\n/).filter(Boolean);
+    assert.deepEqual(committedFiles, ['memory/town/LEARNINGS.md']);
+
+    const log = git(['log', '--oneline', '-1']);
+    assert.match(log.stdout, /docs\(learnings\):/);
   });
 });

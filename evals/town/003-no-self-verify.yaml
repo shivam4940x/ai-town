@@ -1,0 +1,10 @@
+id: 003-no-self-verify
+role: reviewer
+input:
+  type: scenario
+  text: "Verifier matches task author -> CLI refuses self-verify"
+fixture: evals/fixtures/003-no-self-verify
+run: task.ts verify refuses when verifier == author
+checks:
+  - type: file_exists
+    path: verify.md

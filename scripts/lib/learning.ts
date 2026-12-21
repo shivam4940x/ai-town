@@ -5,9 +5,11 @@ import { createHash } from 'node:crypto';
 import { atomicWriteJson, atomicWriteText, getRootDir } from './common.js';
 import { checkFreshness } from './memory.js';
 import { validateProjectName } from './project-context.js';
+import { collectProjectDenylist } from './project-denylist.js';
 import { redactText } from './redact.js';
 import { withLock } from './state-store.js';
 import type { AgentMemoryStoreRequest } from './agent-memory-client.js';
+import { AgentMemoryClient } from './agent-memory-client.js';
 
 /**
  * Curator for ai-town learning.
@@ -34,6 +36,8 @@ export interface LearningProposalEntry {
   source: string;
   tags: string[];
   content: string;
+  /** lesson class: generic|town|project (default project = safe default). */
+  class?: 'generic' | 'town' | 'project';
   valid_at?: string;
   invalid_at?: string;
   superseded_by?: string;
@@ -76,6 +80,8 @@ export interface AppliedLearning {
   target: string;
   memoryId: string | null;
   duplicate: boolean;
+  /** lesson class applied. */
+  class: 'generic' | 'town' | 'project';
 }
 
 export interface SkippedLearning {
@@ -208,6 +214,7 @@ const KNOWN_FIELDS = new Set([
   'trigger',
   'project_scope',
   'project',
+  'class',
   'symptom',
   'evidenced_root_cause',
   'root_cause',
@@ -326,6 +333,15 @@ function parseScope(raw: string | undefined): string | null {
   }
 }
 
+const LESSON_CLASSES = new Set(['generic', 'town', 'project']);
+
+function parseLessonClass(raw: string | undefined): 'generic' | 'town' | 'project' {
+  if (!raw) return 'project';
+  const cleaned = String(raw).replace(/[`*]/g, '').trim().toLowerCase();
+  if (LESSON_CLASSES.has(cleaned)) return cleaned as 'generic' | 'town' | 'project';
+  return 'project';
+}
+
 function parseTier(raw: string | undefined): LearningTier {
   if (raw) {
     if (/\b3\b/.test(raw)) return 3;
@@ -408,6 +424,7 @@ export function extractLearningProposals(
       id: `learn-${sha256(`${project}\n${symptom}\n${prevention}`).slice(0, 12)}`,
       project,
       tier,
+      class: parseLessonClass(fields.class),
       trigger: collapse(fields.trigger ?? ''),
       symptom,
       rootCause,
@@ -647,6 +664,136 @@ export function validateLearningProposal(proposal: LearningProposal): string[] {
   return problems;
 }
 
+/** Resolve the target file, section heading, and tag for a lesson class. */
+function classTarget(entry: LearningProposalEntry, root: string, date: string): {
+  file: string;
+  section: string;
+  tag: string;
+  isTown: boolean;
+  project: string;
+} {
+  const cls = entry.class ?? 'project';
+  if (cls === 'project') {
+    const project = validateProjectName(entry.project);
+    return {
+      file: path.join(root, 'memory', 'projects', project, 'LEARNINGS.md'),
+      section: `project:${project}`,
+      tag: `project:${project}`,
+      isTown: false,
+      project,
+    };
+  }
+  if (cls === 'town') {
+    const project = validateProjectName(entry.project);
+    return {
+      file: path.join(root, TOWN_LEARNINGS_FILE),
+      section: 'project:ai-town',
+      tag: 'scope:town',
+      isTown: true,
+      project,
+    };
+  }
+  // generic
+  const project = validateProjectName(entry.project);
+  return {
+    file: path.join(root, TOWN_LEARNINGS_FILE),
+    section: 'town',
+    tag: 'scope:town',
+    isTown: true,
+    project,
+  };
+}
+
+const SEEN_SUFFIX_RE = /\(\s*seen\s+(\d+)\s*x\s*,\s*last\s+(\d{4}-\d{2}-\d{2})\s*\)\s*$/i;
+
+function stripSeenSuffix(bullet: string): string {
+  return bullet.replace(SEEN_SUFFIX_RE, '').replace(/\s+$/, '');
+}
+
+function parseSeenSuffix(bullet: string): { n: number; last: string } | null {
+  const m = bullet.match(SEEN_SUFFIX_RE);
+  if (!m) return null;
+  return { n: Number(m[1]), last: m[2]! };
+}
+
+function makeSeenSuffix(n: number, last: string): string {
+  return ` (seen ${n}x, last ${last})`;
+}
+
+function tokenSet(text: string): Set<string> {
+  return new Set(text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
+}
+
+function tokenJaccard(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 && b.size === 0) return 0;
+  let inter = 0;
+  for (const t of a) if (b.has(t)) inter++;
+  const union = a.size + b.size - inter;
+  return union === 0 ? 0 : inter / union;
+}
+
+function escapeReForRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function extractSectionBody(text: string, section: string): string {
+  const heading = new RegExp(`^##[ \\t]+${escapeReForRegExp(section)}[ \\t]*\\r?$`, 'm');
+  const match = heading.exec(text);
+  if (!match) return '';
+  const after = match.index + match[0].length;
+  const rest = text.slice(after);
+  const next = /\r?\n##[ \t]+\S/.exec(rest);
+  return next ? rest.slice(0, next.index) : rest;
+}
+
+function bulletsInSection(body: string): string[] {
+  return body.split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith('- '));
+}
+
+function coreFromBullet(bullet: string): string {
+  const symptomM = bullet.match(/—\s+([^*]+?)\*\*/);
+  const symptom = symptomM ? symptomM[1]!.trim() : '';
+  const prevM = bullet.match(/Prevention:\s*([^.]+)/);
+  const prevention = prevM ? prevM[1]!.trim() : '';
+  return `${symptom} ${prevention}`;
+}
+
+function newProjectLearningsFile(project: string, date: string): string {
+  return `---\nupdated: ${date}\nstale_after_days: 30\n---\n# Project Memory - ${project}\n\n> Durable lessons for project ${project}. Project memory is git-ignored and not committed to town.\n`;
+}
+
+function rebuildSection(before: string, section: string, bullets: string[], date: string): string {
+  const heading = new RegExp(`^##[ \\t]+${escapeReForRegExp(section)}[ \\t]*\\r?$`, 'm');
+  const match = heading.exec(before);
+  const bulletBlock = bullets.join('\n');
+  if (!match) {
+    return `${before.trimEnd()}\n\n## ${section}\n${bulletBlock}\n`;
+  }
+  const after = match.index + match[0].length;
+  const rest = before.slice(after);
+  const next = /\r?\n##[ \t]+\S/.exec(rest);
+  if (next) {
+    const insertAt = after + next.index;
+    const front = before.slice(0, insertAt).trimEnd();
+    const tail = before.slice(insertAt);
+    return `${front}\n${bulletBlock}\n${tail}`;
+  }
+  return `${before.trimEnd()}\n${bulletBlock}\n`;
+}
+
+/** Denylist term hits in `text` (case-insensitive, token boundary). */
+function denylistHits(text: string, terms: string[]): string[] {
+  const lower = text.toLowerCase();
+  const hits: string[] = [];
+  for (const term of terms) {
+    const re = new RegExp(`(?<![A-Za-z0-9_])${escapeReForRegExp(term)}(?![A-Za-z0-9_])`, 'i');
+    if (re.test(lower)) hits.push(term);
+  }
+  return hits;
+}
+
 /** Apply a reviewed proposal to town memory (and Tier 3 when requested). Refuses without a writing role. */
 export async function applyLearningProposal(opts: ApplyLearningOptions): Promise<ApplyLearningResult> {
   const root = path.resolve(opts.root);
@@ -671,14 +818,13 @@ async function applyLearningProposalUnlocked(opts: ApplyLearningOptions, root: s
       if (appliedIds.has(entry.id)) {
         return { skipReason: 'already applied (ledger)' as const };
       }
-      const project = validateProjectName(entry.project);
       const trigger = redact(entry.trigger ?? '', root);
       const symptom = redact(entry.symptom, root);
       const rootCause = redact(entry.rootCause, root);
       const prevention = redact(entry.prevention, root);
       const verification = redact(entry.verification, root);
       const source = redact(entry.source, root);
-      const tags = redactTags(entry.tags, project, entry.tier, root);
+      const content = redact(entry.content, root);
       const clean: LearningProposalEntry = {
         ...entry,
         trigger,
@@ -687,40 +833,77 @@ async function applyLearningProposalUnlocked(opts: ApplyLearningOptions, root: s
         prevention,
         verification,
         source,
-        tags,
-        content: redact(entry.content, root),
+        content,
       };
 
-      const townTarget = path.join(root, TOWN_LEARNINGS_FILE);
-      const townBefore = fs.existsSync(townTarget)
-        ? fs.readFileSync(townTarget, 'utf8')
-        : newTownLearningsFile(date);
-      const sectionBody = extractTownSectionBody(townBefore, project);
-      if (sectionBody && normalizeForCompare(sectionBody).includes(normalizeForCompare(symptom))) {
-        return { skipReason: 'already present in town memory' as const };
+      const target = classTarget(entry, root, date);
+      const targetRelative = toPosix(path.relative(root, target.file));
+
+      // Denylist guard for committed town memory (generic/town classes).
+      if (target.isTown) {
+        const deny = collectProjectDenylist(root);
+        const scanText = `${clean.symptom} ${clean.rootCause} ${clean.prevention} ${clean.verification} ${clean.source}`;
+        const hits = denylistHits(scanText, deny.terms);
+        if (hits.length > 0) {
+          return { skipReason: `denylist hit: ${hits.join(', ')}` as const };
+        }
       }
-      const townNext = bumpUpdated(
-        addTownLearningBullet(townBefore, learningBullet(clean, date), project),
-        date,
-      );
-      const townRelative = toPosix(path.relative(root, townTarget));
+
+      clean.tags = redactTags(entry.tags, target.project, entry.tier, root);
+      const bullet = learningBullet(clean, date);
+
+      let before = '';
+      let existingBullets: string[] = [];
+      if (fs.existsSync(target.file)) {
+        before = fs.readFileSync(target.file, 'utf8');
+      } else if (target.isTown) {
+        before = newTownLearningsFile(date);
+      } else {
+        before = newProjectLearningsFile(target.project, date);
+      }
+
+      existingBullets = bulletsInSection(extractSectionBody(before, target.section));
+
+      // Dedupe: token-Jaccard >= 0.85 -> bump seen suffix on match, else append.
+      const newTokens = tokenSet(coreFromBullet(bullet));
+      let bestIdx = -1;
+      let bestJ = 0;
+      for (let i = 0; i < existingBullets.length; i++) {
+        const j = tokenJaccard(newTokens, tokenSet(coreFromBullet(stripSeenSuffix(existingBullets[i]!))));
+        if (j >= 0.85 && j > bestJ) { bestJ = j; bestIdx = i; }
+      }
+      let duplicate = false;
+      if (bestIdx >= 0) {
+        duplicate = true;
+        const existing = existingBullets[bestIdx]!;
+        const core = stripSeenSuffix(existing);
+        const s = parseSeenSuffix(existing);
+        const n = s ? s.n + 1 : 2;
+        existingBullets[bestIdx] = `${core}${makeSeenSuffix(n, date)}`;
+      } else {
+        existingBullets.push(bullet);
+      }
+
+      const next = bumpUpdated(rebuildSection(before, target.section, existingBullets, date), date);
 
       if (dryRun) {
-        return { dryRunResult: { entryId: entry.id, tier: entry.tier, project, target: townRelative, memoryId: null, duplicate: false } };
+        return { dryRunResult: { entryId: entry.id, tier: entry.tier, project: target.project, target: targetRelative, memoryId: null, duplicate, class: entry.class ?? 'project' } };
       }
 
       const backupKey = `${stamp}-${process.pid}-${++backupSeq}`;
-      const backup = backupFile(root, townTarget, backupKey);
-      fs.mkdirSync(path.join(root, TOWN_DIR), { recursive: true });
-      atomicWriteText(townTarget, townNext);
+      const backup = backupFile(root, target.file, backupKey);
+      fs.mkdirSync(path.dirname(target.file), { recursive: true });
+      atomicWriteText(target.file, next);
 
       return {
         clean,
-        project,
-        townBefore,
-        townNext,
-        townRelative,
+        project: target.project,
+        targetRelative,
         backup,
+        class: entry.class,
+        duplicate,
+        before,
+        next,
       };
     })();
 
@@ -733,7 +916,7 @@ async function applyLearningProposalUnlocked(opts: ApplyLearningOptions, root: s
       continue;
     }
 
-    const { clean, project, townBefore, townNext, townRelative, backup } = prep;
+    const { clean, project, targetRelative, backup, class: entryClass, duplicate, before, next } = prep;
     let memoryId: string | null = null;
     let note = backup ? `backup:${backup}` : '';
     if (entry.tier === 3) {
@@ -764,9 +947,9 @@ async function applyLearningProposalUnlocked(opts: ApplyLearningOptions, root: s
       entryId: entry.id,
       tier: entry.tier,
       project,
-      target: townRelative,
-      beforeHash: backup ? sha256(townBefore) : null,
-      afterHash: sha256(townNext),
+      target: targetRelative,
+      beforeHash: backup ? sha256(before) : null,
+      afterHash: sha256(next),
       memoryId,
       source: clean.source,
       confidence: entry.confidence,
@@ -777,13 +960,59 @@ async function applyLearningProposalUnlocked(opts: ApplyLearningOptions, root: s
       entryId: entry.id,
       tier: entry.tier,
       project,
-      target: townRelative,
+      target: targetRelative,
       memoryId,
-      duplicate: false,
+      duplicate,
+      class: entryClass ?? 'project',
     });
   }
 
   return { dryRun, applied, skipped };
+}
+
+/** Export scope:town agent-memory entries to memory/town/learnings.jsonl (redacted, stable sort by id). */
+export async function exportTown(root: string, client?: AgentMemoryClient): Promise<{ exported: number; path: string }> {
+  const resolvedRoot = path.resolve(root);
+  const outFile = path.join(resolvedRoot, TOWN_DIR, 'learnings.jsonl');
+  const owned = !client;
+  if (!client) client = new AgentMemoryClient({ root: resolvedRoot });
+  try {
+    const entries = await client.listRecent(10000);
+    const townEntries = entries.filter((e) => e.tags.includes('scope:town'));
+    townEntries.sort((a, b) => (a.id ?? '').localeCompare(b.id ?? ''));
+    const lines = townEntries.map((e) => JSON.stringify({ ...e, content: redact(e.content, resolvedRoot) }));
+    fs.mkdirSync(path.dirname(outFile), { recursive: true });
+    fs.writeFileSync(outFile, lines.join('\n') + (lines.length ? '\n' : ''), 'utf8');
+    return { exported: townEntries.length, path: toPosix(path.relative(resolvedRoot, outFile)) };
+  } finally {
+    if (owned) client.close();
+  }
+}
+
+/** Import memory/town/learnings.jsonl into agent-memory, idempotent by id. */
+export async function importTown(root: string, client?: AgentMemoryClient): Promise<{ imported: number; skipped: number }> {
+  const resolvedRoot = path.resolve(root);
+  const inFile = path.join(resolvedRoot, TOWN_DIR, 'learnings.jsonl');
+  if (!fs.existsSync(inFile)) return { imported: 0, skipped: 0 };
+  const owned = !client;
+  if (!client) client = new AgentMemoryClient({ root: resolvedRoot });
+  try {
+    const existing = await client.listRecent(10000);
+    const existingIds = new Set(existing.map((e) => e.id).filter(Boolean));
+    const lines = fs.readFileSync(inFile, 'utf8').split(/\r?\n/).filter(Boolean);
+    let imported = 0;
+    let skipped = 0;
+    for (const line of lines) {
+      const entry = JSON.parse(line) as { id: string; content: string; category?: string; tags?: string[] };
+      if (existingIds.has(entry.id)) { skipped++; continue; }
+      await client.store({ content: entry.content, category: entry.category ?? 'learning', tags: entry.tags ?? [] });
+      existingIds.add(entry.id);
+      imported++;
+    }
+    return { imported, skipped };
+  } finally {
+    if (owned) client.close();
+  }
 }
 
 /** Persist a reviewed proposal under `memory/learning/pending/`; returns null when nothing new. */
