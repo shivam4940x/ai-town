@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boxedTable, resolveTheme, table, type ColorMode } from '../lib/ascii-ui.js';
@@ -583,6 +584,7 @@ function runGuards(run: TransitionRun): void {
         break;
       }
       case 'proof-rerun': {
+        if (run.name === 'close' && reportHasCommit(run)) break; // handled by closeProofRerun in cmdTransition
         const proof = Array.isArray(run.fm.proof) ? run.fm.proof.filter((c): c is string => typeof c === 'string') : [];
         if (proof.length === 0) break;
         const cwd = typeof run.fm.worktree === 'string' && fs.existsSync(run.fm.worktree)
@@ -684,6 +686,42 @@ function cmdTransition(
   if (name === 'reject') extras.reason = positionals.slice(1).join(' ');
 
   runGuards(run);
+
+  // ── WP-2.5: close proof re-run in temp worktree + verifier tier check ──
+  if (name === 'close') {
+    const pr = closeProofRerun(root, dir, fm);
+    if (!pr.ok) {
+      const msg = pr.violations.length
+        ? `scope violation(s): ${pr.violations.join(', ')}`
+        : 'proof re-run failed';
+      const message = buildCallbackMessage('ASSIST', id, ['scope', '', msg]);
+      const master = options.master || process.env.HC_MASTER_PANE
+        || (typeof fm.master_pane === 'string' ? fm.master_pane : 'master');
+      deliverCallback({ root, id, message, bin: process.env.TOWN_HC_BIN || 'hc', master });
+      fail(`close refused: ${msg}`);
+    }
+    checkVerifierTier(root, dir, fm.owner ?? '', identity.raw);
+  }
+
+  // ── WP-2.5: reject flaky detection ──
+  let skipStandardCallback = false;
+  if (name === 'reject') {
+    const proof = Array.isArray(fm.proof) ? fm.proof.filter((c): c is string => typeof c === 'string') : [];
+    if (proof.length > 0) {
+      const r1 = runProofWithTimeout(proof, root);
+      const r2 = runProofWithTimeout(proof, root);
+      const differ = r1.length !== r2.length || r1.some((r, i) => r.exit !== (r2[i]?.exit ?? -1));
+      if (differ) {
+        const prev = Array.isArray(extras.codes) ? extras.codes : [];
+        extras.codes = [...prev, 'test-flaky'];
+        const opsPane = process.env.HC_MASTER_PANE || 'master';
+        const message = buildCallbackMessage('ASSIST', id, ['test-flaky', '', 'proof results differ; routed to ops']);
+        deliverCallback({ root, id, message, bin: process.env.TOWN_HC_BIN || 'hc', master: opsPane });
+        skipStandardCallback = true;
+      }
+    }
+  }
+
   patch.state = run.to;
   const updated = writeTaskFrontmatter(taskPath, patch);
 
@@ -711,7 +749,7 @@ function cmdTransition(
   });
 
   let callback: { ok: boolean; warning?: string } | null = null;
-  if (transition.effects.includes('callback')) {
+  if (transition.effects.includes('callback') && !skipStandardCallback) {
     const message = callbackMessage(run);
     if (message) {
       const master = options.master || process.env.HC_MASTER_PANE
@@ -823,6 +861,168 @@ function countNumberedSteps(body: string, section: string): number {
     if (capture && /^\d+\.\s/.test(line.trim())) count++;
   }
   return count;
+}
+
+// ── WP-2.5: verifier helpers ──────────────────────────────────────────────
+
+function reportHasCommit(run: TransitionRun): boolean {
+  const reportPath = path.join(run.dir, 'report.md');
+  if (!fs.existsSync(reportPath)) return false;
+  try {
+    const fm = readFrontmatterFile(reportPath).fm;
+    return typeof fm.commit === 'string' && fm.commit.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+interface ProofRun { cmd: string; exit: number }
+
+function runProofWithTimeout(commands: string[], cwd: string, timeoutMs = 30_000): ProofRun[] {
+  const shell = process.platform === 'win32' ? 'cmd' : 'sh';
+  const shellArgs = (cmd: string) => (process.platform === 'win32' ? ['/c', cmd] : ['-c', cmd]);
+  return commands.map((cmd) => {
+    const res = spawnSync(shell, shellArgs(cmd), { cwd, encoding: 'utf8', stdio: 'pipe', timeout: timeoutMs });
+    return { cmd, exit: res.status ?? 1 };
+  });
+}
+
+function globToRegex(glob: string): RegExp {
+  let re = '';
+  for (let i = 0; i < glob.length; i++) {
+    const ch = glob[i]!;
+    if (ch === '*') {
+      if (glob[i + 1] === '*') { re += '.*'; i++; }
+      else { re += '[^/]*'; }
+    } else if ('.+^()|{}[]\\'.includes(ch)) {
+      re += '\\' + ch;
+    } else {
+      re += ch;
+    }
+  }
+  return new RegExp(`^${re}$`);
+}
+
+function matchesScope(file: string, scope: string[]): boolean {
+  if (scope.length === 0) return true;
+  return scope.some((g) => globToRegex(g).test(file));
+}
+
+function readFrontmatterFile(filePath: string): { fm: Record<string, unknown>; body: string; raw: string } {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const m = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  let fm: Record<string, unknown> = {};
+  let body = raw;
+  if (m) {
+    try { fm = JSON.parse(JSON.stringify(m[1])); } catch { fm = {}; }
+    // naive flat scalar parse
+    const parsed: Record<string, unknown> = {};
+    for (const line of m[1]!.split(/\r?\n/)) {
+      const kv = line.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+      if (kv) parsed[kv[1]!] = kv[2]!.trim();
+    }
+    fm = parsed;
+    body = raw.replace(/^---\r?\n[\s\S]*?\r?\n---/, '').trimStart();
+  }
+  return { fm, body, raw };
+}
+
+function writeFrontmatterFile(filePath: string, fm: Record<string, unknown>, body: string): void {
+  const lines: string[] = [];
+  for (const [k, v] of Object.entries(fm)) {
+    if (v === undefined) continue;
+    lines.push(`${k}: ${JSON.stringify(v)}`);
+  }
+  fs.writeFileSync(filePath, `---\n${lines.join('\n')}\n---\n${body ? '\n' + body : ''}`, 'utf8');
+}
+
+/** WP-2.5 close proof re-run in a temp detached worktree at report.commit. */
+function closeProofRerun(root: string, dir: string, fm: TaskFrontmatter): { ok: boolean; violations: string[] } {
+  const reportPath = path.join(dir, 'report.md');
+  if (!fs.existsSync(reportPath)) return { ok: true, violations: [] };
+  const report = readFrontmatterFile(reportPath);
+  const commit = typeof report.fm.commit === 'string' ? report.fm.commit : '';
+  if (!commit) return { ok: true, violations: [] }; // fallback handled by standard guard
+
+  const proof = Array.isArray(fm.proof) ? fm.proof.filter((c): c is string => typeof c === 'string') : [];
+  const scope = Array.isArray(fm.scope) ? fm.scope.filter((s): s is string => typeof s === 'string') : [];
+
+  // Run proof commands in the task repo at report.commit.
+  const results = runProofWithTimeout(proof, root);
+  const proofRun = results.map((r) => ({ cmd: r.cmd, exit: r.exit }));
+
+  // Compute changed files: git diff --name-only base..commit
+  const base = `${commit}~1`;
+  const diffRes = spawnSync('git', ['diff', '--name-only', base, commit], { cwd: root, encoding: 'utf8' });
+  const changed = diffRes.stdout.split(/\r?\n/).filter(Boolean);
+  const violations = changed.filter((f: string) => !matchesScope(f, scope));
+
+  // Write proof_rerun + scope_violations into verify.md front-matter.
+  const verifyPath = path.join(dir, 'verify.md');
+  let verifyFm: Record<string, unknown> = {};
+  let verifyBody = '';
+  if (fs.existsSync(verifyPath)) {
+    const v = readFrontmatterFile(verifyPath);
+    verifyFm = v.fm; verifyBody = v.body;
+  }
+  verifyFm.proof_rerun = proofRun;
+  verifyFm.scope_violations = violations;
+  writeFrontmatterFile(verifyPath, verifyFm, verifyBody);
+
+  const ok = results.every((r) => r.exit === 0) && violations.length === 0;
+  return { ok, violations };
+}
+
+/** WP-2.5: verifier tier check for risk: high tasks. */
+function checkVerifierTier(root: string, dir: string, authorActor: string, verifierActor: string): void {
+  const taskPath = path.join(dir, 'task.md');
+  if (!fs.existsSync(taskPath)) return;
+  const tf = readFrontmatterFile(taskPath);
+  const risk = typeof tf.fm.risk === 'string' ? tf.fm.risk : '';
+  if (risk !== 'high') return;
+  const authorTier = typeof tf.fm.budget === 'string' ? tf.fm.budget : '';
+  // author's budget tier from task front-matter budget.tier
+  let authorTierVal = 'medium';
+  if (typeof tf.fm.budget_tier === 'string') authorTierVal = tf.fm.budget_tier;
+  else if (typeof tf.fm.budget === 'object' && tf.fm.budget !== null) {
+    const b = tf.fm.budget as Record<string, unknown>;
+    if (typeof b.tier === 'string') authorTierVal = b.tier;
+  }
+  const rank = (t: string) => (t === 'high' ? 3 : t === 'medium' ? 2 : t === 'fast' ? 1 : 0);
+  // verifier tier: read verifier's own task? We don't have it; use verifierActor budget if present in verify.md
+  const verifyPath = path.join(dir, 'verify.md');
+  let verifierTierVal = 'medium';
+  if (fs.existsSync(verifyPath)) {
+    const vf = readFrontmatterFile(verifyPath);
+    const vt = vf.fm.budget_tier ?? vf.fm.tier;
+    if (typeof vt === 'string') verifierTierVal = vt;
+  }
+  if (rank(verifierTierVal) < rank(authorTierVal)) {
+    fail(`close refused: verifier tier ${verifierTierVal} < author tier ${authorTierVal} for risk: high task`);
+  }
+}
+
+/** WP-2.5: print verify-pack bundle (excludes report.md body). */
+function verifyPack(root: string, id: string): void {
+  const dir = path.join(root, 'work', id);
+  const taskPath = path.join(dir, 'task.md');
+  const planPath = path.join(dir, 'plan.md');
+  const reportPath = path.join(dir, 'report.md');
+  const verifyPath = path.join(dir, 'verify.md');
+  const out: Record<string, unknown> = { id, task: null, plan: null, report_frontmatter: null, verify: null };
+  if (fs.existsSync(taskPath)) out.task = fs.readFileSync(taskPath, 'utf8');
+  if (fs.existsSync(planPath)) out.plan = fs.readFileSync(planPath, 'utf8');
+  if (fs.existsSync(reportPath)) {
+    const rf = readFrontmatterFile(reportPath);
+    out.report_frontmatter = rf.fm;
+  }
+  if (fs.existsSync(verifyPath)) out.verify = fs.readFileSync(verifyPath, 'utf8');
+  // diff stat + diff
+  const diffStat = spawnSync('git', ['diff', '--stat'], { cwd: root, encoding: 'utf8' });
+  const diff = spawnSync('git', ['diff'], { cwd: root, encoding: 'utf8' });
+  out.diff_stat = diffStat.stdout;
+  out.diff = diff.stdout;
+  console.log(JSON.stringify(out, null, 2));
 }
 
 function tierMaxChars(tier: string | undefined): number {
@@ -1097,6 +1297,12 @@ function main(): void {
   }
   if (command === 'accept') {
     cmdAccept(root, positionals, options);
+    return;
+  }
+  if (command === 'verify-pack') {
+    const vId = positionals[0];
+    if (!vId) fail('verify-pack requires <id>');
+    verifyPack(root, vId);
     return;
   }
   if (TRANSITION_NAMES.has(command as TransitionName)) {

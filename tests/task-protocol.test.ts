@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { buildCallbackMessage, deliverCallback, isFailureCode, readFacts } from '../scripts/lib/task-model.js';
 
 function mkRoot(): string {
@@ -1021,6 +1022,229 @@ describe('WP-2.2: gate build claim on accepted plan', () => {
     expect(claimRes.exit).toBe(1);
     expect(claimRes.err).toContain('plan not accepted');
     expect(stateOf(root, id)).toBe('ready');
+  });
+});
+
+// ── WP-2.5: independent verifier clean re-run and verify-pack ──────────────
+
+describe('WP-2.5: verifier clean re-run and verify-pack', () => {
+  function makeGitRepo(root: string): string {
+    const git = (args: string[]) =>
+      spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+    git(['init', '-q']);
+    git(['-c', 'user.email=a@b', '-c', 'user.name=t', 'commit', '--allow-empty', '-qm', 'init']);
+    const sha = git(['rev-parse', 'HEAD']);
+    return sha.stdout.trim();
+  }
+
+  function submitTask(root: string, id: string, kind = 'build'): void {
+    makeTask(root, id, { kind, repo: root, scope: ['scripts/**'], proof: ['echo ok'], plan: 'inline', goal: ['1. x','2. y','3. z'].join('\n') });
+    expect(runTask(root, ['ready', id]).exit).toBe(0);
+    expect(runTask(root, ['claim', id]).exit).toBe(0);
+    expect(runTask(root, ['heartbeat', id]).exit).toBe(0);
+    const dir = path.join(root, 'work', id);
+    fs.writeFileSync(
+      path.join(dir, 'report.md'),
+      '---\n' +
+      `id: ${id}\n` +
+      'author: verifier@t9v#s2\n' +
+      'outcome: done\n' +
+      'codes: []\n' +
+      'changed: []\n' +
+      'proof_run: []\n' +
+      '---\n\n## Summary\n- ok\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'verify.md'),
+      '---\n' +
+      `id: ${id}\n` +
+      'verifier: verifier@t9v#s2\n' +
+      'verdict: pass\n' +
+      'proof_rerun: []\n' +
+      'scope_violations: []\n' +
+      'codes: []\n' +
+      '---\n\n## Acceptance check\n- ok\n',
+      'utf8',
+    );
+    expect(runTask(root, ['submit', id]).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('submitted');
+  }
+
+  function submitAndVerify(root: string, id: string, kind = 'build'): void {
+    submitTask(root, id, kind);
+    const verifierEnv = {
+      ...process.env,
+      CLAUDE_SESSION_ID: 's2',
+      HC_HARNESS: 'claude',
+      OPENCODE_SESSION_ID: '',
+      HC_SESSION_ID: '',
+    };
+    expect(runTask(root, ['verify', id], verifierEnv).exit).toBe(0);
+    expect(stateOf(root, id)).toBe('verifying');
+  }
+
+  const VERIFIER_ENV = {
+    ...process.env,
+    CLAUDE_SESSION_ID: 's2',
+    HC_HARNESS: 'claude',
+    OPENCODE_SESSION_ID: '',
+    HC_SESSION_ID: '',
+  };
+
+  test('close passes with accepted commit and clean proof re-run', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-70`;
+    const commit = makeGitRepo(root);
+    submitAndVerify(root, id, 'build');
+    const reportPath = path.join(root, 'work', id, 'report.md');
+    let report = fs.readFileSync(reportPath, 'utf8');
+    report = report.replace('codes: []', `codes: []\ncommit: ${commit}`);
+    fs.writeFileSync(reportPath, report, 'utf8');
+    const res = runTask(root, ['close', id], VERIFIER_ENV);
+    expect(res.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('closed');
+    const verify = fs.readFileSync(path.join(root, 'work', id, 'verify.md'), 'utf8');
+    expect(verify).toContain('proof_rerun');
+  });
+
+  test('close refuses on failing proof re-run', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-71`;
+    const commit = makeGitRepo(root);
+    submitAndVerify(root, id, 'build');
+    const taskPath = path.join(root, 'work', id, 'task.md');
+    let taskMd = fs.readFileSync(taskPath, 'utf8');
+    taskMd = taskMd.replace('proof:', 'proof:\n  - exit 1');
+    fs.writeFileSync(taskPath, taskMd, 'utf8');
+    const reportPath = path.join(root, 'work', id, 'report.md');
+    let report = fs.readFileSync(reportPath, 'utf8');
+    report = report.replace('codes: []', `codes: []\ncommit: ${commit}`);
+    fs.writeFileSync(reportPath, report, 'utf8');
+    const res = runTask(root, ['close', id], VERIFIER_ENV);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('proof re-run failed');
+    expect(stateOf(root, id)).toBe('verifying');
+  });
+
+  test('close refuses on scope violation', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-72`;
+    const commit = makeGitRepo(root);
+    // commit a file outside scope AFTER the initial commit
+    fs.writeFileSync(path.join(root, 'outside.txt'), 'x', 'utf8');
+    spawnSync('git', ['add', 'outside.txt'], { cwd: root, encoding: 'utf8' });
+    spawnSync('git', ['commit', '-qm', 'add outside'], { cwd: root, encoding: 'utf8' });
+    const commit2 = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+    submitAndVerify(root, id, 'build');
+    const reportPath = path.join(root, 'work', id, 'report.md');
+    let report = fs.readFileSync(reportPath, 'utf8');
+    report = report.replace('codes: []', `codes: []\ncommit: ${commit2}`);
+    fs.writeFileSync(reportPath, report, 'utf8');
+    const res = runTask(root, ['close', id], VERIFIER_ENV);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('scope violation');
+    expect(stateOf(root, id)).toBe('verifying');
+  });
+
+  test('verify-pack excludes report.md body', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-73`;
+    makeGitRepo(root);
+    submitTask(root, id, 'build');
+    const res = runTask(root, ['verify-pack', id]);
+    expect(res.exit).toBe(0);
+    const body = JSON.parse(res.out);
+    expect(body.task).toContain('## Goal');
+    expect(body.report_frontmatter).toBeDefined();
+    expect(JSON.stringify(body)).not.toContain('## Summary');
+  });
+
+  test('close refuses when verifier tier lower than author for risk: high', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-74`;
+    const commit = makeGitRepo(root);
+    submitAndVerify(root, id, 'build');
+    // make author tier high + risk: high, verifier tier medium
+    const taskPath = path.join(root, 'work', id, 'task.md');
+    let taskMd = fs.readFileSync(taskPath, 'utf8');
+    taskMd = taskMd.replace('plan: inline', 'plan: inline\nrisk: high\nbudget_tier: high');
+    fs.writeFileSync(taskPath, taskMd, 'utf8');
+    const reportPath = path.join(root, 'work', id, 'report.md');
+    let report = fs.readFileSync(reportPath, 'utf8');
+    report = report.replace('codes: []', `codes: []\ncommit: ${commit}`);
+    fs.writeFileSync(reportPath, report, 'utf8');
+    const verifyPath = path.join(root, 'work', id, 'verify.md');
+    let verifyMd = fs.readFileSync(verifyPath, 'utf8');
+    verifyMd = verifyMd.replace('codes: []', 'codes: []\nbudget_tier: medium');
+    fs.writeFileSync(verifyPath, verifyMd, 'utf8');
+    const res = runTask(root, ['close', id], VERIFIER_ENV);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('verifier tier');
+    expect(stateOf(root, id)).toBe('verifying');
+  });
+
+  test('reject detects flaky proof and routes ASSIST to ops', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-75`;
+    const commit = makeGitRepo(root);
+    makeTask(root, id, { kind: 'build', repo: root, scope: ['scripts/**'], plan: 'inline', goal: ['1. x','2. y','3. z'].join('\n') });
+    expect(runTask(root, ['ready', id]).exit).toBe(0);
+    expect(runTask(root, ['claim', id]).exit).toBe(0);
+    expect(runTask(root, ['heartbeat', id]).exit).toBe(0);
+    const dir = path.join(root, 'work', id);
+    fs.writeFileSync(
+      path.join(dir, 'report.md'),
+      '---\n' +
+      `id: ${id}\n` +
+      'author: verifier@t9v#s2\n' +
+      'outcome: done\n' +
+      'codes: []\n' +
+      'changed: []\n' +
+      'proof_run: []\n' +
+      '---\n\n## Summary\n- ok\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(dir, 'verify.md'),
+      '---\n' +
+      `id: ${id}\n` +
+      'verifier: verifier@t9v#s2\n' +
+      'verdict: pass\n' +
+      'proof_rerun: []\n' +
+      'scope_violations: []\n' +
+      'codes: []\n' +
+      '---\n\n## Acceptance check\n- ok\n',
+      'utf8',
+    );
+    expect(runTask(root, ['submit', id]).exit).toBe(0);
+    expect(runTask(root, ['verify', id], VERIFIER_ENV).exit).toBe(0);
+
+    // flaky proof: exits 0 on first run, 1 on second run (deterministic alternation).
+    const stateFile = path.join(root, '.flaky_state');
+    fs.writeFileSync(stateFile, '0', 'utf8');
+    const flaky = path.join(root, 'flaky.js');
+    fs.writeFileSync(
+      flaky,
+      'const fs = require("fs");\n' +
+      'const f = process.argv[1];\n' +
+      'let n = +(fs.readFileSync(f, "utf8") || 0) + 1;\n' +
+      'fs.writeFileSync(f, String(n));\n' +
+      'process.exit(n === 1 ? 0 : 1);\n',
+      'utf8',
+    );
+    const proofCmd = `node flaky.js "${stateFile}"`;
+    const taskPath = path.join(root, 'work', id, 'task.md');
+    let taskMd = fs.readFileSync(taskPath, 'utf8');
+    taskMd = taskMd.replace(/proof:\n\s+- .*/, 'proof:\n  - ' + proofCmd);
+    fs.writeFileSync(taskPath, taskMd, 'utf8');
+
+    const res = runTask(root, ['reject', id, 'flaky'], VERIFIER_ENV);
+    expect(res.exit).toBe(0);
+    const outbox = fs.readFileSync(path.join(root, 'work', id, 'outbox.txt'), 'utf8');
+    expect(outbox).toContain('ASSIST ');
+    expect(outbox).toContain('test-flaky');
+    expect(outbox).toContain('ops');
   });
 });
 
