@@ -21,6 +21,7 @@ import {
   normalizeTaskIdDate,
   parseMarkdownDoc,
   readMarkdownDoc,
+  renderFrontmatter,
   sameActor,
   FAILURE_CODES,
   isFailureCode,
@@ -55,6 +56,9 @@ interface CliOptions {
   claim: string | undefined;
   evidence: string | undefined;
   conf: string | undefined;
+  confirmUser: boolean;
+  by: string | undefined;
+  positional?: string | undefined;
 }
 
 interface BoardRow {
@@ -96,13 +100,15 @@ function parseOptions(argv: string[]): CliOptions {
     claim: getFlag(argv, '--claim'),
     evidence: getFlag(argv, '--evidence'),
     conf: getFlag(argv, '--conf'),
+    confirmUser: argv.includes('--confirm-user'),
+    by: getFlag(argv, '--by'),
   };
 }
 
 const FLAG_NAMES = new Set([
   '--json', '--table', '--plain', '--no-color', '--color',
   '--title', '--project', '--kind', '--role', '--repo', '--parent',
-  '--pane', '--code', '--master', '--older', '--claim', '--evidence', '--conf',
+  '--pane', '--code', '--master', '--older', '--claim', '--evidence', '--conf', '--confirm-user', '--by',
 ]);
 
 function collectPositionals(argv: string[], options: CliOptions): string[] {
@@ -855,6 +861,102 @@ function writeTaskContext(root: string, id: string, fm: TaskFrontmatter, body: s
   fs.writeFileSync(path.join(dir, 'context.md'), content, 'utf8');
 }
 
+// ── WP-2.1: intent/spec/plan artifacts and accept stamps ────────────────────
+
+const ARTIFACT_KINDS: Record<'intent' | 'spec' | 'plan', { file: string; title: string }> = {
+  intent: { file: 'intent.md', title: 'Intent' },
+  spec: { file: 'spec.md', title: 'Spec' },
+  plan: { file: 'plan.md', title: 'Plan' },
+};
+
+function readTemplate(root: string, kind: 'intent' | 'spec' | 'plan'): string {
+  const templateRoot = path.resolve(getRootDir(import.meta.url), 'town', 'templates');
+  const p = path.join(templateRoot, `${kind}.md`);
+  if (!fs.existsSync(p)) fail(`Template not found: ${p}`);
+  return fs.readFileSync(p, 'utf8');
+}
+
+function cmdArtifactNew(kind: 'intent' | 'spec' | 'plan', root: string, positionals: string[], options: CliOptions): void {
+  const { file } = ARTIFACT_KINDS[kind];
+  if (positionals[0] !== 'new') fail(`task ${kind} new requires <id>`);
+  const id = positionals[1];
+  if (!id) fail(`task ${kind} new requires <id>`);
+  const dir = getTaskDir(root, id);
+  const artifactPath = path.join(dir, file);
+  ensureDir(dir);
+  if (fs.existsSync(artifactPath)) fail(`${file} already exists: ${artifactPath}`);
+
+  let template = readTemplate(root, kind);
+  const project = options.project ?? '';
+  if (kind === 'intent') {
+    if (!project) fail(`task intent new requires --project <p>`);
+    template = template
+      .replace(/<intent-id>/g, id)
+      .replace(/<project>/g, project)
+      .replace(/<owner>/g, options.pane ?? 'local');
+  } else {
+    template = template
+      .replace(/<spec-id>/g, id)
+      .replace(/<plan-id>/g, id)
+      .replace(/<intent-id>/g, id)
+      .replace(/<project>/g, project);
+  }
+  fs.writeFileSync(artifactPath, template, 'utf8');
+
+  appendEvent(root, {
+    type: `task.${kind}.new`,
+    actor: 'task-cli',
+    state: 'ok',
+    detail: `Created ${id}/${file}`,
+    source: 'task',
+    meta: { id, kind: file, path: path.relative(root, artifactPath) },
+  });
+  console.log(`${id} ${file}`);
+}
+
+function cmdAccept(root: string, positionals: string[], options: CliOptions): void {
+  const id = positionals[0];
+  const kindArg = positionals[1];
+  if (!id || !kindArg) fail('task accept <id> <intent|spec|plan> --by <user|master-pane> [--confirm-user]');
+  const kind = kindArg.toLowerCase() as 'intent' | 'spec' | 'plan';
+  if (!Object.keys(ARTIFACT_KINDS).includes(kind)) fail(`Invalid accept target: ${kindArg} (use intent|spec|plan)`);
+  const by = options.by;
+  if (!by) fail('task accept requires --by <user|master-pane>');
+  if (by === 'user' && !options.confirmUser) fail('task accept --by user requires --confirm-user');
+
+  const dir = getTaskDir(root, id);
+  const artifactPath = path.join(dir, ARTIFACT_KINDS[kind].file);
+  if (!fs.existsSync(artifactPath)) fail(`${artifactPath} not found`);
+
+  const raw = fs.readFileSync(artifactPath, 'utf8');
+  const missingHeadings = requiredHeadings(kind).filter((h) => !raw.includes(h));
+  if (missingHeadings.length) fail(`${artifactPath} missing required heading(s): ${missingHeadings.join(', ')}`);
+
+  if (raw.includes('## Accepted')) fail(`${artifactPath} already accepted; second accept refused`);
+
+  const stamp = `\n## Accepted\n${by} on ${new Date().toISOString()}\n`;
+  fs.writeFileSync(artifactPath, raw.endsWith('\n') ? raw + stamp : raw + '\n' + stamp, 'utf8');
+
+  appendEvent(root, {
+    type: 'task.accept',
+    actor: by,
+    state: 'ok',
+    detail: `${id} ${kind} accepted by ${by}`,
+    source: 'task',
+    meta: { id, kind, by },
+  });
+  console.log(`${id} ${kind} accepted by ${by}`);
+}
+
+function requiredHeadings(kind: string): string[] {
+  switch (kind) {
+    case 'intent': return ['## Problem', '## Outcome', '## Why now', '## Non-goals', '## Success signals'];
+    case 'spec': return ['## Summary', '## Users / Actors', '## Requirements', '## Non-functional', '## Acceptance', '## Open questions'];
+    case 'plan': return ['## Approach', '## Steps', '## Files / Scope', '## Risks', '## Proof', '## Rollback'];
+    default: return [];
+  }
+}
+
 function cmdFact(root: string, positionals: string[], options: CliOptions): void {
   const sub = positionals[0];
   if (!sub) fail('fact requires <add|ls|refute>');
@@ -944,6 +1046,14 @@ function main(): void {
   }
   if (command === 'fact') {
     cmdFact(root, positionals, options);
+    return;
+  }
+  if (command === 'intent' || command === 'spec' || command === 'plan') {
+    cmdArtifactNew(command as 'intent' | 'spec' | 'plan', root, positionals, options);
+    return;
+  }
+  if (command === 'accept') {
+    cmdAccept(root, positionals, options);
     return;
   }
   if (TRANSITION_NAMES.has(command as TransitionName)) {

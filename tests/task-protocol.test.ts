@@ -994,3 +994,99 @@ describe('WP-1.7: context injection on claim', () => {
     }
   });
 });
+
+// ── WP-2.1: intent/spec/plan artifacts and accept stamps ────────────────────
+
+describe('WP-2.1: intent/spec/plan artifacts and accept stamps', () => {
+  const intentHeadMd = [
+    '---',
+    'id: T-261221-90',
+    'project: ai-town',
+    'owner: master',
+    'status: draft',
+    '---',
+    '',
+    '## Problem',
+    'Users cannot retry.',
+    '',
+    '## Outcome',
+    'Retries work.',
+    '',
+    '## Why now',
+    'Transient failures.',
+    '',
+    '## Non-goals',
+    '- none',
+    '',
+    '## Success signals',
+    '- tests pass',
+    '',
+  ].join('\n');
+
+  function writeArtifact(root: string, id: string, file: string, content: string): void {
+    const dir = path.join(root, 'work', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, file), content, 'utf8');
+  }
+
+  test('intent new creates intent.md from template', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-90`;
+    const res = runTask(root, ['intent', 'new', id, '--project', 'ai-town', '--title', 'Retry']);
+    expect(res.exit).toBe(0);
+    expect(res.out).toContain(`${id} intent.md`);
+    const content = fs.readFileSync(path.join(root, 'work', id, 'intent.md'), 'utf8');
+    expect(content).toContain(`id: ${id}`);
+    expect(content).toContain('project: ai-town');
+    expect(content).toContain('## Problem');
+    expect(fs.existsSync(path.join(root, 'work', id, 'task.md'))).toBe(false);
+  });
+
+  test('spec new creates spec.md from template', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-91`;
+    const res = runTask(root, ['spec', 'new', id]);
+    expect(res.exit).toBe(0);
+    expect(fs.readFileSync(path.join(root, 'work', id, 'spec.md'), 'utf8')).toContain(`id: ${id}`);
+  });
+
+  test('plan new creates plan.md from template', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-92`;
+    const res = runTask(root, ['plan', 'new', id]);
+    expect(res.exit).toBe(0);
+    expect(fs.readFileSync(path.join(root, 'work', id, 'plan.md'), 'utf8')).toContain(`id: ${id}`);
+  });
+
+  test('accept refuses when required heading missing', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-93`;
+    writeArtifact(root, id, 'intent.md', intentHeadMd.replace('## Success signals', ''));
+    const res = runTask(root, ['accept', id, 'intent', '--by', 'master-pane']);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('missing required heading');
+  });
+
+  test('accept --by user requires --confirm-user', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-94`;
+    writeArtifact(root, id, 'intent.md', intentHeadMd);
+    const res = runTask(root, ['accept', id, 'intent', '--by', 'user']);
+    expect(res.exit).toBe(1);
+    expect(res.err).toContain('--confirm-user');
+  });
+
+  test('accept writes stamp once and refuses second accept', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-95`;
+    writeArtifact(root, id, 'intent.md', intentHeadMd);
+    const first = runTask(root, ['accept', id, 'intent', '--by', 'master-pane']);
+    expect(first.exit).toBe(0);
+    const content = fs.readFileSync(path.join(root, 'work', id, 'intent.md'), 'utf8');
+    expect(content).toContain('## Accepted');
+    expect(content).toContain('master-pane on ');
+    const second = runTask(root, ['accept', id, 'intent', '--by', 'master-pane']);
+    expect(second.exit).toBe(1);
+    expect(second.err).toContain('already accepted');
+  });
+});
