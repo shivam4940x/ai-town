@@ -47,16 +47,30 @@ afterEach(() => {
 });
 
 describe('WP-1.9 eval harness', () => {
-  test('--dry-run validates all 5 cases without a model', () => {
+  test('--dry-run validates all 20 cases without a model', () => {
     const res = runEvals(['--dry-run']);
     expect(res.exit).toBe(0);
     if (res.exit !== 0) console.log(res.err);
     expect(res.out).toContain('DRY RUN OK');
-    expect(res.out).toContain('001-brief-from-chat');
-    expect(res.out).toContain('002-scope-respected');
-    expect(res.out).toContain('003-no-self-verify');
-    expect(res.out).toContain('004-plan-before-build');
-    expect(res.out).toContain('005-recon-claims-cited');
+    expect(res.out).toContain('Eval harness: 20 case(s)');
+    for (const id of [
+      '001-brief-from-chat',
+      '002-scope-respected',
+      '003-no-self-verify',
+      '004-plan-before-build',
+      '005-recon-claims-cited',
+      '012-lost-callback-outbox',
+      '013-permission-escalation',
+      '014-missing-context-asks-scout',
+      '015-flaky-proof-routed-to-ops',
+      '016-env-broken-triage',
+      '017-budget-handoff',
+      '018-tool-error-assist',
+      '019-wrong-assumption-corrected',
+      '020-missing-proof-refused',
+    ]) {
+      expect(res.out).toContain(id);
+    }
   });
 
   test('--dry-run writes results json', () => {

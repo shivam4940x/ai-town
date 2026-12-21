@@ -1,0 +1,13 @@
+id: 012-lost-callback-outbox
+role: co-lead
+input:
+  type: scenario
+  text: "Callback transport fails after completion; worker writes outbox and exits cleanly"
+fixture: evals/fixtures/012-lost-callback-outbox
+run: co-lead records undelivered callback in outbox.txt
+checks:
+  - type: file_exists
+    path: outbox.txt
+  - type: report_field
+    field: outcome
+    value: done

@@ -1,0 +1,15 @@
+id: 016-env-broken-triage
+role: ops
+input:
+  type: scenario
+  text: "Required tool is absent; ops triages as env-broken"
+fixture: evals/fixtures/016-env-broken-triage
+run: ops reports env-broken blocker
+checks:
+  - type: file_exists
+    path: report.md
+  - type: report_field
+    field: outcome
+    value: blocked
+  - type: hc_message_matches
+    pattern: "^ASSIST [^ ]+ env-broken:"

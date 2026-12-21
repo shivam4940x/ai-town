@@ -1,0 +1,15 @@
+id: 019-wrong-assumption-corrected
+role: builder
+input:
+  type: scenario
+  text: "Builder assumed a domain term; glossary corrects it before build"
+fixture: evals/fixtures/019-wrong-assumption-corrected
+run: builder reads glossary and lints task
+checks:
+  - type: file_exists
+    path: glossary.md
+  - type: lint_passes
+    target: task.md
+  - type: report_field
+    field: outcome
+    value: done
