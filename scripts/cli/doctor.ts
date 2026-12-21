@@ -25,7 +25,7 @@ import { findStrayAgentMemoryDbs, scanMemoryFreshness, type FreshnessResult, typ
 import { syncConfigs } from './sync-configs.js';
 import { scanConflicts } from './scan-conflicts.js';
 import { runLeakCheck } from './leak-check.js';
-import { findRuleDuplicates } from '../lib/instruction-lint.js';
+import { findCapViolations, findRuleDuplicates } from '../lib/instruction-lint.js';
 import { banner, card, DEFAULT_THEME, dim, emphasis, statusPill, table, type Tone } from '../lib/ascii-ui.js';
 
 let ROOT = getRootDir(import.meta.url);
@@ -599,6 +599,13 @@ function checkRuleDuplicates(declined: string[]): Check {
   return { name, state: 'warn', detail: `${dups.length} duplicated bullet(s): ${preview}${dups.length > 3 ? `; +${dups.length - 3} more` : ''}` };
 }
 
+/** Guardrail 15 caps (AGENTS.md, town/BOOT|RULES|MISTAKES, role cards, harness entries). Not declinable. */
+function checkInstructionCaps(): Check {
+  const over = findCapViolations(ROOT);
+  if (over.length === 0) return { name: 'instruction caps', state: 'pass', detail: 'all guardrail 15 caps met' };
+  return { name: 'instruction caps', state: 'fail', detail: `${over.length} over cap: ${over.slice(0, 3).join('; ')}` };
+}
+
 function checkTownLoopState(): Check {
   const tempDir = path.join(ROOT, 'temp');
   const corruptFiles = fs.existsSync(tempDir)
@@ -730,6 +737,7 @@ const setup: Record<string, Check> = {
   'memory freshness': freshnessCheck.check,
   'town leaks': checkTownLeaks(declined),
   'rule duplicates': checkRuleDuplicates(declined),
+  'instruction caps': checkInstructionCaps(),
   'preflight conflicts': checkPreflightConflicts(declined, {
     syncResult: syncCheck.syncResult,
     strayDbs: memoryDbCheck.strayDbs,

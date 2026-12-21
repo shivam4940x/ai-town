@@ -1774,7 +1774,7 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
     const lines = readTownBootLines(root, 'master');
     assert.equal(lines[0], '[ai-town boot] Role: master | Style: caveman ultra');
     // Static lines first: BOOT pointer + role card, then one-line skill names, dynamic lines last.
-    assert.equal(lines[1], 'Boot: follow town/BOOT.md. Role card: town/roles/master.md. Rules: town/RULES.md.');
+    assert.equal(lines[1], 'Boot: follow town/BOOT.md. Role card: town/roles/master.md, then town/MISTAKES.md. Rules: town/RULES.md.');
     assert.equal(lines[2], 'Skills (load matches only, max 3; token-economy always): alpha');
     assert.ok(!lines.some((line) => line.includes('Alpha skill.')));
     const activeIdx = lines.findIndex((line) => line.startsWith('Active town tasks:'));

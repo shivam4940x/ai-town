@@ -902,7 +902,7 @@ export function readTownBootLines(rootDir: string, role = ''): string[] {
   // Static lines first (cache-friendly); dynamic lines (team, learnings, tasks) last.
   const lines = [
     `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
-    `Boot: follow town/BOOT.md. Role card: ${cards}. Rules: town/RULES.md.`,
+    `Boot: follow town/BOOT.md. Role card: ${cards}, then town/MISTAKES.md. Rules: town/RULES.md.`,
   ];
   const skills = readSkillCatalog(rootDir).map((entry) => entry.name);
   if (skills.length) lines.push(`Skills (load matches only, max 3; token-economy always): ${skills.join(', ')}`);

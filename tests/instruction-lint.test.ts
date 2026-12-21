@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'bun:test';
-import { findRuleDuplicates, normalizeBullet } from '../scripts/lib/instruction-lint.js';
+import { findCapViolations, findRuleDuplicates, normalizeBullet } from '../scripts/lib/instruction-lint.js';
+
+const REPO_ROOT = path.resolve(import.meta.dir, '..');
 
 const tempDirs: string[] = [];
 
@@ -38,5 +40,25 @@ describe('instruction-lint ruleDuplicates', () => {
     const dups = findRuleDuplicates(root);
     assert.equal(dups.length, 1);
     assert.deepEqual(dups[0]!.files.sort(), ['AGENTS.md', 'town/RULES.md']);
+  });
+});
+
+describe('instruction-lint caps (guardrail 15)', () => {
+  it('reports files over line, byte, and item caps', () => {
+    const root = makeTempDir();
+    write(root, 'AGENTS.md', 'x\n'.repeat(61));
+    write(root, 'town/roles/builder.md', 'y'.repeat(2600));
+    write(root, 'town/MISTAKES.md', Array.from({ length: 21 }, (_, i) => `${i + 1}. item`).join('\n'));
+    write(root, 'town/BOOT.md', 'ok\n');
+    const over = findCapViolations(root);
+    assert.deepEqual(over, [
+      'AGENTS.md 61 lines > 60',
+      'town/MISTAKES.md 21 items > 20',
+      'town/roles/builder.md 2600 B > 2560',
+    ]);
+  });
+
+  it('repo instruction files meet the caps', () => {
+    assert.deepEqual(findCapViolations(REPO_ROOT), []);
   });
 });

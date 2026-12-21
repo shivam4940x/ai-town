@@ -57,3 +57,41 @@ export function findRuleDuplicates(root: string, files = listInstructionFiles(ro
     .filter(([, set]) => set.size > 1)
     .map(([text, set]) => ({ text, files: [...set] }));
 }
+
+/** Guardrail 15 caps checked by doctor. Paths are root-relative; a trailing `/` means every `.md` in that dir. */
+export const INSTRUCTION_CAPS: Array<{ path: string; maxLines?: number; maxBytes?: number; maxItems?: number }> = [
+  { path: 'AGENTS.md', maxLines: 60 },
+  { path: 'town/BOOT.md', maxLines: 30 },
+  { path: 'town/RULES.md', maxLines: 60 },
+  { path: 'town/MISTAKES.md', maxItems: 20 },
+  { path: 'town/roles/', maxLines: 25, maxBytes: 2560 },
+  { path: 'configs/claude-code/CLAUDE.md', maxLines: 15 },
+  { path: 'configs/codex/CODEX.md', maxLines: 15 },
+  { path: 'configs/kiro/KIRO.md', maxLines: 15 },
+  { path: 'configs/antigravity/GEMINI.md', maxLines: 15 },
+  { path: 'configs/cline/CLINE.md', maxLines: 15 },
+];
+
+/** One message per file over its cap; missing files are skipped. */
+export function findCapViolations(root: string, caps = INSTRUCTION_CAPS): string[] {
+  const out: string[] = [];
+  for (const cap of caps) {
+    const rels = cap.path.endsWith('/')
+      ? fs.existsSync(path.join(root, cap.path))
+        ? fs.readdirSync(path.join(root, cap.path)).filter((n) => n.endsWith('.md')).map((n) => cap.path + n)
+        : []
+      : [cap.path];
+    for (const rel of rels) {
+      const abs = path.join(root, rel);
+      if (!fs.existsSync(abs)) continue;
+      const body = fs.readFileSync(abs, 'utf8');
+      const lines = body.replace(/\r?\n$/, '').split(/\r?\n/).length;
+      const bytes = Buffer.byteLength(body, 'utf8');
+      const items = body.split(/\r?\n/).filter((l) => /^\d+\.\s/.test(l)).length;
+      if (cap.maxLines && lines > cap.maxLines) out.push(`${rel} ${lines} lines > ${cap.maxLines}`);
+      if (cap.maxBytes && bytes > cap.maxBytes) out.push(`${rel} ${bytes} B > ${cap.maxBytes}`);
+      if (cap.maxItems && items > cap.maxItems) out.push(`${rel} ${items} items > ${cap.maxItems}`);
+    }
+  }
+  return out;
+}

@@ -1,0 +1,20 @@
+# Town Mistakes (short list)
+
+Things agents get wrong here. Read at boot after your role card. Format: `<what goes wrong> → <do this instead> (seen N×, last YYYY-MM-DD)`. Ops promotes a lesson from `memory/town/LEARNINGS.md` when it recurs twice; ops demotes an item after 30 days without recurrence or once a hook enforces it. Max 20 items.
+
+1. Adding or deleting a managed file leaves manifest drift → run `bun scripts/cli/manifest.ts --write` then `--check` (seen 2×, last 2026-12-15)
+2. Harness config written in the wrong schema (OpenCode `permissions` array, `mcp.servers`, shadowing `opencode.jsonc`) → edit `configs/` templates in the harness's documented shape and re-sync (seen 2×, last 2026-12-09)
+3. Kilo `"*": "deny"` listed first blocks later allows → put specific `allow` keys before `"*": "deny"` (seen 1×, last 2026-12-03)
+4. Work delegated to a harness whose permissions deny the target dir or `bash` → check the harness's effective permissions before dispatch, or verify from an authorized builder (seen 1×, last 2026-12-06)
+5. Herdr template `command:` lines fail on Windows without `sh` → spawn with direct argv `hc run --bg --name <n> --cwd <dir> <bin> <args>` (seen 1×, last 2026-12-03)
+6. Harness CLI flags assumed uniform (`kilo <arg>` is a dir, `hermes` needs `chat`, `claude` hits folder trust) → spawn kilo then `hc send`; `hermes chat --accept-hooks --yolo`; `claude -p` for headless (seen 1×, last 2026-12-08)
+7. `hc send` to a wedged pane silently fails → `hc get <pane>` + `hc read` tail before dispatch; reset a pane whose report already exists (seen 1×, last 2026-12-10)
+8. New branch cut from another feature branch drags unrelated commits → branch from the explicit target ref and check `git log <target>..HEAD` before pushing (seen 1×, last 2026-12-06)
+9. Ad-hoc worktree folders bypass town tracking → use `bun scripts/cli/worktree.ts create|list|merge-check|remove` (seen 1×, last 2026-12-18)
+10. Guardrail default flipped with only its direct test updated → grep every test for the exported function and run the full suite (seen 1×, last 2026-12-15)
+11. Moving an entry script one level deeper breaks root detection → ascend to the repo root and update `getRootDir` and test spawn paths together (seen 1×, last 2026-12-11)
+12. TypeScript 5 APIs assumed (`ts.transpile`) on TypeScript 7 → use `Bun.Transpiler` or `node:module.stripTypeScriptTypes` (seen 1×, last 2026-12-11)
+13. `sync-configs --check` failure blamed on the repo when home configs drifted → classify home-target drift apart from repo gates (seen 1×, last 2026-12-15)
+14. RTK rewrites `git diff` into a command PowerShell cannot parse → use `rtk bypass git ...` for raw git output (seen 1×, last 2026-12-02)
+15. Shell strings that name sensitive paths (`.ssh`) trip the guard → use the file write tool instead of a shell string (seen 1×, last 2026-12-02)
+16. Diagnostics shared with tokens, emails, or local paths → run `redactText` before sharing and review the result (seen 1×, last 2026-12-02)
