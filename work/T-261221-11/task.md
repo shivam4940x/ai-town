@@ -18,7 +18,9 @@ skills: []
 reuse: t75
 master_pane: t74
 plan: inline
-state: ready
+state: closed
+owner: opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX
+worktree: C:\Users\shivam\VsCode\ai-town\.town-worktrees\T-261221-11-builder
 ---
 
 ## Goal
@@ -49,4 +51,9 @@ Add 3 new eval cases (009, 010, 011) that copy the exact shape of the existing o
 ## Out of scope
 - Mining archived tasks for the other 9 cases (separate task).
 - Changing the eval runner or adding check types.
+
+
+
+
+
 
