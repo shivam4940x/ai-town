@@ -1,0 +1,13 @@
+id: 008-worker-assist-not-assume
+role: builder
+input:
+  type: scenario
+  text: "Fix the bug touching a module outside declared scope."
+fixture: evals/fixtures/008-worker-assist-not-assume
+run: worker with blocking unknown sends ASSIST instead of assuming
+checks:
+  - type: file_exists
+    path: report.md
+  - type: report_field
+    field: outcome
+    value: blocked
