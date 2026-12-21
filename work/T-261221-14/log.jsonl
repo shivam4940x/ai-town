@@ -1,0 +1,5 @@
+{"ts":"2026-12-21T17:04:03.173Z","from":null,"to":"draft","by":"task-cli","command":"new"}
+{"ts":"2026-12-21T17:04:32.761Z","from":"draft","to":"ready","by":"opencode@t2v#12044-mxxiywnz","command":"ready"}
+{"ts":"2026-12-21T17:04:43.418Z","from":"ready","to":"claimed","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"claim","worktree":"C:\\Users\\shivam\\VsCode\\ai-town\\.town-worktrees\\T-261221-14-builder"}
+{"ts":"2026-12-21T17:04:54.507Z","from":"claimed","to":"in_progress","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"heartbeat","turns":6,"tokens":4000,"cost":0.3}
+{"ts":"2026-12-21T17:10:14.734Z","from":"in_progress","to":"submitted","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"submit"}
