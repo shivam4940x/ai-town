@@ -878,7 +878,7 @@ function reportHasCommit(run: TransitionRun): boolean {
 
 interface ProofRun { cmd: string; exit: number }
 
-function runProofWithTimeout(commands: string[], cwd: string, timeoutMs = 30_000): ProofRun[] {
+function runProofWithTimeout(commands: string[], cwd: string, timeoutMs = 180_000): ProofRun[] {
   const shell = process.platform === 'win32' ? 'cmd' : 'sh';
   const shellArgs = (cmd: string) => (process.platform === 'win32' ? ['/c', cmd] : ['-c', cmd]);
   return commands.map((cmd) => {
@@ -940,34 +940,53 @@ function writeFrontmatterFile(filePath: string, fm: Record<string, unknown>, bod
 function closeProofRerun(root: string, dir: string, fm: TaskFrontmatter): { ok: boolean; violations: string[] } {
   const reportPath = path.join(dir, 'report.md');
   if (!fs.existsSync(reportPath)) return { ok: true, violations: [] };
-  const report = readFrontmatterFile(reportPath);
-  const commit = typeof report.fm.commit === 'string' ? report.fm.commit : '';
+  const report = readMarkdownDoc(reportPath).frontmatter;
+  const commit = typeof report.commit === 'string' ? report.commit : '';
   if (!commit) return { ok: true, violations: [] }; // fallback handled by standard guard
 
   const proof = Array.isArray(fm.proof) ? fm.proof.filter((c): c is string => typeof c === 'string') : [];
   const scope = Array.isArray(fm.scope) ? fm.scope.filter((s): s is string => typeof s === 'string') : [];
+  const repoDir = typeof fm.repo === 'string' && fs.existsSync(fm.repo) ? fm.repo : root;
+  const fallbackCwd = typeof fm.worktree === 'string' && fs.existsSync(fm.worktree) ? fm.worktree : repoDir;
 
-  // Run proof commands in the task repo at report.commit.
-  const results = runProofWithTimeout(proof, root);
+  let tempWt: string | null = null;
+  let proofCwd = fallbackCwd;
+  const hasCommit = spawnSync('git', ['cat-file', '-e', `${commit}^{commit}`], { cwd: repoDir, encoding: 'utf8' }).status === 0;
+  if (hasCommit) {
+    const wtRoot = path.join(root, '.town-worktrees');
+    fs.mkdirSync(wtRoot, { recursive: true });
+    const candidate = path.join(wtRoot, `_verify-${Date.now()}-${process.pid}`);
+    const added = spawnSync('git', ['worktree', 'add', '--detach', candidate, commit], { cwd: repoDir, encoding: 'utf8' });
+    if (added.status === 0) {
+      tempWt = candidate;
+      proofCwd = candidate;
+    }
+  }
+
+  let results: ProofRun[] = [];
+  try {
+    results = runProofWithTimeout(proof, proofCwd, 180_000);
+  } finally {
+    if (tempWt) {
+      spawnSync('git', ['worktree', 'remove', '--force', tempWt], { cwd: repoDir, encoding: 'utf8' });
+      spawnSync('git', ['worktree', 'prune'], { cwd: repoDir, encoding: 'utf8' });
+    }
+  }
   const proofRun = results.map((r) => ({ cmd: r.cmd, exit: r.exit }));
 
   // Compute changed files: git diff --name-only base..commit
   const base = `${commit}~1`;
-  const diffRes = spawnSync('git', ['diff', '--name-only', base, commit], { cwd: root, encoding: 'utf8' });
+  const diffRes = spawnSync('git', ['diff', '--name-only', base, commit], { cwd: repoDir, encoding: 'utf8' });
   const changed = diffRes.stdout.split(/\r?\n/).filter(Boolean);
   const violations = changed.filter((f: string) => !matchesScope(f, scope));
 
   // Write proof_rerun + scope_violations into verify.md front-matter.
   const verifyPath = path.join(dir, 'verify.md');
-  let verifyFm: Record<string, unknown> = {};
-  let verifyBody = '';
   if (fs.existsSync(verifyPath)) {
-    const v = readFrontmatterFile(verifyPath);
-    verifyFm = v.fm; verifyBody = v.body;
+    writeTaskFrontmatter(verifyPath, { proof_rerun: proofRun, scope_violations: violations });
+  } else {
+    writeFrontmatterFile(verifyPath, { proof_rerun: proofRun, scope_violations: violations }, '');
   }
-  verifyFm.proof_rerun = proofRun;
-  verifyFm.scope_violations = violations;
-  writeFrontmatterFile(verifyPath, verifyFm, verifyBody);
 
   const ok = results.every((r) => r.exit === 0) && violations.length === 0;
   return { ok, violations };
