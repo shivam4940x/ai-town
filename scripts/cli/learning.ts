@@ -25,7 +25,7 @@ import {
 const USAGE = `Usage: bun scripts/cli/learning.ts <command> [options]
 
 Commands:
-  review                   Scan temp/reports for explicit Learning Proposal blocks
+  review                   Scan temp/reports , work/T-*/report.md and work/_archive/legacy/reports for explicit Learning Proposal blocks  
   apply <proposal.json>    Apply a reviewed proposal to town memory (and Tier 3 if requested)
   reject <proposal.json>   Move a proposal out of pending/ without applying it
   status                   Pending proposals, ledger counts, stale memory, graph

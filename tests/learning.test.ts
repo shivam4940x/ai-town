@@ -109,6 +109,34 @@ describe('learning curator', () => {
     assert.equal(status.pendingProposals.length, 1);
   });
 
+  it('reads proposals from a work task report', () => {  
+    const root = makeRoot();
+    write(root, 'work/T-261299-01/report.md', REPORT);
+
+    const proposal = reviewLearningReports({ root, all: true });
+    assert.equal(proposal.entries.length, 1);
+    assert.equal(proposal.skipped.length, 0);
+    const entry = proposal.entries[0]!;
+    assert.ok(entry.id.startsWith('learn-'));
+    assert.equal(entry.project, 'demo');
+    assert.equal(entry.tier, 2);
+    assert.equal(entry.confidence, 'high');
+  });
+
+  it('reads proposals from the legacy archive reports', () => {
+    const root = makeRoot();
+    write(root, 'work/_archive/legacy/reports/010-demo.md', REPORT);
+
+    const proposal = reviewLearningReports({ root, all: true });
+    assert.equal(proposal.entries.length, 1);
+    assert.equal(proposal.skipped.length, 0);
+    const entry = proposal.entries[0]!;
+    assert.ok(entry.id.startsWith('learn-'));
+    assert.equal(entry.project, 'demo');
+    assert.equal(entry.tier, 2);
+    assert.equal(entry.confidence, 'high');
+  });
+
   it('rolls back a first apply that created the town-memory file', async () => {
     const root = makeRoot();
     write(root, 'temp/reports/010-demo.md', REPORT);
