@@ -61,6 +61,9 @@
       "high": null
     }
   },
+  "routing": {
+    "minPassRate": 0.7
+  },
   "notes": {
     "cline": "No Cline model config found in this environment. Use --model <cline-model-id> or configure a Cline provider; do not invent an ID.",
     "opencode": "opencode-go free/low-cost models for fast/medium; high uses opencode-go/kimi-k3.1-pro. Verify free tier/pricing before relying on it.",

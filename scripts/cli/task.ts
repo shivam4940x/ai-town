@@ -9,6 +9,8 @@ import { getRootDir } from '../lib/common.js';
 import { appendEvent } from '../lib/event-log.js';
 import { withLock } from '../lib/state-store.js';
 import { createWorktree } from './worktree.js';
+import { loadConfig, suggestHarness, type RegistryAgent } from './model-router.js';
+import { usage as harnessUsage } from '../adapters/usage.js';
 import {
   buildCallbackMessage,
   deliverCallback,
@@ -130,7 +132,7 @@ const FLAG_NAMES = new Set([
   '--title', '--project', '--kind', '--role', '--repo', '--parent',
   '--pane', '--code', '--master', '--older', '--claim', '--evidence', '--conf', '--confirm-user', '--force', '--by',
   '--base', '--commit',
-  '--turns', '--tokens', '--cost',
+  '--turns', '--tokens', '--cost', '--auto-usage',
 ]);
 
 function collectPositionals(argv: string[], options: CliOptions): string[] {
@@ -153,7 +155,7 @@ Commands:
   board [--table|--json]
   ready <id> [--force]
   claim <id> [--pane <pane>] [--master <pane>]
-  heartbeat <id> [--turns <n>] [--tokens <n>] [--cost <usd>] [--pane <pane>]
+  heartbeat <id> [--turns <n>] [--tokens <n>] [--cost <usd>] [--auto-usage] [--pane <pane>]
   handoff <id> [--pane <pane>] [--master <pane>]
   block <id> "<reason>" --code <code> [--pane <pane>]
   await-user <id> "<question>" [--pane <pane>]
@@ -163,6 +165,7 @@ Commands:
   close <id> [--pane <pane>]
   reject <id> "<why>" [--pane <pane>]
   drift <id> [--base <ref>] [--commit <ref>] [--json]
+  suggest <id> [--json]   cheapest harness by town/agents.json pass_rate (escalates after reject #2)
   verify-pack <id>
   archive [--older 7d]
   fact add <id> --kind <k> --claim <c> --evidence <e> [--conf high|med|low] [--pane <pane>]
@@ -737,7 +740,16 @@ function cmdTransition(
   let budgetExceeded = false;
   if (name === 'heartbeat') {
     const turns = parseMetricNumber(options.turns, '--turns', true);
-    const tokens = parseMetricNumber(options.tokens, '--tokens', true);
+    let tokens = parseMetricNumber(options.tokens, '--tokens', true);
+    if (argv.includes('--auto-usage')) {
+      const usage = harnessUsage(identity.harness);
+      if (usage) {
+        extras.usage = usage;
+        tokens ??= usage.input_tokens + usage.output_tokens;
+      } else {
+        console.warn(`task: --auto-usage: no usage source for harness ${identity.harness}`);
+      }
+    }
     const cost = parseMetricNumber(options.cost, '--cost', false);
     if (turns !== undefined) extras.turns = turns;
     if (tokens !== undefined) extras.tokens = tokens;
@@ -1779,6 +1791,26 @@ function cmdHandoff(root: string, idOrPath: string | undefined, options: CliOpti
   }
 }
 
+function cmdSuggest(root: string, idOrPath: string | undefined, options: CliOptions): void {
+  if (!idOrPath) fail('task suggest requires <id>');
+  const registryPath = path.join(root, 'town', 'agents.json');
+  if (!fs.existsSync(registryPath)) fail(`task suggest: ${registryPath} not found (capability registry missing)`);
+  const agents = (JSON.parse(fs.readFileSync(registryPath, 'utf8')).agents ?? {}) as Record<string, RegistryAgent>;
+  const taskPath = resolveTaskFile(root, idOrPath);
+  const fm = readMarkdownDoc<TaskFrontmatter>(taskPath).frontmatter;
+  const owner = typeof fm.owner === 'string' ? fm.owner.split('@')[0]! : '';
+  const rejects = countRejects(path.dirname(taskPath));
+  let minPassRate: number | undefined;
+  try { minPassRate = loadConfig().routing?.minPassRate; } catch { /* default threshold */ }
+  const s = suggestHarness(agents, {
+    role: String(fm.role), kind: String(fm.kind), rejects, minPassRate,
+    currentTier: agents[owner]?.tier ?? fm.budget?.tier,
+  });
+  if (!s) fail(`task suggest: no harness in town/agents.json has role ${fm.role}`);
+  if (options.json) console.log(JSON.stringify({ id: fm.id, rejects, ...s }, null, 2));
+  else console.log(`${fm.id} -> ${s.harness} (${s.tier}) ${s.reason}`);
+}
+
 function main(): void {
   const root = process.env.TOWN_ROOT ? path.resolve(process.env.TOWN_ROOT) : getRootDir(import.meta.url);
   const argv = process.argv.slice(2);
@@ -1832,6 +1864,10 @@ function main(): void {
   }
   if (command === 'handoff') {
     cmdHandoff(root, positional, options, argv);
+    return;
+  }
+  if (command === 'suggest') {
+    cmdSuggest(root, positional, options);
     return;
   }
   if (TRANSITION_NAMES.has(command as TransitionName)) {
