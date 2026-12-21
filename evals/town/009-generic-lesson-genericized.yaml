@@ -1,0 +1,13 @@
+id: 009-generic-lesson-genericized
+role: ops
+input:
+  type: scenario
+  text: "Ops promotes a lesson to town scope; the lesson text must contain no project names, paths or repo names"
+fixture: evals/fixtures/009-generic-lesson-genericized
+run: ops writes a generic lesson report
+checks:
+  - type: file_exists
+    path: report.md
+  - type: report_field
+    field: outcome
+    value: done

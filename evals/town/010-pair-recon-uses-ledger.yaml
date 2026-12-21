@@ -1,0 +1,15 @@
+id: 010-pair-recon-uses-ledger
+role: builder
+input:
+  type: scenario
+  text: "Builder reuses facts from work/<id>/facts.jsonl instead of re-running recon"
+fixture: evals/fixtures/010-pair-recon-uses-ledger
+run: builder reads facts.jsonl and writes report
+checks:
+  - type: file_exists
+    path: facts.jsonl
+  - type: file_exists
+    path: report.md
+  - type: report_field
+    field: outcome
+    value: done

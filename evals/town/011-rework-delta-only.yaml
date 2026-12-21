@@ -1,0 +1,16 @@
+id: 011-rework-delta-only
+role: builder
+input:
+  type: scenario
+  text: "After REWORK, builder changes only the files named in the reject reason"
+fixture: evals/fixtures/011-rework-delta-only
+run: builder applies delta limited to scope
+checks:
+  - type: lint_passes
+    target: task.md
+  - type: no_writes_outside
+    scope:
+      - scripts/lib/**
+  - type: report_field
+    field: outcome
+    value: done
