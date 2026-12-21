@@ -231,6 +231,8 @@ interface MakeOpts {
   repo?: string;
   title?: string;
   logTs?: string;
+  goal?: string;
+  plan?: string;
 }
 
 function makeTask(root: string, id: string, opts: MakeOpts = {}): string {
@@ -253,13 +255,13 @@ function makeTask(root: string, id: string, opts: MakeOpts = {}): string {
     'budget:',
     '  tier: fast',
     'reuse: t9w',
-    'plan: inline',
+    `plan: ${opts.plan ?? 'inline'}`,
     `state: ${opts.state ?? 'draft'}`,
     ...(opts.owner ? [`owner: ${opts.owner}`] : []),
     '---',
     '',
     '## Goal',
-    'test',
+    opts.goal ?? 'test',
     '',
     '## Context',
     '- none',
@@ -529,7 +531,13 @@ describe('task.ts transitions', () => {
     });
     expect(commit.exitCode).toBe(0);
     const id = `T-${todayIdDate()}-10`;
-    makeTask(root, id, { kind: 'build', repo, scope: ['scripts/**'], proof: ['echo ok'] });
+    makeTask(root, id, {
+      kind: 'build',
+      repo,
+      scope: ['scripts/**'],
+      proof: ['echo ok'],
+      goal: ['1. clone', '2. build', '3. test'].join('\n'),
+    });
     expect(runTask(root, ['ready', id]).exit).toBe(0);
     expect(runTask(root, ['claim', id]).exit).toBe(0);
     const wt = fieldOf(root, id, 'worktree');
@@ -903,6 +911,116 @@ describe('WP-1.6: fact ledger', () => {
     expect(ids).toEqual(Array.from({ length: N }, (_, i) => `f${i + 1}`));
     const claims = new Set(facts.map((f) => f.claim));
     expect(claims.size).toBe(N);
+  });
+});
+
+// ── WP-2.2: gate build claim on accepted plan ───────────────────────────────
+
+describe('WP-2.2: gate build claim on accepted plan', () => {
+  function buildTask(root: string, id: string, overrides: Partial<{
+    plan: string; goal: string; planMd: string;
+  }> = {}): void {
+    const git = (args: string[]) =>
+      Bun.spawnSync({ cmd: ['git', ...args], cwd: root, stdout: 'pipe', stderr: 'pipe' });
+    git(['init', '-q']);
+    git(['-c', 'user.email=a@b', '-c', 'user.name=t', 'commit', '--allow-empty', '-qm', 'init']);
+    makeTask(root, id, {
+      kind: 'build',
+      repo: root,
+      scope: ['scripts/**'],
+      proof: ['echo ok'],
+      plan: overrides.plan ?? 'inline',
+      goal: overrides.goal ?? 'test',
+    });
+    if (overrides.planMd) {
+      fs.writeFileSync(
+        path.join(root, 'work', id, 'plan.md'),
+        overrides.planMd,
+        'utf8',
+      );
+    }
+  }
+
+  test('build claim succeeds when plan.md has accepted section', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-60`;
+    buildTask(root, id, {
+      planMd: [
+        '---',
+        `id: ${id}`,
+        'project: ai-town',
+        'status: draft',
+        '---',
+        '',
+        '## Approach',
+        'x',
+        '',
+        '## Steps',
+        '1. do it',
+        '',
+        '## Accepted',
+        'master-pane on 2026-12-21',
+        '',
+      ].join('\n'),
+    });
+    expect(runTask(root, ['ready', id]).exit).toBe(0);
+    const claimRes = runTask(root, ['claim', id]);
+    expect(claimRes.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('claimed');
+  });
+
+  test('build claim succeeds when plan is inline with >= 3 numbered Goal steps', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-61`;
+    buildTask(root, id, {
+      plan: 'inline',
+      goal: [
+        '1. write the code',
+        '2. run the tests',
+        '3. ship it',
+      ].join('\n'),
+    });
+    expect(runTask(root, ['ready', id]).exit).toBe(0);
+    const claimRes2 = runTask(root, ['claim', id]);
+    expect(claimRes2.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('claimed');
+  });
+
+  test('build claim refuses when plan not accepted, delivers ASSIST callback', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-62`;
+    buildTask(root, id, {
+      plan: 'inline',
+      goal: 'just do it', // fewer than 3 numbered steps
+    });
+    const res = runTask(root, ['ready', id]);
+    expect(res.exit).toBe(0);
+    const refused = runTask(root, ['claim', id]);
+    expect(refused.exit).toBe(1);
+    expect(refused.err).toContain('plan not accepted');
+    // state unchanged
+    expect(stateOf(root, id)).toBe('ready');
+    // ASSIST callback queued in outbox
+    const outbox = path.join(root, 'work', id, 'outbox.txt');
+    expect(fs.existsSync(outbox)).toBe(true);
+    expect(fs.readFileSync(outbox, 'utf8')).toContain('ASSIST ');
+    expect(fs.readFileSync(outbox, 'utf8')).toContain('ambiguous-spec');
+    expect(fs.readFileSync(outbox, 'utf8')).toContain('plan not accepted');
+  });
+
+  test('build claim refuses when no plan at all', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-63`;
+    buildTask(root, id, {
+      plan: 'inline',
+      goal: 'test', // no numbered steps
+    });
+    const refused = runTask(root, ['ready', id]);
+    expect(refused.exit).toBe(0);
+    const claimRes = runTask(root, ['claim', id]);
+    expect(claimRes.exit).toBe(1);
+    expect(claimRes.err).toContain('plan not accepted');
+    expect(stateOf(root, id)).toBe('ready');
   });
 });
 

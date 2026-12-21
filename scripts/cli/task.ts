@@ -516,6 +516,33 @@ function runGuards(run: TransitionRun): void {
         if (issues.length) fail(`DoR failed for ${run.id}: ${formatIssues(issues)}`);
         break;
       }
+      case 'plan-accepted': {
+        if (run.fm.kind === 'build') {
+          const planMd = path.join(run.dir, 'plan.md');
+          const hasAcceptedPlan =
+            fs.existsSync(planMd) && /^## Accepted\s*$/m.test(fs.readFileSync(planMd, 'utf8'));
+          const inlineOk =
+            run.fm.plan === 'inline' && countNumberedSteps(run.doc.body, 'Goal') >= 3;
+          if (!hasAcceptedPlan && !inlineOk) {
+            const message = buildCallbackMessage(
+              'ASSIST',
+              run.id,
+              ['ambiguous-spec', '', 'plan not accepted'],
+            );
+            deliverCallback({
+              root: run.root,
+              id: run.id,
+              message,
+              bin: process.env.TOWN_HC_BIN || 'hc',
+              master: run.options.master ?? 'master',
+            });
+            fail(
+              `claim refused for ${run.id}: plan not accepted (plan.md has no accepted ## Accepted section, or plan is not inline with >= 3 numbered Goal steps)`,
+            );
+          }
+        }
+        break;
+      }
       case 'worktree': {
         if (run.fm.kind === 'build') {
           const wt = createWorktree(run.fm.repo, { id: run.id, role: run.fm.role });
@@ -780,6 +807,22 @@ function cmdArchive(root: string, options: CliOptions): void {
 
 function requireTask(root: string, id: string): void {
   if (!fs.existsSync(getTaskPath(root, id))) fail(`Task not found: ${id}`);
+}
+
+/** Count numbered steps (`1.`, `2.`, ...) inside a `## <section>` section of task.md body. */
+function countNumberedSteps(body: string, section: string): number {
+  const lines = body.split(/\r?\n/);
+  let capture = false;
+  let count = 0;
+  for (const line of lines) {
+    if (/^##\s/.test(line)) {
+      if (capture) break;
+      if (line.trim() === `## ${section}`) { capture = true; continue; }
+      continue;
+    }
+    if (capture && /^\d+\.\s/.test(line.trim())) count++;
+  }
+  return count;
 }
 
 function tierMaxChars(tier: string | undefined): number {

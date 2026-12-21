@@ -430,7 +430,7 @@ export interface TaskTransition {
 /** One row per (command, source state). `@previous` restores `awaiting_from`. */
 export const TASK_TRANSITIONS: TaskTransition[] = [
   { name: 'ready', from: ['draft'], to: 'ready', who: 'master', guards: ['dor'], effects: ['log', 'board', 'event'] },
-  { name: 'claim', from: ['ready'], to: 'claimed', who: 'worker', guards: ['worktree'], effects: ['log', 'board', 'event', 'callback'], verb: 'CLAIM' },
+  { name: 'claim', from: ['ready'], to: 'claimed', who: 'worker', guards: ['plan-accepted', 'worktree'], effects: ['log', 'board', 'event', 'callback'], verb: 'CLAIM' },
   { name: 'heartbeat', from: ['claimed'], to: 'in_progress', who: 'worker', guards: [], effects: ['log', 'board', 'event'] },
   { name: 'heartbeat', from: ['in_progress'], to: 'in_progress', who: 'worker', guards: [], effects: ['log', 'board', 'event'] },
   { name: 'block', from: ['claimed', 'in_progress', 'submitted', 'verifying'], to: 'blocked', who: 'worker', guards: [], effects: ['log', 'board', 'event', 'callback'], verb: 'ASSIST' },
