@@ -389,6 +389,33 @@ function acceptanceReferencesProof(bullet: string, proof: string[]): boolean {
   return false;
 }
 
+/** Extract finding indices from `## Findings` in verify.md; falls back to "1" if unnumbered or empty. */
+export function parseFindingIndices(rawVerifyMd: string): string {
+  const lines = sectionLines(rawVerifyMd, '## Findings')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const numbered: string[] = [];
+  const bullets: string[] = [];
+  for (const line of lines) {
+    const numMatch = /^(?:[-*]\s+)?(\d+)[.)]\s+(.+)$/.exec(line);
+    if (numMatch) {
+      const idx = numMatch[1]!;
+      if (!numbered.includes(idx)) numbered.push(idx);
+      continue;
+    }
+    const bulletMatch = /^[-*]\s+(.+)$/.exec(line);
+    if (bulletMatch) {
+      const text = bulletMatch[1]!.trim();
+      if (!/^(?:(?:important|nit)\s*:\s*)?(?:none|n\/a)$/i.test(text)) {
+        bullets.push(text);
+      }
+    }
+  }
+  if (numbered.length > 0) return numbered.join(',');
+  if (bullets.length > 0) return bullets.map((_, i) => String(i + 1)).join(',');
+  return '1';
+}
+
 export function lintTaskFile(filePath: string): LintIssue[] {
   const raw = fs.readFileSync(filePath, 'utf8');
   const doc = parseMarkdownDoc(raw);
@@ -429,7 +456,7 @@ export interface TaskTransition {
 
 /** One row per (command, source state). `@previous` restores `awaiting_from`. */
 export const TASK_TRANSITIONS: TaskTransition[] = [
-  { name: 'ready', from: ['draft'], to: 'ready', who: 'master', guards: ['dor'], effects: ['log', 'board', 'event'] },
+  { name: 'ready', from: ['draft'], to: 'ready', who: 'master', guards: ['dor', 'verify-capacity'], effects: ['log', 'board', 'event'] },
   { name: 'claim', from: ['ready'], to: 'claimed', who: 'worker', guards: ['plan-accepted', 'worktree'], effects: ['log', 'board', 'event', 'callback'], verb: 'CLAIM' },
   { name: 'heartbeat', from: ['claimed'], to: 'in_progress', who: 'worker', guards: [], effects: ['log', 'board', 'event'] },
   { name: 'heartbeat', from: ['in_progress'], to: 'in_progress', who: 'worker', guards: [], effects: ['log', 'board', 'event'] },
@@ -441,7 +468,7 @@ export const TASK_TRANSITIONS: TaskTransition[] = [
   { name: 'submit', from: ['in_progress', 'blocked'], to: 'submitted', who: 'worker', guards: ['report-lint'], effects: ['log', 'board', 'event', 'callback'], verb: 'DONE' },
   { name: 'verify', from: ['submitted'], to: 'verifying', who: 'verifier', guards: ['not-self'], effects: ['log', 'board', 'event'] },
   { name: 'close', from: ['verifying'], to: 'closed', who: 'verifier', guards: ['not-self', 'verify-pass', 'proof-rerun'], effects: ['log', 'board', 'event', 'callback'], verb: 'CLOSE' },
-  { name: 'reject', from: ['verifying'], to: 'rejected', who: 'verifier', guards: ['not-self'], effects: ['log', 'board', 'event', 'callback'], verb: 'VERIFY' },
+  { name: 'reject', from: ['verifying'], to: 'rejected', who: 'verifier', guards: ['not-self'], effects: ['log', 'board', 'event', 'callback'], verb: 'REWORK' },
   { name: 'archive', from: ['closed'], to: 'archived', who: 'cron', guards: ['older'], effects: ['log', 'board', 'event'] },
 ];
 

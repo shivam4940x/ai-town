@@ -426,7 +426,7 @@ describe('task.ts transitions', () => {
     expect(runTask(root, ['verify', id], VERIFIER).exit).toBe(0);
     expect(runTask(root, ['reject', id, 'fix tests'], VERIFIER).exit).toBe(0);
     expect(stateOf(root, id)).toBe('rejected');
-    expect(outboxOf(root, id)).toContain(`VERIFY ${id} reject work/${id}/verify.md`);
+    expect(outboxOf(root, id)).toContain(`REWORK ${id} verify.md#findings 1`);
     expect(runTask(root, ['resume', id], VERIFIER).exit).toBe(0);
     expect(stateOf(root, id)).toBe('in_progress');
 
@@ -1430,5 +1430,151 @@ describe('WP-2.1: intent/spec/plan artifacts and accept stamps', () => {
     const second = runTask(root, ['accept', id, 'intent', '--by', 'master-pane']);
     expect(second.exit).toBe(1);
     expect(second.err).toContain('already accepted');
+  });
+});
+
+// ── WP-2.6: verify-capacity throttle and REWORK delta callback ──────────────
+
+describe('WP-2.6: verify-capacity throttle and REWORK delta callback', () => {
+  test('ready refuses build when > 3 items are submitted/verifying, allows at 3', () => {
+    const root = mkRoot(); roots.push(root);
+    const date = todayIdDate();
+    for (let i = 1; i <= 3; i++) {
+      makeTask(root, `T-${date}-${String(i).padStart(2, '0')}`, {
+        kind: 'build',
+        state: i % 2 === 0 ? 'verifying' : 'submitted',
+      });
+    }
+
+    const okId = `T-${date}-04`;
+    makeTask(root, okId, { kind: 'build', state: 'draft' });
+    expect(runTask(root, ['ready', okId]).exit).toBe(0);
+    expect(stateOf(root, okId)).toBe('ready');
+
+    // Add a 4th busy item (now 4 in submitted|verifying)
+    makeTask(root, `T-${date}-05`, { kind: 'build', state: 'verifying' });
+    const blockedId = `T-${date}-06`;
+    makeTask(root, blockedId, { kind: 'build', state: 'draft' });
+    const blocked = runTask(root, ['ready', blockedId]);
+    expect(blocked.exit).toBe(1);
+    expect(blocked.err).toContain('verify capacity');
+    expect(stateOf(root, blockedId)).toBe('draft');
+  });
+
+  test('ready --force overrides verify-capacity throttle for build', () => {
+    const root = mkRoot(); roots.push(root);
+    const date = todayIdDate();
+    for (let i = 1; i <= 4; i++) {
+      makeTask(root, `T-${date}-${String(i).padStart(2, '0')}`, {
+        kind: 'build',
+        state: i <= 2 ? 'submitted' : 'verifying',
+      });
+    }
+
+    const id = `T-${date}-05`;
+    makeTask(root, id, { kind: 'build', state: 'draft' });
+    const res = runTask(root, ['ready', id, '--force']);
+    expect(res.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('ready');
+  });
+
+  test('non-build tasks are exempt from verify-capacity throttle', () => {
+    const root = mkRoot(); roots.push(root);
+    const date = todayIdDate();
+    for (let i = 1; i <= 4; i++) {
+      makeTask(root, `T-${date}-${String(i).padStart(2, '0')}`, {
+        kind: 'build',
+        state: 'submitted',
+      });
+    }
+
+    const docsId = `T-${date}-05`;
+    makeTask(root, docsId, { kind: 'docs', state: 'draft' });
+    expect(runTask(root, ['ready', docsId]).exit).toBe(0);
+    expect(stateOf(root, docsId)).toBe('ready');
+
+    const reconId = `T-${date}-06`;
+    makeTask(root, reconId, { kind: 'recon', state: 'draft', proof: [] });
+    expect(runTask(root, ['ready', reconId]).exit).toBe(0);
+    expect(stateOf(root, reconId)).toBe('ready');
+  });
+
+  test('reject sends REWORK delta callback with numbered finding indices', () => {
+    const root = mkRoot(); roots.push(root);
+    const id = `T-${todayIdDate()}-80`;
+    const dir = makeTask(root, id);
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, id]).exit).toBe(0);
+    makeReport(dir, id);
+    expect(runTask(root, ['submit', id]).exit).toBe(0);
+    expect(runTask(root, ['verify', id], VERIFIER).exit).toBe(0);
+
+    fs.writeFileSync(path.join(dir, 'verify.md'), `---
+id: ${id}
+verifier: claude@t9v#s2
+verdict: reject
+proof_rerun: []
+scope_violations: []
+codes: []
+---
+
+## Acceptance check
+- 1/3 ok
+
+## Findings
+2. Missing boundary test in task-protocol.test.ts
+4. Off-by-one check in capacity guard
+`, 'utf8');
+
+    const res = runTask(root, ['reject', id, 'see findings'], VERIFIER);
+    expect(res.exit).toBe(0);
+    expect(stateOf(root, id)).toBe('rejected');
+    const outbox = outboxOf(root, id).trim().split(/\r?\n/);
+    expect(outbox.at(-1)).toBe(`REWORK ${id} verify.md#findings 2,4`);
+  });
+
+  test('reject maps bulleted findings to 1..N and falls back to 1 when unnumbered', () => {
+    const root = mkRoot(); roots.push(root);
+    const date = todayIdDate();
+
+    const bulletId = `T-${date}-81`;
+    const bulletDir = makeTask(root, bulletId);
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, bulletId]).exit).toBe(0);
+    makeReport(bulletDir, bulletId);
+    expect(runTask(root, ['submit', bulletId]).exit).toBe(0);
+    expect(runTask(root, ['verify', bulletId], VERIFIER).exit).toBe(0);
+    fs.writeFileSync(path.join(bulletDir, 'verify.md'), `---
+id: ${bulletId}
+verifier: claude@t9v#s2
+verdict: reject
+---
+
+## Findings
+- Important: Missing edge test
+- Nit: Rename local helper
+`, 'utf8');
+    expect(runTask(root, ['reject', bulletId, 'bullets'], VERIFIER).exit).toBe(0);
+    expect(outboxOf(root, bulletId).trim().split(/\r?\n/).at(-1)).toBe(
+      `REWORK ${bulletId} verify.md#findings 1,2`,
+    );
+
+    const proseId = `T-${date}-82`;
+    const proseDir = makeTask(root, proseId);
+    for (const cmd of ['ready', 'claim', 'heartbeat']) expect(runTask(root, [cmd, proseId]).exit).toBe(0);
+    makeReport(proseDir, proseId);
+    expect(runTask(root, ['submit', proseId]).exit).toBe(0);
+    expect(runTask(root, ['verify', proseId], VERIFIER).exit).toBe(0);
+    fs.writeFileSync(path.join(proseDir, 'verify.md'), `---
+id: ${proseId}
+verifier: claude@t9v#s2
+verdict: reject
+---
+
+## Findings
+Unnumbered prose description of the failure.
+`, 'utf8');
+    expect(runTask(root, ['reject', proseId, 'unnumbered'], VERIFIER).exit).toBe(0);
+    expect(outboxOf(root, proseId).trim().split(/\r?\n/).at(-1)).toBe(
+      `REWORK ${proseId} verify.md#findings 1`,
+    );
   });
 });

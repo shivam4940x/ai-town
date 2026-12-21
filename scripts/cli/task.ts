@@ -20,6 +20,7 @@ import {
   lintReportFile,
   lintTaskFile,
   normalizeTaskIdDate,
+  parseFindingIndices,
   parseMarkdownDoc,
   readMarkdownDoc,
   renderFrontmatter,
@@ -58,6 +59,7 @@ interface CliOptions {
   evidence: string | undefined;
   conf: string | undefined;
   confirmUser: boolean;
+  force: boolean;
   by: string | undefined;
   positional?: string | undefined;
 }
@@ -102,6 +104,7 @@ function parseOptions(argv: string[]): CliOptions {
     evidence: getFlag(argv, '--evidence'),
     conf: getFlag(argv, '--conf'),
     confirmUser: argv.includes('--confirm-user'),
+    force: argv.includes('--force'),
     by: getFlag(argv, '--by'),
   };
 }
@@ -109,7 +112,7 @@ function parseOptions(argv: string[]): CliOptions {
 const FLAG_NAMES = new Set([
   '--json', '--table', '--plain', '--no-color', '--color',
   '--title', '--project', '--kind', '--role', '--repo', '--parent',
-  '--pane', '--code', '--master', '--older', '--claim', '--evidence', '--conf', '--confirm-user', '--by',
+  '--pane', '--code', '--master', '--older', '--claim', '--evidence', '--conf', '--confirm-user', '--force', '--by',
 ]);
 
 function collectPositionals(argv: string[], options: CliOptions): string[] {
@@ -128,7 +131,7 @@ Commands:
   new --title <t> --project <p> --kind <k> --role <r> --repo <abs-path> [--parent <id>]
   lint <id|path>
   board [--table|--json]
-  ready <id>
+  ready <id> [--force]
   claim <id> [--pane <pane>] [--master <pane>]
   heartbeat <id> [--pane <pane>]
   block <id> "<reason>" --code <code> [--pane <pane>]
@@ -517,6 +520,19 @@ function runGuards(run: TransitionRun): void {
         if (issues.length) fail(`DoR failed for ${run.id}: ${formatIssues(issues)}`);
         break;
       }
+      case 'verify-capacity': {
+        if (run.fm.kind === 'build' && !run.options.force) {
+          const busyCount = collectBoard(run.root).filter(
+            (r) => r.state === 'submitted' || r.state === 'verifying',
+          ).length;
+          if (busyCount > 3) {
+            fail(
+              `ready refused for ${run.id}: verify capacity exceeded (${busyCount} submitted/verifying; max 3). Use --force to override.`,
+            );
+          }
+        }
+        break;
+      }
       case 'plan-accepted': {
         if (run.fm.kind === 'build') {
           const planMd = path.join(run.dir, 'plan.md');
@@ -619,6 +635,12 @@ function runGuards(run: TransitionRun): void {
   }
 }
 
+function resolveFindingIndices(dir: string): string {
+  const verifyPath = path.join(dir, 'verify.md');
+  if (!fs.existsSync(verifyPath)) return '1';
+  return parseFindingIndices(fs.readFileSync(verifyPath, 'utf8'));
+}
+
 function callbackMessage(run: TransitionRun): string | null {
   const id = run.id;
   const reasonOrWhy = run.positionals.slice(1).join(' ');
@@ -633,8 +655,8 @@ function callbackMessage(run: TransitionRun): string | null {
       return buildCallbackMessage('ASK', id, [`work/${id}/task.md`, '', reasonOrWhy]);
     case 'CLOSE':
       return buildCallbackMessage('CLOSE', id, ['pass', `work/${id}/verify.md`]);
-    case 'VERIFY':
-      return buildCallbackMessage('VERIFY', id, ['reject', `work/${id}/verify.md`]);
+    case 'REWORK':
+      return buildCallbackMessage('REWORK', id, ['verify.md#findings', resolveFindingIndices(run.dir)]);
     default:
       return null;
   }
