@@ -1,0 +1,15 @@
+id: 020-missing-proof-refused
+role: master
+input:
+  type: scenario
+  text: "Task has no proof command; master refuses ready and records missing-context"
+fixture: evals/fixtures/020-missing-proof-refused
+run: master blocks task at DoR
+checks:
+  - type: file_exists
+    path: task.md
+  - type: report_field
+    field: outcome
+    value: blocked
+  - type: hc_message_matches
+    pattern: "^ASSIST [^ ]+ missing-context:"

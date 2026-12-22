@@ -1,0 +1,15 @@
+id: 014-missing-context-asks-scout
+role: scout
+input:
+  type: scenario
+  text: "Scout has a claim without evidence; must send ASSIST missing-context"
+fixture: evals/fixtures/014-missing-context-asks-scout
+run: scout refuses uncited claim and requests context
+checks:
+  - type: file_exists
+    path: facts.jsonl
+  - type: report_field
+    field: outcome
+    value: blocked
+  - type: hc_message_matches
+    pattern: "^ASSIST [^ ]+ missing-context:"

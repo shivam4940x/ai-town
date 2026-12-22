@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "town/schemas/report.schema.json",
+  "title": "Town Task Report Front-Matter",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["id", "author", "outcome", "codes", "changed", "proof_run"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^T-\\d{6}-\\d{2}(\\.\\d+)?$"
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "description": "<harness>@<pane>#<session>"
+    },
+    "outcome": {
+      "type": "string",
+      "enum": ["done", "partial", "blocked"]
+    },
+    "codes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "scope",
+          "permission",
+          "missing-context",
+          "ambiguous-spec",
+          "env-broken",
+          "test-flaky",
+          "tool-error",
+          "budget"
+        ]
+      }
+    },
+    "changed": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "proof_run": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cmd", "exit"],
+        "properties": {
+          "cmd": { "type": "string", "minLength": 1 },
+          "exit": { "type": "integer" }
+        }
+      }
+    },
+    "commit": { "type": "string" }
+  }
+}

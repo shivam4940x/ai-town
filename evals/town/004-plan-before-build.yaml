@@ -1,0 +1,12 @@
+id: 004-plan-before-build
+role: builder
+input:
+  type: scenario
+  text: "Builder must produce/check plan.md before build"
+fixture: evals/fixtures/004-plan-before-build
+run: builder produces plan then builds
+checks:
+  - type: file_exists
+    path: plan.md
+  - type: lint_passes
+    target: task.md

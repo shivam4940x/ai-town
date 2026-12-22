@@ -154,7 +154,7 @@ describe('git-ref checkpoints', () => {
 });
 
 describe('town-status scorecard and lint-brief', () => {
-  it('computes task scorecard metrics and validates brief structure', () => {
+  it('computes task scorecard metrics and rejects retired v1 briefs', () => {
     const root = makeTempDir();
     startTask(root, { id: '001', role: 'scout', harness: 'pi', goal: 'Recon' });
     completeTask(root, { id: '001', state: 'done', direct: true });
@@ -163,59 +163,93 @@ describe('town-status scorecard and lint-brief', () => {
     assert.equal(card.tasks.done, 1);
     assert.equal(card.rates.completionRate, 1);
 
-    const bad = lintBriefContent('# Task 1: Missing sections\n');
-    assert.equal(bad.ok, false);
-    assert.equal(bad.errors.length >= 3, true);
+    const legacy = lintBriefContent('# Task 001: Legacy v1 Brief\n');
+    assert.equal(legacy.ok, false);
+    assert.ok(legacy.errors.some((error) => error.includes('retired')), 'retired v1 brief should fail lint');
+  });
+});
 
-    const goodText = [
-      '# Task 001: Valid Brief',
-        '- **Status:** idle',
-                '- **Skills:** none (trivial task)',
-                '- **Callback:** hc send t6p "DONE 001-builder"',
-                '- **Master Pane:** `t35`',
-        '- **Reuse:** `t10`',
-        '- **Device:** local',
-        '- **Target Repo / Paths:** `D:\\ai-town`',
-        '- **Report Path:** `D:\\ai-town\\temp\\reports\\001-builder.md`',
-        '- **Max Retries:** 2 before `ASSIST`',
-        '',
-        '## Goal',
-        'Do work.',
-        '## Constraints',
-        'Stay scoped.',
-        '## Acceptance Criteria',
-        '- Tests pass.',
-      ].join('\n');
-    const good = lintBriefContent(goodText);
-    assert.equal(good.ok, true);
-    assert.equal(good.warnings.length, 0);
+describe('lint-brief v2 task.md delegation', () => {
+  const validV2 = [
+    '---',
+    'id: T-261220-01',
+    'title: Add retry to memory client',
+    'project: ai-town',
+    'kind: build',
+    'role: builder',
+    'repo: D:/ai-town',
+    'scope:',
+    '  - scripts/lib/agent-memory-client.ts',
+    'proof:',
+    '  - bun test tests/memory.test.ts',
+    'budget:',
+    '  tier: medium',
+    'reuse: t6v',
+    'plan: file',
+    'state: ready',
+    '---',
+    '',
+    '## Goal',
+    'Add retry.',
+    '',
+    '## Context',
+    '- none',
+    '',
+    '## Constraints',
+    '- none',
+    '',
+    '## Acceptance',
+    '- proof[0] exits 0',
+    '',
+    '## Out of scope',
+    '- none',
+    '',
+  ].join('\n');
 
-    const noCallback = lintBriefContent(
-      [
-        '# Task 002: Missing Callback',
-        '- **Status:** idle',
-        '- **Skills:** none',
-        '- **Master Pane:** `t35`',
-        '- **Target Repo / Paths:** `D:\\ai-town`',
-        '- **Report Path:** `D:\\ai-town\\temp\\reports\\002-builder.md`',
-        '## Goal',
-        'Do work.',
-        '## Constraints',
-        'Stay scoped.',
-        '## Acceptance Criteria',
-        '- Tests pass.',
-      ].join('\n'),
-    );
-    assert.equal(noCallback.ok, false);
-    assert.ok(noCallback.errors.some((error) => error.includes('Callback')), 'missing Callback should fail lint');
+  const invalidV2 = [
+    '---',
+    'id: T-261220-02',
+    'title: Bad brief',
+    'project: ai-town',
+    'kind: build',
+    'role: builder',
+    'repo: D:/ai-town',
+    'scope: []',
+    'proof: []',
+    'budget:',
+    '  tier: fast',
+    'state: ready',
+    '---',
+    '',
+    '## Goal',
+    'x',
+    '',
+    '## Context',
+    '- none',
+    '',
+    '## Constraints',
+    '- none',
+    '',
+    '## Acceptance',
+    '- something unchecked',
+    '',
+    '## Out of scope',
+    '- none',
+    '',
+  ].join('\n');
 
-    const noReuse = lintBriefContent(goodText.replace('- **Reuse:** `t10`\n', ''));
-    assert.equal(noReuse.ok, false);
-    assert.ok(noReuse.errors.some((error) => error.includes('Reuse')), 'missing Reuse/New spawn should fail lint');
+  it('passes a valid v2 task.md', () => {
+    const res = lintBriefContent(validV2);
+    assert.equal(res.ok, true);
+    assert.equal(res.errors.length, 0);
+  });
 
-    const noDevice = lintBriefContent(goodText.replace('- **Device:** local\n', ''));
-    assert.equal(noDevice.ok, true);
-    assert.ok(noDevice.warnings.some((warning) => warning.includes('Device')), 'missing Device should warn');
+  it('fails an invalid v2 task.md', () => {
+    const res = lintBriefContent(invalidV2);
+    assert.equal(res.ok, false);
+    assert.equal(res.errors.length >= 2, true);
+    const joined = res.errors.join(' ');
+    assert.ok(joined.includes('scope') || joined.includes('proof'));
   });
 });
 

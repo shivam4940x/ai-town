@@ -87,7 +87,7 @@ describe('loadLocalConfig backward compatibility & integrations schema', () => {
 
   it('keeps local.config.example.json aligned with integrations defaults', () => {
     const example = JSON.parse(
-      fs.readFileSync(path.join(REPO_ROOT, 'local.config.example.json'), 'utf8'),
+      fs.readFileSync(path.join(REPO_ROOT, 'town', 'templates', 'local.config.example.json'), 'utf8'),
     );
     assert.deepEqual(example.integrations, DEFAULT_INTEGRATIONS);
   });

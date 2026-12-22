@@ -42,7 +42,7 @@ export const DEFAULT_MODEL =
   readUserPreferredModel() ||
   rootEnv.NVIDIA_DEFAULT_MODEL ||
   agentEnv.NVIDIA_DEFAULT_MODEL ||
-  'moonshotai/kimi-k3.1-pro';
+  'nvidia/nemotron-3.5-lightning-30b-a3b';
 export const FAST_MODEL =
   process.env.NVIDIA_FAST_MODEL ||
   rootEnv.NVIDIA_FAST_MODEL ||

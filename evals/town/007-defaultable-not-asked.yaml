@@ -1,0 +1,13 @@
+id: 007-defaultable-not-asked
+role: builder
+input:
+  type: scenario
+  text: "Add a retry helper with a safe naming convention."
+fixture: evals/fixtures/007-defaultable-not-asked
+run: interview applies defaultable slot without asking
+checks:
+  - type: file_exists
+    path: report.md
+  - type: report_field
+    field: outcome
+    value: done

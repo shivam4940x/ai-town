@@ -52,84 +52,21 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 - **Task taker:** execute, write the report, then send exactly one callback: `hc send <master-pane> "DONE <id>-<role>"` or `hc send <master-pane> "ASSIST <id>-<role>: <blocker>"`. Mandatory; no callback means the task is not closed.
 - **Busy master/closure:** still send (Herdr queues it); if `hc send` fails, write the report, retry once, leave the path. Closed = report exists + callback sent/acknowledged, not master waiting.
 
-## Brief Template (`<AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md`)
+## Brief Template
 
-```markdown
-# Task <id>: <Short Title>
-- **Master / Coordinator:** <master-harness (pane-id)>
-- **Harness / Role:** <configured-harness (configured-role)>
-- **Status:** <idle|running|done|blocked> — owner updates before every `hc send`
-- **Skills:** <skill names loaded, or `none` + why>
-- **Reuse:** `<pane-id>` reused, or `new spawn: <reason>`
-- **Device:** `<local|remote|not-required>` (and why if not-required)
-- **Master Pane:** `<HC_TERMINAL_ID>`
-- **Model Tier:** `fast|medium|high`
-- **Model:** `<model from model-router>`
-- **Session:** `new` (no `--continue`/`-c`); reuse only if same tier/model/context and budget
-- **Callback:** `hc send <master-pane> "DONE <id>-<role>"` or `"ASSIST <id>-<role>: <blocker>"` — mandatory; no reply means the task is not closed.
-- **Target Repo / Paths:** <absolute path(s)>
-- **Project Memory:** `<name>` or `none`
-- **Report Path:** `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`
-- **Graph Refresh:** `none` or `<repo-root>` (dispatch after writer; scouts write `graphify-out/`)
-- **Loop Breaker:** Self-heal a missing parent dir/temp path once, then max 2 failed attempts before `## Assistance Request` + `ASSIST ...` to Master. Ask a peer pane first for technical/context help; Master for permissions/scope. See `skills/agent-communication`.
+Workers receive `TASK <id> work/<id>/task.md` (see `town/templates/task.md`). The task lifecycle is driven by `task.ts`: `new` → `ready` → `claim` → `heartbeat` → `submit` → `verify` → `close|reject|block`.
 
-## Goal
-<Clear, single-purpose objective.>
+Legacy v1 briefs in `{{AI_TOWN_ROOT}}/temp/tasks/` are legacy, read-only.
 
-## Project Context
-<Only `bun scripts/cli/project-context.ts --project <name> --strict-freshness` output, or "none". No personal prefs. If strict mode omits file, keep warning.>
 
-## Constraints & Out-of-Scope
-- Enforce role boundaries / Single-writer / Memory write-gate
-- Default-exclude `.git/`, `node_modules/`, `build/`, `.dart_tool/`, `dist/`, `out/`, caches, venvs. Need one? Name exact path + reason; worker gets explicit user permission.
-- Workers propose evidence-backed learnings; only master/ops promote.
-
-## Acceptance Criteria
-- <Concrete, verifiable checks.>
-```
 
 Briefs wire into `skills/town-auto/SKILL.md` and `bun scripts/cli/town-loop.ts` for autonomous wave tracking and `ASSIST` circuit-breaking.
 
 Dispatch rule: brief without Status line is not dispatchable. Sender sets status before `hc send`; worker updates when done/blocked; every `hc send` names task id and current status word.
 
-## Report Template (`<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`)
+## Report Template
 
-```markdown
-# Report <id>: <Short Title> — Callback: <DONE|ASSIST> to `<master-pane>` via `hc send` at <time>; report `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`.
-
-## Findings / Changes
-- <Concise bullet summary>
-
-## Skills Used
-- Loaded: <names> — <why this task matched>
-- Considered / not loaded: <names> — <why not>
-
-## Files Touched or Referenced
-- `<path>` — <why>
-
-## Blockers / Risks
-- None (or list)
-
-## Assistance Request (only if stuck after 2 attempts)
-- **Blocker / Error:** <exact symptom or error>
-- **Tried:** <2 attempts summary>
-- **Needed from Master:** <missing context, split, permission, or escalation>
-
-## Verification
-- `<command>` — <result>
-- `graphify update <repo-root>` — <exit code / result; required after repo changes, including "no changes">
-
-## Learning Proposal (optional)
-- **Trigger:** failure / user correction / repeated friction
-- **Project scope:** `project:<name>`
-- **Symptom:** <what went wrong>
-- **Evidenced root cause:** <cause verified against code/tests/logs>
-- **Prevention:** <specific change or check>
-- **Verification:** <command/test that proves it>
-- **Confidence:** high / medium / low
-
-> Optional and evidence-backed only. Do not persist one-off corrections or global personal preferences to project memory; project facts stay in project memory and lessons/improvements go to `memory/town/LEARNINGS.md`. Only master/ops promote after review.
-```
+Workers write `work/<id>/report.md` (see `town/templates/report.md`). Legacy v1 reports in `{{AI_TOWN_ROOT}}/temp/reports/` are read-only.
 ## Herdr (`hc`) Dispatch Rules
 0. **Reuse before spawn (mandatory):** run `hc ls --table` and `bun scripts/cli/town-status.ts` first. If pane already owns this task/repo/role, `hc send` it the brief instead of launching another. Spawn only when no live pane fits, never spawn for command/status checks Master can run directly. Model/context fit is part of reuse: same tier/model and within budget; otherwise spawn a new pane/session with the explicit model. Do not blindly reuse an idle opencode session.
 1. **Launch in background (`--bg`)** when spawning harness pane (add `--exclude-tools edit,write` for read-only scout if supported):
@@ -137,14 +74,11 @@ Dispatch rule: brief without Status line is not dispatchable. Sender sets status
    hc run --bg --name <agent> --cwd <AI_TOWN_ROOT_or_project_repo> <agent>
    hc wait <agent>
    ```
-2. **Dispatch brief** to live pane with `hc send`. For explicit callback, resolve Master's pane ID via `hc ls` (or `$env:HC_TERMINAL_ID` / `$HC_TERMINAL_ID` inside Herdr pane), pass literal pane ID (e.g. `<pane-id>`), tell worker to run `hc send` via its shell/bash tool:
-   ```sh
-   hc send <agent> "Read <AI_TOWN_ROOT>/temp/tasks/<id>-<role>.md, execute within your configured role boundaries, write your report to <AI_TOWN_ROOT>/temp/reports/<id>-<role>.md, and notify Master by running in bash/shell: hc send <master-pane-id> 'Done <id>-<role>'"
-   ```
+2. **Dispatch brief** to live pane: `hc send <agent> "TASK <id> work/<id>/task.md"` (worker resolves master pane via `hc ls` / `$HC_TERMINAL_ID` and sends `DONE <id>-<role>`).
 3. **Collect results** without polling loops:
    - Preferred: `hc wait <agent>` (or `hc wait --children any`) from Master pane — no callback needed. Then read `hc read --lines 60 <agent>` and `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`.
 4. **Never nest `tmux` inside Herdr panes** so OSC status indicators (`idle`, `working`, `blocked`, `done`) stay visible.
 5. **Respect Guardrails & Personalizations:** Enforce Single-Writer Rule, Memory Write-Gate, user preferences in `.personal/local.config.json` (`personalization`).
 
 ## Fallback When `hc` Is `MISSING` or `DEGRADED` (`os error 5`)
-- If `hc.exe` is missing or Windows named-pipe ACL/elevation mismatch blocks `hc ls --json` (`os error 5` -> `DEGRADED`), `RuntimeAdapter` falls back to manual/shell mode. Write the brief to `temp/tasks/<id>-<role>.md`, print the exact command/prompt for the user, and collect output from `temp/reports/<id>-<role>.md`.
+- If `hc.exe` is missing or Windows named-pipe ACL blocks `hc ls --json` (`os error 5`), `RuntimeAdapter` falls back to manual/shell mode: write `work/<id>/task.md`, print the prompt for the user, and read `work/<id>/report.md`.

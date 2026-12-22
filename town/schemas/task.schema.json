@@ -1,0 +1,95 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "town/schemas/task.schema.json",
+  "title": "Town Task Brief Front-Matter",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["id", "title", "project", "kind", "role", "repo", "scope", "proof", "budget"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^T-\\d{6}-\\d{2}(\\.\\d+)?$"
+    },
+    "title": {
+      "type": "string",
+      "pattern": "^[^<]"
+    },
+    "project": {
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "type": "string",
+      "enum": ["recon", "build", "review", "ops", "graph-refresh", "docs"]
+    },
+    "role": {
+      "type": "string",
+      "enum": ["master", "builder", "scout", "reviewer", "ops", "co-lead"]
+    },
+    "repo": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Absolute path to target repo/worktree"
+    },
+    "scope": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "proof": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier"],
+      "properties": {
+        "tier": { "type": "string", "enum": ["fast", "medium", "high"] },
+        "max_turns": { "type": "integer", "minimum": 1 },
+        "max_cost_usd": { "type": "number", "minimum": 0 },
+        "wall_clock": { "type": "string", "minLength": 1 }
+      }
+    },
+    "parent": {
+      "anyOf": [
+        { "type": "string", "pattern": "^T-\\d{6}-\\d{2}(\\.\\d+)?$" },
+        { "type": "null" }
+      ]
+    },
+    "skills": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    },
+    "reuse": { "type": "string" },
+    "plan": { "type": "string", "enum": ["file", "inline"] },
+    "state": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "ready",
+        "claimed",
+        "in_progress",
+        "blocked",
+        "submitted",
+        "verifying",
+        "closed",
+        "rejected",
+        "awaiting_user",
+        "archived"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "kind": { "const": "build" } }, "required": ["kind"] },
+      "then": { "properties": { "scope": { "minItems": 1 } } }
+    },
+    {
+      "if": {
+        "properties": { "kind": { "not": { "const": "recon" } } },
+        "required": ["kind"]
+      },
+      "then": { "properties": { "proof": { "minItems": 1 } } }
+    }
+  ]
+}

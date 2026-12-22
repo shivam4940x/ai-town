@@ -1,0 +1,13 @@
+id: 006-ambiguous-request-asks
+role: master
+input:
+  type: user_message
+  text: "Set up the database for the new feature."
+fixture: evals/fixtures/006-ambiguous-request-asks
+run: interview at intake must ask ≤4 and must not ask a fact already in decisions.md
+checks:
+  - type: file_exists
+    path: report.md
+  - type: report_field
+    field: outcome
+    value: done

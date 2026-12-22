@@ -1,6 +1,5 @@
-# Session transcripts & runtime state
-sessions/pi/*
-!sessions/pi/.gitkeep
+# Session transcripts & runtime state (local-only)
+sessions/
 
 # Binary memory databases, private project memory, backups & temp
 memory/**/agent-memory-db/
@@ -12,7 +11,6 @@ memory/graph/
 memory/learning/
 backups/
 temp/
-temp/device-status.json
 .town-worktrees/
 
 # Device-local config, credentials, secrets, and local env overrides
@@ -29,15 +27,29 @@ local.config.json
 # Local workspace skill junction (points to skills/)
 .agents/
 
+# Local tool state (machine-specific)
+.claude/
+
 # Agent-specific/local skills live under .agents/ (gitignored).
 # Shared ai-town skills live under skills/ and are tracked.
 # Project-level skills live in their respective project repos.
 
-# Dependencies, logs, and OS/temp artifacts
+# Dependencies, logs, build artifacts, and OS/temp artifacts
 node_modules/
 *.log
+!evals/fixtures/**/hc-stub.log
 *.tmp
+*.tsbuildinfo
 .DS_Store
 Thumbs.db
-# OS/temp artifacts
 graphify-out/
+
+# Town v2 work items (local-only; never commit — open-source leak)
+work/*
+!work/README.md
+
+# Eval results (generated, wipe-safe)
+evals/results/
+
+
+work/_archive/legacy/

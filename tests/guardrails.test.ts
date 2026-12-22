@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+﻿import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,7 +28,7 @@ import {
   mapHookToolName,
   parseGuardCliArgs,
 } from '../scripts/cli/guard.js';
-import { readTownBootLines } from '../scripts/lib/guardrails-core.js';
+import { readTownBootLines, resolveCurrentTask } from '../scripts/lib/guardrails-core.js';
 import { AiTownGuardrailsPlugin } from '../plugins/ai-town-kilo-guardrails.js';
 
 const REPO_ROOT = getRootDir();
@@ -357,6 +357,10 @@ describe('OpenCode guardrail plugin rules', () => {
       'configs/claude-code/settings.json',
       'plugins/ai-town-guardrails.ts',
       'scripts/lib/guardrails-core.ts',
+      'scripts/lib/task-model.ts',
+      'scripts/lib/redact.ts',
+      'scripts/lib/state-store.ts',
+      'scripts/lib/common.ts',
     ]) {
       const dst = path.join(root, rel);
       fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -562,6 +566,38 @@ describe('M5 guardrail hardening', () => {
     assert.doesNotThrow(() =>
       checkToolExecuteBefore({ tool: 'bash', args: { command: 'rmdir /s /q .\\dist' }, homeDir, rootDir, userPrefsDir }),
     );
+  });
+
+  it('does not false-positive on destructive git text inside quoted/heredoc args', () => {
+    const allowed = [
+      "git commit -m \"explain git reset --hard\"",
+      "git commit -m 'mention git push --force in docs'",
+      'grep "git reset --hard" file',
+      "echo 'git clean -fd'",
+      "cat <<'EOF'\ngit reset --hard\ngit push --force\nEOF",
+    ];
+    for (const command of allowed) {
+      assert.doesNotThrow(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command }, homeDir, rootDir, userPrefsDir }),
+        `expected allow for: ${command}`,
+      );
+    }
+  });
+
+  it('still blocks executed destructive commands outside inert text', () => {
+    const blocked = [
+      'git reset --hard',
+      'bash -c "git reset --hard"',
+      'cmd && git push -f',
+      "powershell -Command \"git clean -fd\"",
+    ];
+    for (const command of blocked) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command }, homeDir, rootDir, userPrefsDir }),
+        /destructive command/,
+        `expected block for: ${command}`,
+      );
+    }
   });
 
   // ── Worktree / Single-Writer check ───────────────────────────────────────────
@@ -1009,7 +1045,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
       'configs/cline/CLINE.md',
       'configs/cline/hooks/PreToolUse',
       'configs/antigravity/hooks.json',
-      'plugins/ai-town-pi-guard.js',
+      'plugins/ai-town-pi-guard.ts',
       'configs/herdr/settings.json',
       'configs/herdr/keys.json',
       'mcp/mcp.json',
@@ -1449,7 +1485,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
     const clineRule = path.join(home, '.cline', 'rules', 'ai-town.md');
     const clineHook = path.join(home, '.cline', 'hooks', 'PreToolUse');
     const agyHooks = path.join(home, '.gemini', 'config', 'hooks.json');
-    const piExt = path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.js');
+    const piExt = path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.ts');
     assert.ok(fs.existsSync(clineRule));
     assert.ok(fs.existsSync(clineHook));
     assert.ok(fs.existsSync(agyHooks));
@@ -1662,7 +1698,7 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
       'configs/cline/CLINE.md',
       'configs/cline/hooks/PreToolUse',
       'configs/antigravity/hooks.json',
-      'plugins/ai-town-pi-guard.js',
+      'plugins/ai-town-pi-guard.ts',
       'configs/herdr/settings.json',
       'configs/herdr/keys.json',
       'mcp/mcp.json',
@@ -1732,8 +1768,17 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
       'utf8',
     );
 
+    fs.mkdirSync(path.join(root, 'skills', 'alpha'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'skills', 'alpha', 'SKILL.md'), '---\nname: alpha\ndescription: Alpha skill.\n---\n', 'utf8');
+
     const lines = readTownBootLines(root, 'master');
     assert.equal(lines[0], '[ai-town boot] Role: master | Style: caveman ultra');
+    // Static lines first: BOOT pointer + role card, then one-line skill names, dynamic lines last.
+    assert.equal(lines[1], 'Boot: follow town/BOOT.md. Role card: town/roles/master.md, then town/MISTAKES.md. Rules: town/RULES.md.');
+    assert.equal(lines[2], 'Skills (load matches only, max 3; token-economy always): alpha');
+    assert.ok(!lines.some((line) => line.includes('Alpha skill.')));
+    const activeIdx = lines.findIndex((line) => line.startsWith('Active town tasks:'));
+    assert.ok(activeIdx > 2);
     assert.ok(lines.some((line) => line.startsWith('Active town tasks:') && line.includes('003(scout/kilo)')));
     assert.ok(lines.some((line) => line.startsWith('ASSIST blockers:') && line.includes('004:tests fail')));
     assert.ok(!lines.some((line) => line.includes('005(')));
@@ -1742,6 +1787,7 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
   it('readTownBootLines handles empty rootDir', () => {
     const lines = readTownBootLines('', 'master');
     assert.equal(lines[0], '[ai-town boot] Role: master | Style: caveman ultra');
+    assert.ok(lines[1]?.startsWith('Boot: follow town/BOOT.md.'));
     assert.ok(!lines.some((line) => line.startsWith('Active town tasks:') || line.startsWith('ASSIST blockers:')));
   });
 
@@ -1812,6 +1858,260 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
           role: 'builder',
         }),
       /native edit\/write tools/i,
+    );
+  });
+});
+
+describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () => {
+  function makeActiveTaskFixture(opts: { kind?: string; state?: string; withWorktree?: boolean } = {}) {
+    const root = makeTempDir();
+    const taskId = 'T-261221-99';
+    const kind = opts.kind ?? 'build';
+    const state = opts.state ?? 'claimed';
+    const worktreeDir = path.join(root, '.town-worktrees', taskId);
+    if (opts.withWorktree) {
+      fs.mkdirSync(path.join(worktreeDir, 'scripts', 'cli'), { recursive: true });
+    }
+    fs.mkdirSync(path.join(root, 'work', taskId), { recursive: true });
+    fs.mkdirSync(path.join(root, 'scripts', 'cli'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'other'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'temp', 'alpha'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'temp', 'beta'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'temp', 'tasks'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'temp', 'town'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'memory', 'projects', 'alpha'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'memory', 'projects', 'beta'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'memory', 'projects', '_example'), { recursive: true });
+
+    // board.json intentionally omits scope/repo/worktree (matching task.ts collectBoard).
+    fs.writeFileSync(
+      path.join(root, 'work', 'board.json'),
+      JSON.stringify([
+        {
+          id: taskId,
+          title: 'WP-3.5 fixture task',
+          project: 'alpha',
+          kind,
+          role: 'builder',
+          state,
+          owner: 'opencode@t113#ses_abc',
+          updated: '2026-12-21T16:00:00Z',
+        },
+      ]),
+      'utf8',
+    );
+
+    const fmLines = [
+      '---',
+      `id: ${taskId}`,
+      'title: "WP-3.5 fixture task"',
+      'project: alpha',
+      `kind: ${kind}`,
+      'role: builder',
+      `repo: ${root.replace(/\\/g, '/')}`,
+      'scope:',
+      '  - scripts/cli/guard.ts',
+      '  - scripts/lib/**',
+      `state: ${state}`,
+      'owner: opencode@t113#ses_abc',
+      ...(opts.withWorktree ? [`worktree: ${worktreeDir.replace(/\\/g, '/')}`] : []),
+      '---',
+      '## Goal',
+      'Test active-task hooks.',
+    ];
+    fs.writeFileSync(path.join(root, 'work', taskId, 'task.md'), fmLines.join('\n'), 'utf8');
+    return { root, taskId, worktreeDir };
+  }
+
+  it('resolveCurrentTask hydrates scope, repo, and worktree from work/<id>/task.md', () => {
+    const { root, taskId, worktreeDir } = makeActiveTaskFixture({ withWorktree: true });
+    const resolved = resolveCurrentTask(root, 't113');
+    assert.ok(resolved);
+    assert.equal(resolved.id, taskId);
+    assert.equal(resolved.project, 'alpha');
+    assert.deepEqual(resolved.scope, ['scripts/cli/guard.ts', 'scripts/lib/**']);
+    assert.equal(resolved.repo, root.replace(/\\/g, '/'));
+    assert.equal(resolved.worktree, worktreeDir.replace(/\\/g, '/'));
+
+    assert.equal(resolveCurrentTask(root, 't999'), null);
+    const closed = makeActiveTaskFixture({ state: 'closed' });
+    assert.equal(resolveCurrentTask(closed.root, 't113'), null);
+  });
+
+  it('allows writes inside scope globs, work/<id>/, and temp/<project>/, and blocks writes outside scope', () => {
+    const { root, taskId, worktreeDir } = makeActiveTaskFixture({ withWorktree: true });
+    const env = { HC_TERMINAL_ID: 't113' };
+
+    for (const allowedFile of [
+      path.join(root, 'scripts', 'cli', 'guard.ts'),
+      'scripts/lib/guardrails-core.ts',
+      path.join(worktreeDir, 'scripts', 'cli', 'guard.ts'),
+      path.join(root, 'work', taskId, 'report.md'),
+      path.join(root, 'temp', 'alpha', 'notes.md'),
+    ]) {
+      const res = evaluatePreToolHook(
+        { tool_name: 'Edit', tool_input: { file_path: allowedFile }, cwd: root },
+        { rootDir: root, homeDir: root, userPrefsDir: root, role: 'builder', env },
+      );
+      assert.equal(res.exitCode, 0, `expected allow for ${allowedFile}: ${res.reason}`);
+    }
+
+    for (const blockedFile of [
+      path.join(root, 'other', 'x.ts'),
+      path.join(root, 'temp', 'beta', 'notes.md'),
+      path.join(root, 'scripts', 'cli', 'task.ts'),
+    ]) {
+      const res = evaluatePreToolHook(
+        { tool_name: 'Write', tool_input: { file_path: blockedFile }, cwd: root },
+        { rootDir: root, homeDir: root, userPrefsDir: root, role: 'builder', env },
+      );
+      assert.equal(res.exitCode, 2, `expected block for ${blockedFile}`);
+      assert.match(String(res.reason), /write outside task scope/);
+      assert.match(String(res.reason), /scripts\/cli\/guard\.ts/);
+    }
+  });
+
+  it('blocks G4 cross-project reads via read/grep/glob while exempting _example, system temp dirs, and current project', () => {
+    const { root } = makeActiveTaskFixture();
+    const env = { HC_TERMINAL_ID: 't113' };
+
+    for (const call of [
+      { tool_name: 'Read', tool_input: { file_path: path.join(root, 'temp', 'beta', 'secret.md') } },
+      { tool_name: 'Grep', tool_input: { pattern: 'foo', path: path.join(root, 'memory', 'projects', 'beta') } },
+      { tool_name: 'Glob', tool_input: { pattern: '*.md', directory: path.join(root, 'temp', 'beta') } },
+      { tool_name: 'Glob', tool_input: { pattern: '*.md', dir: path.join(root, 'memory', 'projects', 'beta') } },
+    ]) {
+      const res = evaluatePreToolHook({ ...call, cwd: root }, { rootDir: root, homeDir: root, userPrefsDir: root, env });
+      assert.equal(res.exitCode, 2, `expected G4 block for ${call.tool_name}`);
+      assert.match(String(res.reason), /G4 cross-project read/);
+    }
+
+    for (const allowedCall of [
+      { tool_name: 'Read', tool_input: { file_path: path.join(root, 'memory', 'projects', '_example', 'README.md') } },
+      { tool_name: 'Grep', tool_input: { pattern: 'foo', path: path.join(root, 'temp', 'tasks') } },
+      { tool_name: 'Glob', tool_input: { pattern: '*.md', dir: path.join(root, 'temp', 'town') } },
+      { tool_name: 'Read', tool_input: { file_path: path.join(root, 'temp', 'alpha', 'ok.md') } },
+      { tool_name: 'Read', tool_input: { file_path: path.join(root, 'memory', 'projects', 'alpha', 'notes.md') } },
+    ]) {
+      const res = evaluatePreToolHook(
+        { ...allowedCall, cwd: root },
+        { rootDir: root, homeDir: root, userPrefsDir: root, env },
+      );
+      assert.equal(res.exitCode, 0, `expected G4 allow for ${JSON.stringify(allowedCall)}: ${res.reason}`);
+    }
+  });
+
+  it('enforces memory_store tag requirement and emits non-blocking memory search warnings cleanly per format', () => {
+    const { root } = makeActiveTaskFixture();
+    const env = { HC_TERMINAL_ID: 't113' };
+
+    const missingTag = evaluatePreToolHook(
+      { tool_name: 'mcp__agent-memory__memory_store', tool_input: { content: 'x', tags: ['type:decision'] }, cwd: root },
+      { rootDir: root, homeDir: root, userPrefsDir: root, env },
+    );
+    assert.equal(missingTag.exitCode, 2);
+    assert.match(String(missingTag.reason), /memory_store requires tag project:alpha or scope:town/);
+
+    for (const tags of [['project:alpha'], ['scope:town']]) {
+      const ok = evaluatePreToolHook(
+        { tool_name: 'mcp__agent-memory__memory_store', tool_input: { content: 'x', tags }, cwd: root },
+        { rootDir: root, homeDir: root, userPrefsDir: root, env },
+      );
+      assert.equal(ok.exitCode, 0);
+    }
+
+    const searchWarn = evaluatePreToolHook(
+      { tool_name: 'mcp__agent-memory__memory_search', tool_input: { query: 'x', tags: [] }, cwd: root },
+      { rootDir: root, homeDir: root, userPrefsDir: root, env },
+    );
+    assert.equal(searchWarn.exitCode, 0);
+    assert.equal(searchWarn.warnings?.length, 1);
+    assert.match(searchWarn.warnings![0]!, /prefer tag project:alpha/);
+
+    const searchFiltered = evaluatePreToolHook(
+      { tool_name: 'mcp__agent-memory__memory_search', tool_input: { query: 'x', tags: ['project:alpha'] }, cwd: root },
+      { rootDir: root, homeDir: root, userPrefsDir: root, env },
+    );
+    assert.equal(searchFiltered.exitCode, 0);
+    assert.equal(searchFiltered.warnings, undefined);
+
+    const guardPath = path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts');
+    const warnPayload = JSON.stringify({
+      tool_name: 'mcp__agent-memory__memory_search',
+      tool_input: { query: 'x', tags: [] },
+      cwd: root,
+    });
+    const claudeRes = Bun.spawnSync({
+      cmd: [process.execPath, guardPath, 'pre-tool', '--root', root],
+      cwd: root,
+      stdin: Buffer.from(warnPayload, 'utf8'),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, AI_TOWN_ROOT: root, HC_TERMINAL_ID: 't113' },
+    });
+    assert.equal(claudeRes.exitCode, 0);
+    assert.match(claudeRes.stderr.toString(), /prefer tag project:alpha/);
+
+    for (const [fmt, expectedJson] of [
+      ['hermes', {}],
+      ['cline', {}],
+      ['agy', { decision: 'allow' }],
+      ['pi', { decision: 'allow' }],
+    ] as const) {
+      const fmtRes = Bun.spawnSync({
+        cmd: [process.execPath, guardPath, 'pre-tool', '--format', fmt, '--root', root],
+        cwd: root,
+        stdin: Buffer.from(warnPayload, 'utf8'),
+        stdout: 'pipe',
+        stderr: 'pipe',
+        env: { ...process.env, AI_TOWN_ROOT: root, HC_TERMINAL_ID: 't113' },
+      });
+      assert.equal(fmtRes.exitCode, 0);
+      assert.deepEqual(JSON.parse(fmtRes.stdout.toString()), expectedJson);
+      assert.equal(fmtRes.stderr.toString(), '');
+    }
+  });
+
+  it('blocks graphify update on build tasks and allows it on graph-refresh tasks', () => {
+    const buildFix = makeActiveTaskFixture({ kind: 'build' });
+    const blocked = evaluatePreToolHook(
+      { tool_name: 'Bash', tool_input: { command: 'graphify update .' }, cwd: buildFix.root },
+      { rootDir: buildFix.root, homeDir: buildFix.root, userPrefsDir: buildFix.root, env: { HC_TERMINAL_ID: 't113' } },
+    );
+    assert.equal(blocked.exitCode, 2);
+    assert.match(String(blocked.reason), /graphify update is only allowed for graph-refresh tasks/);
+
+    const refreshFix = makeActiveTaskFixture({ kind: 'graph-refresh' });
+    const allowed = evaluatePreToolHook(
+      { tool_name: 'Bash', tool_input: { command: 'graphify update .' }, cwd: refreshFix.root },
+      { rootDir: refreshFix.root, homeDir: refreshFix.root, userPrefsDir: refreshFix.root, env: { HC_TERMINAL_ID: 't113' } },
+    );
+    assert.equal(allowed.exitCode, 0);
+  });
+
+  it('passes through when no current task is active for the pane (ad-hoc session)', () => {
+    const { root } = makeActiveTaskFixture();
+    const env = { HC_TERMINAL_ID: 't999' };
+
+    for (const call of [
+      { tool_name: 'Write', tool_input: { file_path: path.join(root, 'other', 'x.ts') } },
+      { tool_name: 'Read', tool_input: { file_path: path.join(root, 'temp', 'beta', 'secret.md') } },
+      { tool_name: 'mcp__agent-memory__memory_store', tool_input: { content: 'x', tags: [] } },
+      { tool_name: 'Bash', tool_input: { command: 'graphify update .' } },
+    ]) {
+      const res = evaluatePreToolHook(
+        { ...call, cwd: root },
+        { rootDir: root, homeDir: root, userPrefsDir: root, role: 'builder', env },
+      );
+      assert.equal(res.exitCode, 0, `expected ad-hoc passthrough for ${call.tool_name}: ${res.reason}`);
+    }
+  });
+
+  it('buildClaudeHooks expands PreToolUse matcher to include Grep, Glob, and agent-memory MCP tools', () => {
+    const hooks = buildClaudeHooks('C:\\Users\\tester\\ai-town');
+    assert.equal(
+      hooks.PreToolUse?.[0]?.matcher,
+      '^(Bash|Write|Edit|MultiEdit|Read|Grep|Glob|mcp__agent-memory__.*)$',
     );
   });
 });

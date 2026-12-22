@@ -68,6 +68,26 @@ function findMatchingTaskFile(dir: string, id: string): string | null {
   return null;
 }
 
+function tempKindDirs(root: string, kind: string): string[] {
+  const temp = path.join(root, 'temp');
+  const dirs = [path.join(temp, kind)];
+  if (!fs.existsSync(temp)) return dirs.filter((d) => fs.existsSync(d));
+  for (const ent of fs.readdirSync(temp, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    const p = path.join(temp, ent.name, kind);
+    if (fs.existsSync(p)) dirs.push(p);
+  }
+  return dirs;
+}
+
+function findMatchingTaskFileAny(root: string, kind: string, id: string): string | null {
+  for (const dir of [...tempKindDirs(root, kind), path.join(root, 'work', '_archive', 'legacy', kind)]) {
+    const found = findMatchingTaskFile(dir, id);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** Record or append a verification command result for task `<id>` under `temp/verify/<id>.json`. */
 export function recordVerifyResult(
   root: string,
@@ -127,14 +147,14 @@ export function verifyTask(
   }
 
   const reasons: string[] = [];
-  const briefPath = findMatchingTaskFile(path.join(root, 'temp', 'tasks'), safeId);
+  const briefPath = findMatchingTaskFileAny(root, 'tasks', safeId);
   if (!briefPath) {
-    reasons.push(`Missing brief matching temp/tasks/${safeId}-*.md`);
+    reasons.push(`Missing brief matching temp/tasks or temp/<project>/tasks for ${safeId}-*.md`);
   }
 
-  const reportPath = findMatchingTaskFile(path.join(root, 'temp', 'reports'), safeId);
+  const reportPath = findMatchingTaskFileAny(root, 'reports', safeId);
   if (!reportPath) {
-    reasons.push(`Missing report matching temp/reports/${safeId}-*.md`);
+    reasons.push(`Missing report matching temp/reports or temp/<project>/reports for ${safeId}-*.md`);
   } else {
     const reportText = fs.readFileSync(reportPath, 'utf8').trim();
     if (!reportText) {

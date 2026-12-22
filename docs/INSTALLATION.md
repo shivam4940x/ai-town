@@ -49,6 +49,7 @@ AI Town has zero lock-in: install any harness you want as `master` (Coordinator/
 bun scripts/cli/bootstrap.ts
 bun scripts/cli/sync-configs.ts
 bun scripts/cli/doctor.ts
+git config core.hooksPath .githooks
 ```
 
 - Re-check specific declined tools later with `bun scripts/cli/doctor.ts --undecline <name>`.

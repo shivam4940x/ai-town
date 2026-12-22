@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { globToRegex, normalizeRepoPath, readMarkdownDoc } from './task-model.js';
 
 /**
  * Harness-agnostic guardrail logic shared by the OpenCode plugin, the Kilo
@@ -11,7 +12,7 @@ import { spawnSync } from 'node:child_process';
  * consume it without pulling OpenCode internals.
  */
 
-export const FILE_READ_TOOLS = new Set(['read', 'view']);
+export const FILE_READ_TOOLS = new Set(['read', 'view', 'grep', 'glob']);
 export const FILE_WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch', 'multiedit', 'patch']);
 export const SHELL_TOOLS = new Set(['bash', 'shell', 'run_command', 'terminal']);
 export const ALLOWED_MEMORY_ROLES = new Set(['master', 'coordinator', 'lead', 'ops']);
@@ -258,6 +259,104 @@ function isDangerousShellDelete(cmd: any, { homeDir, rootDir }: any) {
 
 const GIT_PREFIX = '\\bgit(?:\\s+(?:-C|-c|--git-dir|--work-tree)(?:=\\S+|\\s+\\S+))*\\s+';
 
+/**
+ * Strip inert text so destructive-command checks match executed commands, not quoted/heredoc content.
+ * Bias: on unterminated quote/heredoc, return original command (keep blocking behavior).
+ */
+function stripInertText(cmd: string): string {
+  let out = '';
+  for (let i = 0; i < cmd.length; i++) {
+    const ch = cmd[i]!;
+    const next = cmd[i + 1];
+
+    // Line comment (best-effort; keeps # inside words/paths untouched by only matching whitespace-start).
+    if (ch === '#' && (i === 0 || /\s/.test(cmd[i - 1]!))) {
+      const nl = cmd.indexOf('\n', i);
+      if (nl === -1) return out;
+      out += ' ';
+      i = nl - 1;
+      continue;
+    }
+
+    // Heredoc body: <<'EOF' ... EOF, <<"EOF" ... EOF, <<-EOF ... EOF, <<EOF ... EOF
+    if (ch === '<' && next === '<') {
+      let j = i + 2;
+      if (cmd[j] === '-') j++;
+      while (j < cmd.length && /[ \t]/.test(cmd[j]!)) j++;
+      let delim = '';
+      let quotedDelim = false;
+      if (cmd[j] === "'" || cmd[j] === '"') {
+        quotedDelim = true;
+        const quote = cmd[j]!;
+        j++;
+        const end = cmd.indexOf(quote, j);
+        if (end === -1) return cmd;
+        delim = cmd.slice(j, end);
+        j = end + 1;
+      } else {
+        const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(cmd.slice(j));
+        if (!m) { out += ch; continue; }
+        delim = m[0];
+        j += delim.length;
+      }
+      const nl = cmd.indexOf('\n', j);
+      if (nl === -1) return cmd; // unterminated heredoc
+      const bodyStart = nl + 1;
+      const lines = cmd.slice(bodyStart).split(/\n/);
+      let pos = bodyStart;
+      let found = false;
+      for (let li = 0; li < lines.length; li++) {
+        const line = lines[li]!;
+        const check = quotedDelim ? line : line.replace(/^\t+/, '');
+        if (check === delim) {
+          found = true;
+          i = pos + line.length; // continue after delimiter line
+          break;
+        }
+        pos += line.length + 1;
+      }
+      if (!found) return cmd;
+      out += ' ';
+      continue;
+    }
+
+    // Single-quoted string: inert.
+    if (ch === "'") {
+      const end = cmd.indexOf("'", i + 1);
+      if (end === -1) return cmd;
+      out += "''";
+      i = end;
+      continue;
+    }
+
+    // Double-quoted string: strip inert text. Keep when it contains command substitution/backticks
+    // (could execute) or when unterminated (bias: block). Exec payloads were already extracted.
+    if (ch === '"') {
+      let j = i + 1;
+      let closed = false;
+      let hasExec = false;
+      while (j < cmd.length) {
+        const c = cmd[j]!;
+        if (c === '\\') { j += 2; continue; }
+        if (c === '`' || (c === '$' && cmd[j + 1] === '(')) { hasExec = true; }
+        if (c === '"') { closed = true; break; }
+        j++;
+      }
+      if (!closed) return cmd; // unterminated: keep blocking behavior
+      if (hasExec) {
+        out += ch;
+        continue;
+      }
+      out += '""';
+      i = j;
+      continue;
+    }
+
+    out += ch;
+  }
+  return out;
+}
+
 /** Cheap, unambiguous bypasses that would silently destroy uncommitted work. */
 function findDestructiveGitCommand(cmd: string) {
   if (new RegExp(`${GIT_PREFIX}clean\\b[^\\n;|&]*(?:^|\\s)-[a-z]*f`, 'i').test(cmd)) {
@@ -282,42 +381,68 @@ function findDestructiveGitCommand(cmd: string) {
   return '';
 }
 
+function extractExecutablePayloads(cmd: string): string[] {
+  const payloads: string[] = [];
+  const patterns = [
+    /\b(?:bash|sh|zsh)\s+(?:-lc|-c)\s+("([^"\\]|\\.)*"|'[^']*'|[^\s;|&]+)/gi,
+    /\b(?:powershell(?:\.exe)?|pwsh(?:\.exe)?)\s+(?:-NoProfile\s+)?(?:-Command|-c)\s+("([^"\\]|\\.)*"|'[^']*'|[^\s;|&]+)/gi,
+  ];
+  for (const re of patterns) {
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(cmd)) !== null) {
+      let payload = m[1] ?? '';
+      if ((payload.startsWith('"') && payload.endsWith('"')) || (payload.startsWith("'") && payload.endsWith("'"))) {
+        payload = payload.slice(1, -1);
+      }
+      if (payload.trim()) payloads.push(payload);
+    }
+  }
+  return payloads;
+}
+
 function checkShellCommand(command: any, ctx: any) {
   const cmd = String(command || '');
   if (!cmd.trim()) return;
 
-  if (new RegExp(`${GIT_PREFIX}reset\\b[^\\n;|&]*--hard\\b`, 'i').test(cmd)) {
+  // Executed payloads (bash -c / sh -c / powershell -Command) must be checked as commands.
+  for (const payload of extractExecutablePayloads(cmd)) {
+    checkShellCommand(payload, ctx);
+  }
+
+  const scan = stripInertText(cmd);
+
+  if (new RegExp(`${GIT_PREFIX}reset\\b[^\\n;|&]*--hard\\b`, 'i').test(scan)) {
     throw new Error('Blocked by ai-town guardrails: destructive command "git reset --hard" is prohibited.');
   }
-  if (new RegExp(`${GIT_PREFIX}push\\b[^\\n;|&]*(?:\\s--force(?=$|\\s)|\\s-f(?=$|\\s))`, 'i').test(cmd)) {
+  if (new RegExp(`${GIT_PREFIX}push\\b[^\\n;|&]*(?:\\s--force(?=$|\\s)|\\s-f(?=$|\\s))`, 'i').test(scan)) {
     throw new Error('Blocked by ai-town guardrails: destructive command "git push --force/-f" is prohibited.');
   }
-  const destructiveGit = findDestructiveGitCommand(cmd);
+  const destructiveGit = findDestructiveGitCommand(scan);
   if (destructiveGit) {
     throw new Error(
       `Blocked by ai-town guardrails: destructive command "${destructiveGit}" is prohibited (it discards uncommitted work).`,
     );
   }
-  if (isDangerousShellDelete(cmd, ctx)) {
+  if (isDangerousShellDelete(scan, ctx)) {
     throw new Error(
       'Blocked by ai-town guardrails: destructive recursive deletion targeting home, ai-town root, or drive root is prohibited.',
     );
   }
 
   // Allow explicit .env.example / .env.sample / .env.template references while blocking real .env.
-  const withoutAllowedEnv = cmd.replace(/\.env\.(?:example|sample|template)\b/gi, '');
+  const withoutAllowedEnv = scan.replace(/\.env\.(?:example|sample|template)\b/gi, '');
   if (/(?:^|[\s"'`\\/])\.env(?:\.[A-Za-z0-9_-]+)?(?=$|[\s"'`])/i.test(withoutAllowedEnv)) {
     throw new Error('Blocked by ai-town guardrails: shell access to .env files is prohibited.');
   }
-  if (/(?:~|\$HOME|%USERPROFILE%|[A-Za-z]:)?[\\/]\.ssh(?:[\\/]|$|\s)/i.test(cmd)) {
+  if (/(?:~|\$HOME|%USERPROFILE%|[A-Za-z]:)?[\\/]\.ssh(?:[\\/]|$|\s)/i.test(scan)) {
     throw new Error('Blocked by ai-town guardrails: shell access to ~/.ssh is prohibited.');
   }
-  if (/(?:^|[\s"'`\\/])(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|[^\s"'`]+\.(?:pem|key))(?=$|[\s"'`])/i.test(cmd)) {
+  if (/(?:^|[\s"'`\\/])(?:id_rsa|id_ed25519|id_ecdsa|id_dsa|[^\s"'`]+\.(?:pem|key))(?=$|[\s"'`])/i.test(scan)) {
     throw new Error('Blocked by ai-town guardrails: shell access to private key files is prohibited.');
   }
 
-  if (hasObviousShellWrite(cmd)) {
-    if (/[\\/]\.ai-town[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd) || /[\\/]\.personal[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd)) {
+  if (hasObviousShellWrite(scan)) {
+    if (/[\\/]\.ai-town[\\/]preferences(?:[\\/]|$|\s)/i.test(cmd) || /[\\/]\.personal[\\/](?:preferences(?:[\\/]|$|\s)|profile\.md\b)/i.test(cmd)) {
       throw new Error('Blocked by ai-town guardrails: writes to personal preferences directory are prohibited.');
     }
     if (
@@ -344,6 +469,23 @@ export interface ToolExecuteBeforeInput {
   rootDir?: string;
   userPrefsDir?: string;
   role?: any;
+  /** Pane id (e.g. t113) used to resolve the active task from work/board.json. Defaults to env HC_TERMINAL_ID. */
+  pane?: string;
+  /** Optional pre-resolved active task. When absent it is resolved from work/board.json using pane. */
+  currentTask?: ActiveTask | null;
+  /** Optional non-blocking warning sink (e.g. memory search missing a project filter). */
+  onWarn?: (message: string) => void;
+}
+
+export interface ActiveTask {
+  id: string;
+  project: string;
+  kind: string;
+  scope: string[];
+  state: string;
+  owner: string;
+  repo?: string;
+  worktree?: string;
 }
 
 /**
@@ -357,7 +499,7 @@ export function isWorktreeRequired(role: any, env: NodeJS.ProcessEnv = process.e
   return false;
 }
 
-/** Enforce secret confinement, junction containment, destructive shell guard, Memory Write-Gate, and worktree check. */
+/** Enforce secret confinement, junction containment, destructive shell guard, Memory Write-Gate, and worktree check, plus active-task scope/memory/graphify rules. */
 export function checkToolExecuteBefore({
   tool,
   args = {},
@@ -366,9 +508,14 @@ export function checkToolExecuteBefore({
   rootDir = env.AI_TOWN_ROOT || '',
   userPrefsDir = env.AI_TOWN_USER_DIR || path.join(homeDir, '.ai-town'),
   role = env.AI_TOWN_ROLE || '',
+  pane = env.HC_TERMINAL_ID || '',
+  currentTask: optCurrentTask = null,
+  onWarn,
 }: ToolExecuteBeforeInput = {}) {
   const toolName = String(tool || '').trim().toLowerCase();
   const normalizedRole = String(role || '').trim().toLowerCase();
+  const paneId = String(pane || '').trim();
+  const currentTask = optCurrentTask ?? resolveCurrentTask(rootDir, paneId);
 
   if (SHELL_TOOLS.has(toolName)) {
     checkShellCommand(args.command ?? args.cmd ?? '', {
@@ -377,17 +524,26 @@ export function checkToolExecuteBefore({
       userPrefsDir,
       role: normalizedRole,
     });
+    if (currentTask && currentTask.kind !== 'graph-refresh' && /graphify\s+update/i.test(String(args.command ?? args.cmd ?? ''))) {
+      throw new Error(`Blocked by ai-town guardrails: graphify update is only allowed for graph-refresh tasks while ${currentTask.id} is active.`);
+    }
     return { allowed: true };
   }
 
   const isRead = FILE_READ_TOOLS.has(toolName);
   const isWrite = FILE_WRITE_TOOLS.has(toolName);
   if (!isRead && !isWrite) {
+    if (currentTask) {
+      const memStoreBlock = checkMemoryStoreBlock(toolName, args, currentTask);
+      if (memStoreBlock) throw new Error(memStoreBlock);
+      checkMemorySearchWarn(toolName, args, currentTask, onWarn ?? console.error);
+    }
     return { allowed: true };
   }
 
   const paths = extractToolPaths(args);
   const prefsDir = path.resolve(userPrefsDir, 'preferences');
+  const profileFile = path.resolve(userPrefsDir, 'profile.md');
   const projectMemoryDir = rootDir ? path.resolve(rootDir, 'memory', 'projects') : '';
   const townMemoryDir = rootDir ? path.resolve(rootDir, 'memory', 'town') : '';
   const memoryDbDir = rootDir ? path.resolve(rootDir, 'memory', 'agent-memory-db') : '';
@@ -400,9 +556,21 @@ export function checkToolExecuteBefore({
       throw new Error(`Blocked by ai-town guardrails: ${toolName} access to ${secretHit} ("${rawPath}") is prohibited.`);
     }
 
+    const resolved = resolveCandidatePath(rawPath, rootDir, homeDir);
+
+    if (isWrite && currentTask) {
+      const scopeBlock = checkScopeWriteBlock(resolved, rawPath, rootDir, currentTask);
+      if (scopeBlock) throw new Error(scopeBlock);
+    }
+    if (isRead && currentTask && resolved) {
+      const g4Hit = crossProjectReadHit(resolved, rootDir, currentTask.project);
+      if (g4Hit) {
+        throw new Error(`Blocked by ai-town guardrails: G4 cross-project read into ${g4Hit} ("${rawPath}") while task ${currentTask.id} is active.`);
+      }
+    }
+
     if (isWrite) {
-      const resolved = resolveCandidatePath(rawPath, rootDir, homeDir);
-      if (resolved && isInsideDir(resolved, prefsDir)) {
+      if (resolved && (isInsideDir(resolved, prefsDir) || normalizeForCompare(resolved) === normalizeForCompare(profileFile))) {
         throw new Error(
           `Blocked by ai-town guardrails: ${toolName} cannot modify read-only preferences ("${rawPath}").`,
         );
@@ -439,6 +607,178 @@ export function checkToolExecuteBefore({
   }
 
   return { allowed: true };
+}
+
+/** Resolve the active task (claimed|in_progress) whose owner matches pane id. Null when none exists. */
+export function resolveCurrentTask(rootDir: string, paneId: string): ActiveTask | null {
+  if (!rootDir || !paneId) return null;
+  const rows = readBoardJson(rootDir);
+  for (const row of rows) {
+    const state = String(row?.state ?? '');
+    if (state !== 'claimed' && state !== 'in_progress') continue;
+    if (!ownerMatchesPane(String(row?.owner ?? ''), paneId)) continue;
+    const id = String(row?.id ?? '');
+    let scope = Array.isArray(row?.scope) ? row.scope.map((glob) => String(glob)) : [];
+    let repo = typeof row?.repo === 'string' ? row.repo : '';
+    let worktree = typeof row?.worktree === 'string' ? row.worktree : '';
+    const taskMdPath = id ? path.join(rootDir, 'work', id, 'task.md') : '';
+    if (taskMdPath && fs.existsSync(taskMdPath)) {
+      try {
+        const fm = readMarkdownDoc(taskMdPath).frontmatter;
+        if (scope.length === 0 && Array.isArray(fm?.scope)) {
+          scope = fm.scope.map((glob) => String(glob));
+        }
+        if (!repo && typeof fm?.repo === 'string') {
+          repo = fm.repo;
+        }
+        if (!worktree && typeof fm?.worktree === 'string') {
+          worktree = fm.worktree;
+        }
+      } catch {
+        // Keep board row values if task.md cannot be parsed.
+      }
+    }
+    return {
+      id,
+      project: String(row?.project ?? ''),
+      kind: String(row?.kind ?? ''),
+      scope,
+      state,
+      owner: String(row?.owner ?? ''),
+      ...(repo ? { repo } : {}),
+      ...(worktree ? { worktree } : {}),
+    };
+  }
+  return null;
+}
+
+function readBoardJson(rootDir: string): ActiveTask[] {
+  try {
+    const raw = fs.readFileSync(path.join(rootDir, 'work', 'board.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((row) => row && typeof row === 'object')
+      .map((row) => row as Partial<ActiveTask>)
+      .filter((row): row is ActiveTask => typeof row.id === 'string')
+      .map((row) => ({
+        id: row.id,
+        project: String(row.project ?? ''),
+        kind: String(row.kind ?? ''),
+        scope: Array.isArray(row.scope) ? row.scope.map((glob) => String(glob)) : [],
+        state: String(row.state ?? ''),
+        owner: String(row.owner ?? ''),
+        ...(typeof row.repo === 'string' && row.repo ? { repo: row.repo } : {}),
+        ...(typeof row.worktree === 'string' && row.worktree ? { worktree: row.worktree } : {}),
+      }));
+  } catch {
+    return [];
+  }
+}
+
+function ownerMatchesPane(owner: string, paneId: string): boolean {
+  if (!owner || !paneId) return false;
+  if (owner === paneId) return true;
+  // owner format: <harness>@<pane>#<session>
+  return new RegExp(`@${escapeRegExp(paneId)}#`).test(owner);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function resolveTaskDirs(rootDir: string, currentTask: ActiveTask): { work: string; temp: string } {
+  return {
+    work: path.resolve(rootDir, 'work', currentTask.id),
+    temp: currentTask.project ? path.resolve(rootDir, 'temp', currentTask.project) : path.resolve(rootDir, 'temp'),
+  };
+}
+
+function checkScopeWriteBlock(resolved: string | null, rawPath: string, rootDir: string, currentTask: ActiveTask): string | null {
+  if (!resolved) return null;
+  const allowed: string[] = [];
+  if (rootDir && currentTask.id) allowed.push(path.resolve(rootDir, 'work', currentTask.id));
+  if (rootDir && currentTask.project) allowed.push(path.resolve(rootDir, 'temp', currentTask.project));
+  const inAllowed = allowed.some((base) => isInsideDir(resolved, base));
+  if (inAllowed) return null;
+
+  const baseCandidates = [currentTask.worktree, currentTask.repo, rootDir].filter(
+    (v): v is string => typeof v === 'string' && v.trim().length > 0,
+  );
+  const matchedBase = baseCandidates.find((base) => isInsideDir(resolved, base));
+  let inScope = false;
+  if (matchedBase) {
+    const rel = normalizeRepoPath(path.relative(resolveRealPath(matchedBase), resolveRealPath(resolved)));
+    inScope = currentTask.scope.some((glob) => globToRegex(normalizeRepoPath(glob)).test(rel));
+  }
+  if (inScope) return null;
+  const { work, temp } = resolveTaskDirs(rootDir, currentTask);
+  return `Blocked by ai-town guardrails: write outside task scope ${JSON.stringify(currentTask.scope)} ("${rawPath}"). Allowed: ${work}/, ${temp}/, or any scope glob.`;
+}
+
+const SYSTEM_TEMP_DIRS = new Set([
+  'tasks',
+  'reports',
+  'plans',
+  'responses',
+  'verify',
+  'guard',
+  'help',
+  'town',
+  'checkpoints',
+  'logs',
+  'scratch',
+]);
+
+function crossProjectReadHit(resolved: string, rootDir: string, currentProject: string): string | null {
+  if (!rootDir) return null;
+  for (const relDir of ['temp', path.join('memory', 'projects')]) {
+    const base = path.resolve(rootDir, relDir);
+    let entries: string[];
+    try {
+      entries = fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
+    } catch {
+      continue;
+    }
+    const isTemp = relDir === 'temp';
+    for (const proj of entries) {
+      if (!proj || proj === currentProject) continue;
+      if (isTemp && SYSTEM_TEMP_DIRS.has(proj)) continue;
+      if (!isTemp && proj === '_example') continue;
+      const projBase = path.resolve(base, proj);
+      if (isInsideDir(resolved, projBase)) return `${relDir.replace(/\\/g, '/')}/${proj}/`;
+    }
+  }
+  return null;
+}
+
+function memoryToolName(toolName: string): string {
+  return toolName.replace(/^mcp__agent[-_]memory__/, '');
+}
+
+function checkMemoryStoreBlock(toolName: string, args: any, currentTask: ActiveTask): string | null {
+  const name = memoryToolName(toolName);
+  if (name !== 'memory_store' && name !== 'store') return null;
+  const tags = normalizeTags(args?.tags ?? args?.tag ?? []);
+  const hasProjectTag = tags.some((t) => t === `project:${currentTask.project}`);
+  const hasScopeTown = tags.includes('scope:town');
+  if (hasProjectTag || hasScopeTown) return null;
+  const projTag = currentTask.project ? `project:${currentTask.project}` : '';
+  return `Blocked by ai-town guardrails: memory_store requires tag ${projTag ? projTag + ' or ' : ''}scope:town while task ${currentTask.id} is active.`;
+}
+
+function checkMemorySearchWarn(toolName: string, args: any, currentTask: ActiveTask, onWarn: (message: string) => void): void {
+  const name = memoryToolName(toolName);
+  if (name !== 'memory_search' && name !== 'memory_recall' && name !== 'memory_query' && name !== 'search' && name !== 'recall') return;
+  const tags = normalizeTags(args?.tags ?? args?.tag ?? []);
+  const hasProject = tags.some((t) => t.startsWith('project:'));
+  if (hasProject) return;
+  onWarn(`[ai-town guard] warn: memory search/recall without project filter while task ${currentTask.id} is active; prefer tag project:${currentTask.project}.`);
+}
+
+function normalizeTags(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? [value] : [];
+  return raw.map((t) => String(t ?? '')).filter(Boolean);
 }
 
 /** Redact common private keys, bearer tokens, and vendor API keys from tool output. */
@@ -558,26 +898,19 @@ export function readHerdrTeamLines(rootDir: string): string[] {
 /** Build concise turn-0 boot checklist lines injected at session start across harnesses. */
 export function readTownBootLines(rootDir: string, role = ''): string[] {
   const roleLabel = String(role || 'unassigned').trim() || 'unassigned';
+  const roles = roleLabel.split(/[\s,+]+/).filter((r) => r && r !== 'unassigned');
+  const cards = roles.length ? roles.map((r) => `town/roles/${r}.md`).join(', ') : 'town/roles/<role>.md';
+  // Static lines first (cache-friendly); dynamic lines (team, learnings, tasks) last.
   const lines = [
     `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
-    '1. Memory & MCP: call agent-memory `recall` (project:<name>) + read memory/town/LEARNINGS.md before non-trivial work; store decisions/fixes after.',
-    '2. Token economy & skills: load skills/token-economy/SKILL.md + 1-2 matching skills (<=3 total); for design/critique use plugins/egm/skills/ (egm-lite, egm-brainstorm, egm-review).',
-    '3. Herdr Teamwork (`hc`): you are part of a team — do not grind solo on multi-part tasks. Check `HC_TERMINAL_ID` env (`$env:HC_TERMINAL_ID` in PowerShell) or `hc ls --table`, delegate via `hc send <pane>` / `hc run --bg`, keep 1 writer per git tree, and reply `DONE`/`ASSIST` via `hc send <master>` (fallback: write `temp/reports/`).',
-    '4. Artifacts: write plans/tasks/reports to temp/; save user-facing replies to temp/responses/dd-mm-yyyy/hh-mm-ss-<title>.md.',
-    '5. Native tools & graph: use native read/edit/write/glob/grep tools (never PowerShell Set-Content/Out-File/Get-Content for files); query graphify-out/graph.json first if present.',
+    `Boot: follow town/BOOT.md. Role card: ${cards}, then town/MISTAKES.md. Rules: town/RULES.md.`,
   ];
-  const catalog = readSkillCatalog(rootDir);
-    if (catalog.length > 0) {
-      lines.push('Skill catalog (load only matching skills, max 3; token-economy always):');
-      lines.push(...formatSkillCatalog(rootDir, catalog));
-    }
-    lines.push(...readHerdrTeamLines(rootDir));
-    const recent = readRecentTownLearnings(rootDir, 3);
-  if (recent.length) {
-    lines.push(`Recent town learnings: ${recent.join(' | ')}`);
-  }
-  const active = readTownCompactionLines(rootDir);
-  if (active.length) lines.push(...active);
+  const skills = readSkillCatalog(rootDir).map((entry) => entry.name);
+  if (skills.length) lines.push(`Skills (load matches only, max 3; token-economy always): ${skills.join(', ')}`);
+  lines.push(...readHerdrTeamLines(rootDir));
+  const recent = readRecentTownLearnings(rootDir, 3);
+  if (recent.length) lines.push(`Recent town learnings: ${recent.join(' | ')}`);
+  lines.push(...readTownCompactionLines(rootDir));
   return lines;
 }
 
@@ -740,12 +1073,4 @@ export function readSkillCatalog(rootDir: string, maxDescChars = 90): SkillIndex
     }
   }
   return entries.sort((a, b) => a.name.localeCompare(b.name));
-}
-
-/** Render a catalog as boot-prompt bullets with paths relative to the town root. */
-export function formatSkillCatalog(rootDir: string, entries: SkillIndexEntry[]): string[] {
-  return entries.map((entry) => {
-    const rel = path.relative(rootDir, entry.path).split(path.sep).join('/');
-    return `- ${entry.name} — ${entry.description} (\`${rel}\`)`;
-  });
 }

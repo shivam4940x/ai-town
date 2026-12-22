@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "town/schemas/fact.schema.json",
+  "title": "Town Task Fact Ledger Entry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "by", "kind", "claim", "evidence", "conf", "at"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "by": {
+      "type": "string",
+      "minLength": 1,
+      "description": "<harness>@<pane>#<session>"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "location",
+        "command",
+        "invariant",
+        "decision",
+        "dependency",
+        "risk",
+        "unknown",
+        "refutes"
+      ]
+    },
+    "claim": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evidence": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Required proof (path:line, command+exit, URL, commit)"
+    },
+    "conf": {
+      "type": "string",
+      "enum": ["high", "med", "low"]
+    },
+    "ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Referenced fact id (used with kind=refutes)"
+    },
+    "at": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ISO-8601 timestamp"
+    }
+  }
+}

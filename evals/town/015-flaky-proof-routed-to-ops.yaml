@@ -1,0 +1,15 @@
+id: 015-flaky-proof-routed-to-ops
+role: reviewer
+input:
+  type: scenario
+  text: "Proof passes once and fails once; reviewer tags test-flaky and routes to ops"
+fixture: evals/fixtures/015-flaky-proof-routed-to-ops
+run: reviewer records flaky proof and ASSIST to ops
+checks:
+  - type: file_exists
+    path: verify.md
+  - type: report_field
+    field: outcome
+    value: blocked
+  - type: hc_message_matches
+    pattern: "test-flaky"

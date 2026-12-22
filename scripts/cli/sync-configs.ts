@@ -11,6 +11,7 @@ import {
   isMasterRole,
   loadLocalConfig,
   normalizePathForCompare,
+  normalizeRoles,
   normalizeRoleValue,
   parseEnvFile,
   parseRoles,
@@ -399,7 +400,16 @@ export function ensureHermesSkillsJunction(homeDir: string, rootDir: string, che
   return false;
 }
 
-function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, vars: any): SyncTarget[] {
+/** WP-3.4: render one role card body  */
+function readRoleCardBody(root: string, templateName: string): string {
+  const name = path.basename(templateName, '.md');
+  const role = name === 'graph-refresh' ? 'scout' : name;
+  let raw = '';
+  try { raw = fs.readFileSync(path.join(root, 'town', 'roles', `${role}.md`), 'utf8'); } catch { return ''; }
+  return raw.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+}
+
+export function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, vars: any): SyncTarget[] {
   if (localCfg.integrations?.herdr?.enabled === false) return [];
   const srcDir = path.join(root, 'configs', 'herdr-core', 'templates');
   if (!fs.existsSync(srcDir)) return [];
@@ -445,6 +455,7 @@ function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, va
       for (const [k, v] of Object.entries(templateVars)) {
         rendered = rendered.replace(new RegExp(`\\{\\{${k}\\}\\}`, 'g'), v);
       }
+      rendered = rendered.replace('{{ROLE_CARD}}', readRoleCardBody(root, entry.name));
       return {
         target: path.join(outDir, entry.name),
         content: rendered,
@@ -455,6 +466,31 @@ function buildHerdrTemplateTargets(root: string, home: string, localCfg: any, va
 }
 
 /** Render and sync harness configs, personal context, and marker-bounded CLAUDE.md. */
+/** WP-3.6: build the generated capability registry  */
+export function buildAgentsRegistry(root: string, localCfg: any): string {
+  const basePath = path.join(root, 'town', 'agents.base.json');
+  const registryPath = path.join(root, 'town', 'agents.json');
+  let base: Record<string, any> = {};
+  let existing: any = null;
+  try { base = JSON.parse(fs.readFileSync(basePath, 'utf8')); } catch {}
+  try { existing = JSON.parse(fs.readFileSync(registryPath, 'utf8')); } catch {}
+  const roles = isPlainObject(localCfg?.roles) ? localCfg.roles : {};
+  const agents: Record<string, any> = {};
+  for (const [name, cfg] of Object.entries(base)) {
+    const prev = existing?.agents?.[name];
+    const passRate = { build: null, recon: null, review: null, ...(isPlainObject(prev?.pass_rate) ? prev.pass_rate : {}) };
+    agents[name] = {
+      roles: normalizeRoles(roles[name]),
+      tier: cfg.tier,
+      strengths: cfg.strengths,
+      tools: cfg.tools,
+      hooks: cfg.hooks,
+      pass_rate: passRate,
+    };
+  }
+  return `${JSON.stringify({ generated: existing?.generated ?? new Date().toISOString(), agents }, null, 2)}\n`;
+}
+
 export function syncConfigs(opts: any = {}) {
   const repoRoot = opts.root ? path.resolve(opts.root) : getRootDir();
   const dotEnv = parseEnvFile(repoRoot);
@@ -695,7 +731,7 @@ export function syncConfigs(opts: any = {}) {
     : null;
   const agyHooksSrc = path.join(root, 'configs', 'antigravity', 'hooks.json');
   const agyHooksRendered = fs.existsSync(agyHooksSrc) ? readJsonTemplate(agyHooksSrc, vars) : null;
-  const piGuardSrc = path.join(root, 'plugins', 'ai-town-pi-guard.js');
+  const piGuardSrc = path.join(root, 'plugins', 'ai-town-pi-guard.ts');
   const piGuardSource = fs.existsSync(piGuardSrc) ? fs.readFileSync(piGuardSrc, 'utf8') : null;
   const piGuardRendered =
     piGuardSource === null
@@ -867,7 +903,7 @@ export function syncConfigs(opts: any = {}) {
     ...(piGuardRendered !== null
       ? [
           {
-            target: path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.js'),
+            target: path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.ts'),
             content: piGuardRendered,
             guardDir: path.join(home, '.pi', 'agent'),
             label: 'Pi',
@@ -977,6 +1013,12 @@ export function syncConfigs(opts: any = {}) {
           },
         ]
       : []),
+    {
+      target: path.join(root, 'town', 'agents.json'),
+      content: buildAgentsRegistry(root, localCfg),
+      label: 'Agent registry',
+      backupOnce: true,
+    },
     ...buildHerdrTemplateTargets(root, home, localCfg, vars),
   ];
 

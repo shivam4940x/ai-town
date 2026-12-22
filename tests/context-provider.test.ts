@@ -301,7 +301,7 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
     assert.equal(checkAfterOutsideEdit.drifted, false);
 
     // Editing inside markers triggers DRIFT in --check
-    fs.writeFileSync(claudeMdPath, modifiedOutside.replace('Shared Skills:', 'Tampered:'), 'utf8');
+    fs.writeFileSync(claudeMdPath, modifiedOutside.replace('Read and follow', 'Tampered:'), 'utf8');
     const checkAfterInsideEdit = syncConfigs({
       root,
       homeDir,
@@ -417,7 +417,7 @@ describe('Hermes MCP config sync', () => {
     const hermesConfig = fs.readFileSync(hermesConfigPath, 'utf8');
     assert.doesNotMatch(hermesConfig, /^mcp:\s*$/m);
     assert.match(hermesConfig, /^mcp_servers:/m);
-    assert.match(hermesConfig, /^  agent-browser:\r?\n    command: "agent-browser"\r?\n    args: \["mcp","--tools","core"\]/m);
+    assert.match(hermesConfig, /^  agent-browser:\r?\n    command: "[^"]*agent-browser[^"]*"\r?\n    args: \["mcp","--tools","core"\]/m);
     assert.match(hermesConfig, /MEMORY_DB_PATH:/);
     assert.ok(hermesConfig.includes(JSON.stringify(path.join(root, 'memory', 'agent-memory-db'))));
 
@@ -430,5 +430,35 @@ describe('Hermes MCP config sync', () => {
       error: () => {},
     });
     assert.equal(check.drifted, false);
+  });
+
+  it('prefers single .personal/profile.md and supports core vs full tiers', () => {
+    const rootDir = makeTempDir();
+    const userDir = makeTempDir();
+    fs.writeFileSync(
+      path.join(userDir, 'profile.md'),
+      [
+        '---',
+        'owner: TestOwner',
+        '---',
+        '# Profile',
+        '',
+        '## Preferences',
+        '- Keep diffs minimal.',
+        '',
+        '## Master Context (on-demand)',
+        '- Long-term strategy note.',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    const provider = createContextProvider({ root: rootDir, userPrefsDir: userDir });
+    const ctx = provider.getPersonalContext();
+    assert.deepEqual(ctx.filesFound, ['profile.md']);
+    const core = provider.formatPersonalContextMarkdown({ tier: 'core' });
+    assert.match(core, /Keep diffs minimal/);
+    assert.doesNotMatch(core, /Long-term strategy note/);
+    const full = provider.formatPersonalContextMarkdown({ tier: 'full' });
+    assert.match(full, /Long-term strategy note/);
   });
 });

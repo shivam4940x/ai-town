@@ -508,33 +508,50 @@ function ensureRequiredDirs(dryRun: boolean) {
 function ensurePreferenceTemplates(opts: any) {
   if (opts.skipPreferences) return;
   const userPrefsDir = getUserPrefsDir(ROOT, parseEnvFile(ROOT), process.env);
+  const profilePath = path.join(userPrefsDir, 'profile.md');
+  if (fs.existsSync(profilePath)) {
+    console.log(`OK PREF: ${profilePath}`);
+    return;
+  }
+
   const prefsDir = path.join(userPrefsDir, 'preferences');
-  const templateDir = path.join(ROOT, 'configs', 'preference-templates');
-  if (!fs.existsSync(templateDir)) return;
-
-  if (!fs.existsSync(prefsDir)) {
-    if (opts.dryRun) console.log(`[dry-run] WOULD CREATE DIR: ${prefsDir}`);
-    else {
-      fs.mkdirSync(prefsDir, { recursive: true });
-      console.log(`CREATED DIR: ${prefsDir}`);
-    }
+  const hasLegacyPrefs =
+    fs.existsSync(prefsDir) && PREFERENCE_FILES.some((name) => fs.existsSync(path.join(prefsDir, name)));
+  if (hasLegacyPrefs) {
+    console.log(`OK PREF (legacy): ${prefsDir}`);
+    return;
   }
 
-  for (const name of PREFERENCE_FILES) {
-    const target = path.join(prefsDir, name);
-    const template = path.join(templateDir, name);
-    if (fs.existsSync(target)) {
-      console.log(`OK PREF: ${target}`);
-      continue;
-    }
-    if (!fs.existsSync(template)) continue;
-    const content = fs.readFileSync(template, 'utf8');
-    if (opts.dryRun) console.log(`[dry-run] WOULD CREATE PREF: ${target}`);
-    else {
-      atomicWriteText(target, content);
-      console.log(`CREATED PREF: ${target}`);
-    }
+  const defaultProfile = [
+    '---',
+    `updated: ${new Date().toISOString().slice(0, 10)}`,
+    'owner: ',
+    'default_branch: main',
+    'commit_style: conventional',
+    'tone: direct, clear, pragmatic',
+    '---',
+    '# User Profile (Local Only — Never Committed)',
+    '',
+    '## Preferences',
+    '- **Delivery:** Prefer simple, verifiable changes; surface risks and tradeoffs early.',
+    '- **Safety:** Ask before destructive, irreversible, or public/external actions. Never expose secrets.',
+    '- **Evidence:** Inspect before claiming; do not guess facts.',
+    '',
+    '## Master Context (on-demand)',
+    '- **Focus:** ',
+    '- **Constraints:** Keep all personal/project data machine-local (never in git).',
+    '',
+  ].join('\n');
+
+  if (opts.dryRun) {
+    console.log(`[dry-run] WOULD CREATE PREF: ${profilePath}`);
+    return;
   }
+  if (!fs.existsSync(userPrefsDir)) {
+    fs.mkdirSync(userPrefsDir, { recursive: true });
+  }
+  atomicWriteText(profilePath, defaultProfile);
+  console.log(`CREATED PREF: ${profilePath}`);
 }
 
 function ensureSkillsJunction(dryRun: boolean) {

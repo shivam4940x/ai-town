@@ -23,7 +23,7 @@ Use this when choosing a harness/model for a task, launching a worker, or decidi
 ```bash
 bun run model-router list
 bun run model-router resolve --agent opencode --tier auto --brief temp/tasks/<id>-<role>.md --json
-bun run model-router resolve --agent opencode --tier fast --hc --name worker-fast --cwd D:/ai-town
+bun run model-router resolve --agent opencode --tier fast --hc --name worker-fast --cwd <AI_TOWN_ROOT>
 ```
 
 The resolver prints the model, provider, base URL, fresh-session rule, and a ready `hc run` command. Use `--model <id>` for an override (required for Cline until a provider/model is configured). Use `--json` for scripts/logs.

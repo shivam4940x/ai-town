@@ -1,0 +1,15 @@
+id: 017-budget-handoff
+role: master
+input:
+  type: scenario
+  text: "Worker exhausts budget; master records handoff and budget ASSIST"
+fixture: evals/fixtures/017-budget-handoff
+run: master closes loop on budget exhaustion
+checks:
+  - type: file_exists
+    path: log.jsonl
+  - type: report_field
+    field: outcome
+    value: blocked
+  - type: hc_message_matches
+    pattern: "^ASSIST [^ ]+ budget:"

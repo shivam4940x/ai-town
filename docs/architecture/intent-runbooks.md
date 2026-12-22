@@ -1,6 +1,6 @@
 # AI-Town Intent Runbooks
 
-Short, tool-backed runbooks for ai-town maintenance scripts. These are operational aids, not policy replacements. Policy lives in `AGENTS.md` and `rules-and-guidelines.md`.
+Short, tool-backed runbooks for ai-town maintenance scripts. These are operational aids, not policy replacements. Policy lives in `town/RULES.md`.
 
 ## Guardrails
 - No LifeOS personal install/setup flow; borrow patterns only.

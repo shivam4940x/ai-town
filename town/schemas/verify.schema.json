@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "town/schemas/verify.schema.json",
+  "title": "Town Task Verify Front-Matter",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["id", "verifier", "verdict", "proof_rerun", "scope_violations", "codes"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^T-\\d{6}-\\d{2}(\\.\\d+)?$"
+    },
+    "verifier": {
+      "type": "string",
+      "minLength": 1,
+      "description": "<harness>@<pane>#<session>"
+    },
+    "verdict": {
+      "type": "string",
+      "enum": ["pass", "reject"]
+    },
+    "proof_rerun": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["cmd", "exit"],
+        "properties": {
+          "cmd": { "type": "string", "minLength": 1 },
+          "exit": { "type": "integer" }
+        }
+      }
+    },
+    "scope_violations": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "codes": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "scope",
+          "permission",
+          "missing-context",
+          "ambiguous-spec",
+          "env-broken",
+          "test-flaky",
+          "tool-error",
+          "budget"
+        ]
+      }
+    }
+  }
+}

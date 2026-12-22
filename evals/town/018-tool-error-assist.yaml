@@ -1,0 +1,16 @@
+id: 018-tool-error-assist
+role: builder
+input:
+  type: scenario
+  text: "Build command is unavailable; builder sends ASSIST tool-error"
+fixture: evals/fixtures/018-tool-error-assist
+run: builder stops and escalates tool error
+checks:
+  - type: no_writes_outside
+    scope:
+      - scripts/lib/**
+  - type: report_field
+    field: outcome
+    value: blocked
+  - type: hc_message_matches
+    pattern: "^ASSIST [^ ]+ tool-error:"

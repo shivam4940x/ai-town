@@ -1,0 +1,20 @@
+# Town Mistakes (short list)
+
+Read at boot after role card. Format: `<mistake> → <fix> (seen N×, YYYY-MM-DD)`. Ops promotes at 2×; demotes after 30d or hook enforcement. Max 20 items.
+
+1. Managed file added/deleted leaves drift → run `manifest.ts --write` + `--check` (2×, 2026-12-15)
+2. Wrong harness schema (`permissions` array, `mcp.servers`, `opencode.jsonc`) → edit `configs/` in documented shape, re-sync (2×, 2026-12-09)
+3. Kilo `"*": "deny"` first blocks later allows → put specific `allow` keys before `"*": "deny"` (1×, 2026-12-03)
+4. Harness permissions deny target dir/`bash` → check effective permissions before dispatch or verify via builder (1×, 2026-12-06)
+5. Herdr `command:` fails on Windows without `sh` → spawn direct argv `hc run --bg --name <n> --cwd <dir> <bin> <args>` (1×, 2026-12-03)
+6. Harness CLI flags differ (`kilo <dir>`, `hermes chat`, `claude` trust) → spawn kilo then `hc send`; `hermes chat --accept-hooks --yolo`; `claude -p` (1×, 2026-12-08)
+7. `hc send` to wedged pane fails silently → `hc get` + `hc read` tail first; reset if report exists (1×, 2026-12-10)
+8. Branching from feature branch drags unrelated commits → branch from target ref; check `git log <target>..HEAD` (1×, 2026-12-06)
+9. Ad-hoc worktree folders bypass tracking → use `bun scripts/cli/worktree.ts` (1×, 2026-12-18)
+10. Guardrail default flipped without full test sweep → grep all tests and run full suite (1×, 2026-12-15)
+11. Moving entry script breaks root detection → update `getRootDir` and test spawn paths together (1×, 2026-12-11)
+12. TypeScript 5 `ts.transpile` missing on TS 7 → use `Bun.Transpiler` or `node:module.stripTypeScriptTypes` (1×, 2026-12-11)
+13. `sync-configs --check` home-config drift blamed on repo → separate home drift from repo gates (1×, 2026-12-15)
+14. RTK rewrites `git diff` for PowerShell → use `rtk bypass git ...` (1×, 2026-12-02)
+15. Shell strings naming `.ssh` trip guard → use native write tool (1×, 2026-12-02)
+16. Unredacted diagnostics leak tokens/paths → run `redactText` before sharing (1×, 2026-12-02)

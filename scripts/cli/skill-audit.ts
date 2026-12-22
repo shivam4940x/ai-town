@@ -15,8 +15,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
-const TASKS_DIR = path.join(ROOT, 'temp', 'tasks');
-const REPORTS_DIR = path.join(ROOT, 'temp', 'reports');
+
+function kindDirs(kind: string): string[] {
+  const temp = path.join(ROOT, 'temp');
+  const dirs = [path.join(temp, kind)];
+  if (!fs.existsSync(temp)) return dirs;
+  for (const ent of fs.readdirSync(temp, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    const p = path.join(temp, ent.name, kind);
+    if (fs.existsSync(p)) dirs.push(p);
+  }
+  return dirs;
+}
 
 type SkillEntry = { name: string; source: string };
 
@@ -37,10 +47,17 @@ function listSkills(): SkillEntry[] {
 
 function listMarkdown(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
-    .map((entry) => path.join(dir, entry.name));
+  const out: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isFile() && entry.name.endsWith('.md')) out.push(full);
+    else if (entry.isDirectory() && /^\d{2}-\d{2}-\d{4}$/.test(entry.name)) {
+      for (const sub of fs.readdirSync(full, { withFileTypes: true })) {
+        if (sub.isFile() && sub.name.endsWith('.md')) out.push(path.join(full, sub.name));
+      }
+    }
+  }
+  return out;
 }
 
 function readFileSafe(filePath: string): string {
@@ -55,7 +72,7 @@ type TaskScan = { file: string; skills: string | null };
 type ReportScan = { file: string; hasSection: boolean };
 
 function scanTasks(): TaskScan[] {
-  return listMarkdown(TASKS_DIR).map((filePath) => {
+  return kindDirs('tasks').flatMap(listMarkdown).map((filePath) => {
     const content = readFileSafe(filePath);
     const match = content.match(/^\s*-\s*\*\*Skills:\*\*\s*(.+?)\s*$/im);
     return { file: path.relative(ROOT, filePath), skills: match?.[1] ?? null };
@@ -63,7 +80,7 @@ function scanTasks(): TaskScan[] {
 }
 
 function scanReports(): ReportScan[] {
-  return listMarkdown(REPORTS_DIR).map((filePath) => ({
+  return kindDirs('reports').flatMap(listMarkdown).map((filePath) => ({
     file: path.relative(ROOT, filePath),
     hasSection: /^##\s+Skills Used\b/im.test(readFileSafe(filePath)),
   }));
@@ -124,4 +141,4 @@ if (asJson) {
 const taskRatio = tasks.length === 0 ? 1 : taskCoverage / tasks.length;
 const reportRatio = reports.length === 0 ? 1 : reportCoverage / reports.length;
 if (strict && (taskRatio < 1 || reportRatio < 1)) process.exit(1);
-if (!fs.existsSync(TASKS_DIR) && !fs.existsSync(REPORTS_DIR)) process.exit(2);
+if (kindDirs('tasks').every((d) => !fs.existsSync(d)) && kindDirs('reports').every((d) => !fs.existsSync(d))) process.exit(2);

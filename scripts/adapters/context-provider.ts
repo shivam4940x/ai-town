@@ -63,7 +63,7 @@ export function formatPersonalContextMarkdown(input: any = {}, maybeOpts: any = 
   const lines = [
     '# Personal Context (ai-town)',
     '',
-    '> Auto-projected read-only context from `.personal/local.config.json` and `.personal/preferences/`. Do not edit directly.',
+    '> Auto-projected read-only context from `.personal/local.config.json` and `.personal/profile.md`. Do not edit directly.',
     '',
     '## Core Preferences',
     `- **Owner:** ${ctx.ownerName || '(unset)'}`,
@@ -75,13 +75,25 @@ export function formatPersonalContextMarkdown(input: any = {}, maybeOpts: any = 
     lines.push(`- **Notes:** ${ctx.notes}`);
   }
 
-  for (const fileName of PREFERENCE_FILES) {
-    const rawDoc = ctx.documents?.[fileName];
-    if (!rawDoc) continue;
-    const cleaned = stripTemplateComments(rawDoc);
-    if (!cleaned) continue;
-    const label = fileName.replace(/\.md$/i, '');
-    lines.push('', `## ${label}`, cleaned);
+  const tier = opts?.tier === 'core' ? 'core' : 'full';
+  if (ctx.profileMarkdown) {
+    const body = stripTemplateComments(ctx.profileMarkdown.replace(/^---[\s\S]*?---\s*/, ''));
+    const filtered =
+      tier === 'core'
+        ? body.replace(/\n## Master Context[\s\S]*$/i, '').trim()
+        : body;
+    if (filtered) {
+      lines.push('', filtered);
+    }
+  } else {
+    for (const fileName of PREFERENCE_FILES) {
+      const rawDoc = ctx.documents?.[fileName];
+      if (!rawDoc) continue;
+      const cleaned = stripTemplateComments(rawDoc);
+      if (!cleaned) continue;
+      const label = fileName.replace(/\.md$/i, '');
+      lines.push('', `## ${label}`, cleaned);
+    }
   }
 
   return `${truncateBounded(lines.join('\n'), maxChars)}\n`;
@@ -97,11 +109,17 @@ export function createContextProvider(opts: any = {}) {
   const userPrefsDir = resolvePrefsRoot(root, config, opts.userPrefsDir);
   const prefsDir = path.join(userPrefsDir, 'preferences');
 
+  const profilePath = path.join(userPrefsDir, 'profile.md');
+
   function readPreferenceDocs() {
     const documents: Record<string, string> = {};
     const filesFound: string[] = [];
+    const profileMarkdown = prefsEnabled ? readOptionalText(profilePath) : null;
+    if (profileMarkdown !== null) {
+      return { documents, filesFound: ['profile.md'], profileMarkdown };
+    }
     if (!prefsEnabled || !fs.existsSync(prefsDir)) {
-      return { documents, filesFound };
+      return { documents, filesFound, profileMarkdown: null as string | null };
     }
     for (const fileName of PREFERENCE_FILES) {
       const fullPath = path.join(prefsDir, fileName);
@@ -111,7 +129,7 @@ export function createContextProvider(opts: any = {}) {
         filesFound.push(fileName);
       }
     }
-    return { documents, filesFound };
+    return { documents, filesFound, profileMarkdown: null as string | null };
   }
 
   const provider = {
@@ -132,9 +150,9 @@ export function createContextProvider(opts: any = {}) {
       };
     },
 
-    /** Return Tier 1 personal context merged from .personal/preferences/ and local.config.json. */
+    /** Return Tier 1 personal context merged from .personal/profile.md (or preferences/) and local.config.json. */
     getPersonalContext() {
-      const { documents, filesFound } = readPreferenceDocs();
+      const { documents, filesFound, profileMarkdown } = readPreferenceDocs();
       return {
         ownerName: personalization.ownerName || '',
         defaultBranch: personalization.defaultBranch || 'main',
@@ -145,6 +163,8 @@ export function createContextProvider(opts: any = {}) {
         notes: personalization.notes || '',
         userPrefsDir,
         prefsDir,
+        profilePath,
+        profileMarkdown,
         filesFound,
         documents,
         source: filesFound.length > 0 ? 'user-preferences' : 'native',

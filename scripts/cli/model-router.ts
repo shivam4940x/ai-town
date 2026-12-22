@@ -26,6 +26,7 @@ export interface ModelTiersConfig {
   tiers: Record<Tier, TierConfig>;
   providers: Record<string, ProviderConfig>;
   agents: Record<string, Partial<Record<Tier, string | null>>>;
+  routing?: { minPassRate?: number };
   notes?: Record<string, string>;
 }
 
@@ -144,6 +145,51 @@ export function buildHcCommand(res: Resolution, opts: { name?: string; cwd?: str
   if (opts.cwd) cmd.push('--cwd', opts.cwd);
   cmd.push(...res.command);
   return cmd;
+}
+
+// ── WP-4.3 data-driven routing over town/agents.json ──────────────────────
+export const DEFAULT_MIN_PASS_RATE = 0.7;
+
+export interface RegistryAgent {
+  roles?: string[];
+  tier?: string;
+  pass_rate?: Record<string, number | null>;
+}
+
+export interface HarnessSuggestion {
+  harness: string;
+  tier: Tier;
+  pass_rate: number | null;
+  min_tier: Tier;
+  reason: string;
+}
+
+const tierIndex = (t: unknown) => Math.max(0, TIERS.indexOf(t as Tier));
+
+/**
+ * Cheapest harness whose roles include `role` and pass_rate[kind] >= minPassRate.
+ * From reject #2 on, only tiers above `currentTier` qualify. Unknown (null) rates are a fallback only.
+ */
+export function suggestHarness(
+  agents: Record<string, RegistryAgent>,
+  opts: { role: string; kind: string; rejects?: number; currentTier?: string | undefined; minPassRate?: number | undefined },
+): HarnessSuggestion | null {
+  const min = opts.minPassRate ?? DEFAULT_MIN_PASS_RATE;
+  const escalate = (opts.rejects ?? 0) >= 2;
+  const minIdx = escalate ? Math.min(tierIndex(opts.currentTier) + 1, TIERS.length - 1) : 0;
+  const pool = Object.entries(agents)
+    .filter(([, a]) => a.roles?.includes(opts.role) && tierIndex(a.tier) >= minIdx)
+    .sort(([na, a], [nb, b]) => tierIndex(a.tier) - tierIndex(b.tier) || na.localeCompare(nb));
+  const rate = (a: RegistryAgent) => {
+    const r = a.pass_rate?.[opts.kind];
+    return typeof r === 'number' ? r : null;
+  };
+  const pick = (entry: [string, RegistryAgent] | undefined, reason: string): HarnessSuggestion | null =>
+    entry ? { harness: entry[0], tier: TIERS[tierIndex(entry[1].tier)]!, pass_rate: rate(entry[1]), min_tier: TIERS[minIdx]!, reason } : null;
+  const why = escalate ? `; escalated after ${opts.rejects} rejects` : '';
+  return pick(pool.find(([, a]) => (rate(a) ?? -1) >= min), `pass_rate[${opts.kind}] >= ${min}${why}`)
+    ?? pick(pool.find(([, a]) => rate(a) === null), `no harness >= ${min}; cheapest with unknown pass_rate${why}`)
+    ?? pick(pool[0], `no harness >= ${min}; cheapest matching role${why}`);
 }
 
 function parseArgs(argv: string[]): Record<string, string> {
