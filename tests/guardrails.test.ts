@@ -1490,7 +1490,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
     assert.ok(fs.existsSync(clineHook));
     assert.ok(fs.existsSync(agyHooks));
     assert.ok(fs.existsSync(piExt));
-    assert.match(fs.readFileSync(clineRule, 'utf8'), /roles\.cline/);
+    assert.match(fs.readFileSync(clineRule, 'utf8'), /Cline .* AI Town Instructions/);
     assert.match(fs.readFileSync(clineHook, 'utf8'), /--format cline/);
     assert.match(fs.readFileSync(clineHook, 'utf8'), /--role "builder"/);
     if (process.platform !== 'win32') fs.accessSync(clineHook, fs.constants.X_OK);
@@ -1789,6 +1789,13 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
     assert.equal(lines[0], '[ai-town boot] Role: master | Style: caveman ultra');
     assert.ok(lines[1]?.startsWith('Boot: follow town/BOOT.md.'));
     assert.ok(!lines.some((line) => line.startsWith('Active town tasks:') || line.startsWith('ASSIST blockers:')));
+  });
+
+  it('readTownBootLines prompts for role or unbound skip when unassigned', () => {
+    const lines = readTownBootLines('', '');
+    assert.ok(lines[0]?.includes('Role: unassigned'));
+    assert.ok(lines[0]?.includes('skip for normal unbound mode'));
+    assert.ok(lines[1]?.includes('Always pass a role when using another harness'));
   });
 
   it('guard.ts boot --role master prints boot lines and exits 0', () => {

@@ -328,7 +328,7 @@ function checkRolesConfig(localCfg: any, harnesses: Record<string, Check>): Chec
     .map(([agent, role]) => [agent, normalizeRoles(role)] as const)
     .filter(([, parsed]) => parsed.length > 0);
   if (entries.length === 0) {
-    return { name: 'master & roles', state: 'fail', detail: 'no roles assigned - open any installed harness or run bootstrap --master <harness>' };
+    return { name: 'master & roles', state: 'pass', detail: 'dynamic per-session roles (harnesses start unassigned)' };
   }
   const masterAgents = findMasterAgents(localCfg.roles);
   if (masterAgents.length === 0) return { name: 'master & roles', state: 'fail', detail: 'roles configured, but no harness is assigned "master"' };
@@ -349,23 +349,18 @@ function checkRolesConfig(localCfg: any, harnesses: Record<string, Check>): Chec
 
 function checkHarnessCoverage(localCfg: any): Check {
   const enabled = localCfg.agents?.enabled ?? [];
-  const roles = localCfg.roles ?? {};
-  const gaps = enabled.filter((agent: string) => {
-    const assigned = roles[agent];
-    const hasRole = Array.isArray(assigned) ? assigned.length > 0 : Boolean(assigned);
-    return !hasRole || !SYNCED_HARNESSES.has(agent);
-  });
+  const gaps = enabled.filter((agent: string) => !SYNCED_HARNESSES.has(agent));
   if (gaps.length === 0) {
     return {
       name: 'harness config coverage',
       state: 'pass',
-      detail: `all ${enabled.length} enabled harnesses have roles and synced configs`,
+      detail: `all ${enabled.length} enabled harnesses have synced configs`,
     };
   }
   return {
     name: 'harness config coverage',
     state: 'warn',
-    detail: `enabled harnesses without a synced config/hook or role: ${gaps.join(', ')}`,
+    detail: `enabled harnesses without a synced config/hook: ${gaps.join(', ')}`,
   };
 }
 

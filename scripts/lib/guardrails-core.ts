@@ -899,12 +899,16 @@ export function readHerdrTeamLines(rootDir: string): string[] {
 export function readTownBootLines(rootDir: string, role = ''): string[] {
   const roleLabel = String(role || 'unassigned').trim() || 'unassigned';
   const roles = roleLabel.split(/[\s,+]+/).filter((r) => r && r !== 'unassigned');
-  const cards = roles.length ? roles.map((r) => `town/roles/${r}.md`).join(', ') : 'town/roles/<role>.md';
-  // Static lines first (cache-friendly); dynamic lines (team, learnings, tasks) last.
-  const lines = [
-    `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
-    `Boot: follow town/BOOT.md. Role card: ${cards}, then town/MISTAKES.md. Rules: town/RULES.md.`,
-  ];
+  const lines =
+    roles.length > 0
+      ? [
+          `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
+          `Boot: follow town/BOOT.md. Role card: ${roles.map((r) => `town/roles/${r}.md`).join(', ')}, then town/MISTAKES.md. Rules: town/RULES.md.`,
+        ]
+      : [
+          `[ai-town boot] Role: unassigned | Ask user how to act (master|builder|scout|reviewer|ops|co-lead) or skip for normal unbound mode`,
+          `Boot: if skipped, work normally without town bounds. If role chosen or dispatched, read town/BOOT.md, town/roles/<role>.md, town/MISTAKES.md. Always pass a role when using another harness.`,
+        ];
   const skills = readSkillCatalog(rootDir).map((entry) => entry.name);
   if (skills.length) lines.push(`Skills (load matches only, max 3; token-economy always): ${skills.join(', ')}`);
   lines.push(...readHerdrTeamLines(rootDir));
