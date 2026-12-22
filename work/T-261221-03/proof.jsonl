@@ -1,2 +1,0 @@
-{"cmd":"bun test tests/task-protocol.test.ts","exit":0}
-{"cmd":"bunx tsc --noEmit","exit":0}

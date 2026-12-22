@@ -9,7 +9,7 @@ const ROOT = path.resolve(import.meta.dir, '..');
  * Allowed: template placeholders like `{{AI_TOWN_ROOT}}` (excluded via negative lookahead).
  * Scope per WP-0.2: configs/, skills/, AGENTS.md, town/RULES.md.
  */
-const SCAN_TARGETS = ['configs', 'skills', 'AGENTS.md', 'town/RULES.md'];
+const SCAN_TARGETS = ['configs', 'skills', 'AGENTS.md', 'town/RULES.md', 'town/examples'];
 
 const TEXT_EXT = new Set(['.md', '.json', '.ts', '.js', '.txt', '.yml', '.yaml', '.toml']);
 

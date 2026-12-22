@@ -1,7 +1,0 @@
-{"ts":"2026-12-21T17:13:35.269Z","from":null,"to":"draft","by":"task-cli","command":"new"}
-{"ts":"2026-12-21T17:13:51.142Z","from":"draft","to":"ready","by":"opencode@t2v#13420-mxxjaviz","command":"ready"}
-{"ts":"2026-12-21T17:13:58.237Z","from":"ready","to":"claimed","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"claim","worktree":"C:\\Users\\shivam\\VsCode\\ai-town\\.town-worktrees\\T-261221-15-builder"}
-{"ts":"2026-12-21T17:14:05.284Z","from":"claimed","to":"in_progress","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"heartbeat","turns":6,"tokens":4000,"cost":0.3}
-{"ts":"2026-12-21T17:18:46.030Z","from":"in_progress","to":"submitted","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"submit"}
-{"ts":"2026-12-21T17:19:05.383Z","from":"submitted","to":"verifying","by":"opencode@t2v#21640-mxxjhlzt","command":"verify"}
-{"ts":"2026-12-21T17:19:13.081Z","from":"verifying","to":"closed","by":"opencode@t2v#872-mxxjhrhq","command":"close","proof":[{"cmd":"bun run evals -- --dry-run","exit":0},{"cmd":"bun test tests/evals.test.ts","exit":0},{"cmd":"bun scripts/cli/leak-check.ts","exit":0}]}

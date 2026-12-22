@@ -4,7 +4,7 @@ title: Add retry to agent-memory client
 project: ai-town
 kind: build
 role: builder
-repo: D:/ai-town
+repo: <AI_TOWN_ROOT>
 scope:
   - scripts/lib/agent-memory-client.ts
   - tests/memory.test.ts

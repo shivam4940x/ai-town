@@ -1,7 +1,0 @@
-{"ts":"2026-12-21T08:50:01.048Z","from":null,"to":"draft","by":"task-cli","command":"new"}
-{"ts":"2026-12-21T08:50:15.336Z","from":"draft","to":"ready","by":"opencode@t108#21628-mxx1b8v6","command":"ready"}
-{"ts":"2026-12-21T08:50:52.190Z","from":"ready","to":"claimed","by":"opencode@t10h#ses_d68950332ffegDRICTiSyiwnxz","command":"claim","worktree":"D:\\ai-town\\.town-worktrees\\T-261221-04-builder"}
-{"ts":"2026-12-21T09:03:11.448Z","from":"claimed","to":"in_progress","by":"opencode@t10h#ses_d68950332ffegDRICTiSyiwnxz","command":"heartbeat"}
-{"ts":"2026-12-21T09:03:11.676Z","from":"in_progress","to":"submitted","by":"opencode@t10h#ses_d68950332ffegDRICTiSyiwnxz","command":"submit"}
-{"ts":"2026-12-21T09:03:33.933Z","from":"submitted","to":"verifying","by":"pi@t10q#pi_t10q","command":"verify"}
-{"ts":"2026-12-21T09:04:42.593Z","from":"verifying","to":"closed","by":"pi@t10q#pi_t10q","command":"close","proof":[{"cmd":"bun test tests/task-protocol.test.ts","exit":0},{"cmd":"bunx tsc --noEmit","exit":0}]}

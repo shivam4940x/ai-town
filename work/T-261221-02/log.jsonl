@@ -1,7 +1,0 @@
-{"ts":"2026-12-21T08:19:58.738Z","from":null,"to":"draft","by":"task-cli","command":"new"}
-{"ts":"2026-12-21T08:20:12.722Z","from":"draft","to":"ready","by":"opencode@t108#11992-mxx08lyl","command":"ready"}
-{"ts":"2026-12-21T08:20:37.260Z","from":"ready","to":"claimed","by":"opencode@t10h#ses_d68950332ffegDRICTiSyiwnxz","command":"claim","worktree":"D:\\ai-town\\.town-worktrees\\T-261221-02-builder"}
-{"ts":"2026-12-21T08:28:06.907Z","from":"claimed","to":"in_progress","by":"opencode@t10h#ses_d68950332ffegDRICTiSyiwnxz","command":"heartbeat"}
-{"ts":"2026-12-21T08:28:07.033Z","from":"in_progress","to":"submitted","by":"opencode@t10h#ses_d68950332ffegDRICTiSyiwnxz","command":"submit"}
-{"ts":"2026-12-21T08:28:36.611Z","from":"submitted","to":"verifying","by":"pi@t10q#pi_t10q","command":"verify"}
-{"ts":"2026-12-21T08:33:01.278Z","from":"verifying","to":"closed","by":"pi@t10q#pi_t10q","command":"close","proof":[{"cmd":"bun run evals -- --dry-run","exit":0},{"cmd":"bun scripts/cli/skill-audit.ts","exit":0},{"cmd":"bunx tsc --noEmit","exit":0}]}

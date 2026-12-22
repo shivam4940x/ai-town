@@ -234,8 +234,8 @@ function listExistingTaskIds(root: string): Set<string> {
     }
   }
 
-  // v1 collision guard: scan temp/tasks (files and dirs)
-  const tempTasks = path.join(root, 'temp', 'tasks');
+  // v1/v2 collision guard: scan temp/ (covers temp/tasks, temp/<project>/tasks, etc.)
+  const tempRoot = path.join(root, 'temp');
   const scan = (dir: string) => {
     if (!fs.existsSync(dir)) return;
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -248,7 +248,7 @@ function listExistingTaskIds(root: string): Set<string> {
       }
     }
   };
-  scan(tempTasks);
+  scan(tempRoot);
   return ids;
 }
 

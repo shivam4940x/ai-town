@@ -459,7 +459,7 @@ function getActiveAppliedIds(root: string): Set<string> {
   return applied;
 }
 
-/** Scan `temp/reports/` (and 1-level `<dd-mm-yyyy>` subdirs), `work/T-<id>/report.md` and `work/_archive/legacy/reports/` for explicit learning proposals.  Never writes memory. */
+/** Scan `temp/reports/` + `temp/<project>/reports/` (and 1-level `<dd-mm-yyyy>` subdirs), `work/T-<id>/report.md` and `work/_archive/legacy/reports/` for explicit learning proposals. Never writes memory. */
 export function reviewLearningReports(opts: ReviewLearningOptions = {}): LearningProposal {
   const root = path.resolve(opts.root ?? getRootDir());
   return withLock(root, LEARNING_LOCK_KEY, () => reviewLearningReportsUnlocked(root, opts));
@@ -474,9 +474,10 @@ function reviewLearningReportsUnlocked(root: string, opts: ReviewLearningOptions
   const applied = getActiveAppliedIds(root);
 
   const reportFiles: string[] = [];
-  if (fs.existsSync(reportsDir)) {
-    for (const entry of fs.readdirSync(reportsDir, { withFileTypes: true })) {
-      const fullPath = path.join(reportsDir, entry.name);
+  const collectReportDir = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
       if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
         reportFiles.push(fullPath);
       } else if (entry.isDirectory() && /^\d{2}-\d{2}-\d{4}$/.test(entry.name)) {
@@ -487,7 +488,13 @@ function reviewLearningReportsUnlocked(root: string, opts: ReviewLearningOptions
         }
       }
     }
-
+  };
+  collectReportDir(reportsDir);
+  const tempRoot = path.join(root, 'temp');
+  if (fs.existsSync(tempRoot)) {
+    for (const entry of fs.readdirSync(tempRoot, { withFileTypes: true })) {
+      if (entry.isDirectory() && entry.name !== 'reports') collectReportDir(path.join(tempRoot, entry.name, 'reports'));
+    }
   }
 
   const workDir = path.join(root, 'work');

@@ -18,7 +18,7 @@ This directory (`<AI_TOWN_ROOT>`) holds the configs, skills, MCP servers, plugin
 - `scripts/` — CLIs: `bootstrap`, `doctor`, `sync-configs`, `task`, `guard`, `worktree`, `learning`, `manifest`.
 - `evals/` — town behavior evals; `docs/` — design notes and ADRs.
 - `sessions/` — session transcripts and handoffs.
-- `temp/` — ephemeral scratch, responses, `device-status.json` (git-ignored).
+- `temp/` - ephemeral scratch: `temp/<project>/<type>/dd-mm-yyyy/hh-mm-ss-<title>.md` (git-ignored).
 - `.personal/` — machine-local `local.config.json`, `profile.md` (see `town/templates/profile.md`), `context/personal-context.md` (git-ignored).
 - `.env` — local `AI_TOWN_ROOT` (git-ignored; see `.env.example`).
 

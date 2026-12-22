@@ -26,5 +26,6 @@ Plan: `docs/town-v2/execution/phase-{0..4}.md`. Task board: `bun scripts/cli/tas
 
 ## Deferred / Optional Cleanup
 
-- **WP-3.2 move** — on/after **2026-12-28** (7 days after `WP-3.1`, no v1 writes): move `temp/{tasks,reports,plans}` → `work/_archive/legacy/`, then drop v1 lint path.
-- **Cleanup** — skills over 8 KB cap (`town-dispatch`, `token-economy`, `asd-ste100`), boot-token gap to 2.5k, and removing merged `.claude/worktrees/` / `.town-worktrees/` folders when ready.
+- **WP-3.2** (done, `T-261222`): moved `temp/{tasks,reports,plans}` → `work/_archive/legacy/`, retired v1 lint in `scripts/cli/lint-brief.ts`.
+- **Boot-tokens** (done, `T-261222`): `maxRoleEstTokens: 2325 <= 2500` (`builder: 2325`, `master: 2323`, `ops: 2280`, `scout: 2306`).
+- **Cleanup** — removing merged `.claude/worktrees/` / `.town-worktrees/` folders when ready.

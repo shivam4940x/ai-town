@@ -4,7 +4,7 @@ title: Locate agent-memory retry logic and test command
 project: ai-town
 kind: recon
 role: scout
-repo: D:/ai-town
+repo: <AI_TOWN_ROOT>
 scope:
   - scripts/lib/**
   - tests/**

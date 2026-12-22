@@ -1,7 +1,0 @@
-{"ts":"2026-12-21T11:43:10.488Z","from":null,"to":"draft","by":"task-cli","command":"new"}
-{"ts":"2026-12-21T11:44:00.361Z","from":"draft","to":"ready","by":"opencode@t108#5708-mxx7ie3n","command":"ready"}
-{"ts":"2026-12-21T11:55:56.503Z","from":"ready","to":"claimed","by":"opencode@t113#ses_d679446c1ffe3Wser0SMSv6MYj","command":"claim","worktree":"D:\\ai-town\\.town-worktrees\\T-261221-10-builder"}
-{"ts":"2026-12-21T16:19:59.909Z","from":"claimed","to":"in_progress","by":"opencode@t113#7516-mxxhdmam","command":"heartbeat"}
-{"ts":"2026-12-21T16:20:00.208Z","from":"in_progress","to":"submitted","by":"opencode@t113#7516-mxxhdmam","command":"submit"}
-{"ts":"2026-12-21T16:20:00.715Z","from":"submitted","to":"verifying","by":"opencode@t74#16708-mxxhdmwv","command":"verify"}
-{"ts":"2026-12-21T16:20:20.782Z","from":"verifying","to":"closed","by":"opencode@t74#12964-mxxhdy8q","command":"close","proof":[{"cmd":"bun test tests/guardrails.test.ts","exit":0},{"cmd":"bunx tsc --noEmit","exit":0},{"cmd":"bun run evals -- --dry-run","exit":0}]}

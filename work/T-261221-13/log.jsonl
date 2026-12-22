@@ -1,8 +1,0 @@
-{"ts":"2026-12-21T16:45:02.166Z","from":null,"to":"draft","by":"task-cli","command":"new"}
-{"ts":"2026-12-21T16:45:20.217Z","from":"draft","to":"ready","by":"opencode@t2v#2112-mxxia7da","command":"ready"}
-{"ts":"2026-12-21T16:45:49.325Z","from":"ready","to":"claimed","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"claim","worktree":"C:\\Users\\shivam\\VsCode\\ai-town\\.town-worktrees\\T-261221-13-builder"}
-{"ts":"2026-12-21T16:45:55.493Z","from":"claimed","to":"in_progress","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"heartbeat","turns":6,"tokens":4000,"cost":0.3}
-{"ts":"2026-12-21T16:50:51.763Z","from":"in_progress","to":"blocked","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"block","code":"permission","reason":"Guard scope resolves to .town-worktrees path; need board row worktree patched to assigned .claude worktree"}
-{"ts":"2026-12-21T16:51:23.934Z","from":"blocked","to":"in_progress","by":"opencode@t75#2112-mxxia7da","command":"resume"}
-{"ts":"2026-12-21T17:02:12.407Z","from":"in_progress","to":"submitted","by":"opencode@t75#ses_d669789c4ffed3WaX9jsLaoMfX","command":"submit"}
-{"ts":"2026-12-21T17:04:02.998Z","from":"submitted","to":"verifying","by":"opencode@t2v#19692-mxxiy9pv","command":"verify"}

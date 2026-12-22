@@ -17,57 +17,20 @@ function lintIssuesToResult(issues: LintIssue[], filePath: string): BriefLintRes
   return { ok: issues.length === 0, filePath, errors, warnings: [] };
 }
 
-/** Validate a task brief before dispatching to a worker harness. */
+/** Validate a v2 task.md brief before dispatching to a worker harness. */
 export function lintBriefContent(content: string, filePath = '<inline>'): BriefLintResult {
-  const errors: string[] = [];
-  const warnings: string[] = [];
-
-  // v2 task.md (front-matter id: T-YYYYMMDD-NN): delegate to task.ts lint rules.
+  // v2 task.md (front-matter id: T-YYMMDD-NN): delegate to task.ts lint rules.
   if (/^---\s*\n/.test(content) && /id:\s*T-\d{6}-\d{2}(?:\.\d+)?/.test(content)) {
     const issues = lintTaskDoc(parseMarkdownDoc(content), filePath);
     return lintIssuesToResult(issues, filePath);
   }
 
-  if (!/^#\s+Task\b/m.test(content)) {
-    errors.push('Missing "# Task <id>: <title>" header');
-  }
-  if (!/\*\*Master Pane:\*\*/i.test(content)) {
-    warnings.push('Missing "**Master Pane:**" metadata (needed for hc send callbacks)');
-  }
-  if (!/\*\*Target Repo(?:\s*\/\s*(?:Paths|Worktree))?:\*\*/i.test(content)) {
-    errors.push('Missing "**Target Repo / Paths:**" scope declaration');
-  }
-  if (!/\*\*Report Path:\*\*/i.test(content)) {
-    errors.push('Missing "**Report Path:**"');
-  }
-  if (!/^##\s+Goal\b/im.test(content)) {
-    errors.push('Missing "## Goal" section');
-  }
-  if (!/^##\s+Constraints(?:\s*&\s*Out-of-Scope)?\b/im.test(content)) {
-    errors.push('Missing "## Constraints" section');
-  }
-  if (!/^##\s+Acceptance Criteria\b/im.test(content)) {
-    errors.push('Missing "## Acceptance Criteria" section');
-  }
-  if (!/ASSIST|Max Retries/i.test(content)) {
-    warnings.push('Missing 2-Strike ASSIST loop-breaker instruction');
-  }
-  if (!/^\s*[-*]\s*(?:\*\*)?(?:Reuse|New spawn):/m.test(content)) {
-    errors.push('Missing "**Reuse:** <pane-id>" or "**New spawn:** <reason>"');
-  }
-  if (!/^\s*[-*]\s*(?:\*\*)?(?:Device|Device check):/m.test(content)) {
-    warnings.push('Missing "**Device:**" / device-status check (recommended for dispatch)');
-  }
-
-  if (!/^\s*-\s*\*\*Skills:\*\*/m.test(content)) {
-    warnings.push('Missing "**Skills:**" metadata (name the skills loaded, or "none" + why)');
-  }
-
-  if (!/^\s*-\s*\*\*Callback:\*\*/m.test(content)) {
-    errors.push('Missing "**Callback:**" metadata (task taker must reply to Master via hc send)');
-  }
-
-  return { ok: errors.length === 0, filePath, errors, warnings };
+  return {
+    ok: false,
+    filePath,
+    errors: ['Legacy v1 brief format is retired (WP-3.2); use v2 task.md front-matter (`bun scripts/cli/task.ts new`).'],
+    warnings: [],
+  };
 }
 
 export function lintBriefFile(filePath: string): BriefLintResult {

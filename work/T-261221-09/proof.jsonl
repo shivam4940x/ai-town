@@ -1,3 +1,0 @@
-{"cmd":"bun run check","exit":0}
-{"cmd":"bun run evals -- --dry-run","exit":0}
-{"cmd":"bun test tests/no-hardcoded-paths.test.ts tests/guardrails.test.ts","exit":0}

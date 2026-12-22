@@ -144,15 +144,27 @@ if (subcommand === 'boot-tokens') {
   const totalChars = rows.reduce((s, r) => s + r.chars, 0);
   const totalEstTokens = rows.reduce((s, r) => s + r.estTokens, 0);
 
+  const sharedLabels = new Set(['AGENTS.md', '~/.claude/CLAUDE.md', 'town/BOOT.md', 'town/MISTAKES.md', 'skills/token-economy/SKILL.md']);
+  const sharedEstTokens = rows.filter((r) => sharedLabels.has(r.label)).reduce((s, r) => s + r.estTokens, 0);
+  const perRole: Record<string, number> = {};
+  for (const role of [...roleNames].sort()) {
+    const roleSpecific = rows
+      .filter((r) => r.label === `boot-lines:${role}` || r.label === `town/roles/${role}.md` || r.label === `configs/herdr-core/templates/${role}.md`)
+      .reduce((s, r) => s + r.estTokens, 0);
+    perRole[role] = sharedEstTokens + roleSpecific;
+  }
+  const maxRoleEstTokens = Math.max(0, ...Object.values(perRole));
+
   if (jsonOutput) {
-    console.log(JSON.stringify({ totalChars, totalEstTokens, estimate: 'chars/4', files: rows }, null, 2));
+    console.log(JSON.stringify({ totalChars, totalEstTokens, maxRoleEstTokens, perRole, estimate: 'chars/4', files: rows }, null, 2));
   } else {
     const labelWidth = Math.max('FILE'.length, ...rows.map((r) => r.label.length));
     console.log(`${'FILE'.padEnd(labelWidth)}  CHARS   EST_TOKENS`);
     for (const r of rows) {
       console.log(`${r.label.padEnd(labelWidth)}  ${String(r.chars).padStart(5)}   ${String(r.estTokens).padStart(10)}`);
     }
-    console.log(`${'TOTAL'.padEnd(labelWidth)}  ${String(totalChars).padStart(5)}   ${String(totalEstTokens).padStart(10)}`);
+    console.log(`${'TOTAL (all roles)'.padEnd(labelWidth)}  ${String(totalChars).padStart(5)}   ${String(totalEstTokens).padStart(10)}`);
+    console.log(`MAX_PER_ROLE=${maxRoleEstTokens} (${Object.entries(perRole).map(([r, t]) => `${r}:${t}`).join(', ')})`);
     console.log('estimate: chars/4 (shortcut: chars/4 estimate, swap for tokenizer if precision needed)');
   }
   process.exit(0);

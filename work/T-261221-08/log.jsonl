@@ -1,7 +1,0 @@
-{"ts":"2026-12-21T10:53:25.033Z","from":null,"to":"draft","by":"task-cli","command":"new"}
-{"ts":"2026-12-21T10:54:20.389Z","from":"draft","to":"ready","by":"opencode@t108#16416-mxx5qti5","command":"ready"}
-{"ts":"2026-12-21T10:54:28.504Z","from":"ready","to":"claimed","by":"antigravity@sub-wp27#sub_wp27","command":"claim","worktree":"D:\\ai-town\\.town-worktrees\\T-261221-08-builder"}
-{"ts":"2026-12-21T11:01:53.387Z","from":"claimed","to":"in_progress","by":"antigravity@sub-wp27#sub_wp27","command":"heartbeat"}
-{"ts":"2026-12-21T11:01:53.846Z","from":"in_progress","to":"submitted","by":"antigravity@sub-wp27#sub_wp27","command":"submit"}
-{"ts":"2026-12-21T11:12:37.412Z","from":"submitted","to":"verifying","by":"pi@t10q#pi_t10q","command":"verify"}
-{"ts":"2026-12-21T11:15:44.511Z","from":"verifying","to":"closed","by":"pi@t10q#pi_t10q","command":"close"}

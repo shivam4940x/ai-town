@@ -154,7 +154,7 @@ describe('git-ref checkpoints', () => {
 });
 
 describe('town-status scorecard and lint-brief', () => {
-  it('computes task scorecard metrics and validates brief structure', () => {
+  it('computes task scorecard metrics and rejects retired v1 briefs', () => {
     const root = makeTempDir();
     startTask(root, { id: '001', role: 'scout', harness: 'pi', goal: 'Recon' });
     completeTask(root, { id: '001', state: 'done', direct: true });
@@ -163,59 +163,9 @@ describe('town-status scorecard and lint-brief', () => {
     assert.equal(card.tasks.done, 1);
     assert.equal(card.rates.completionRate, 1);
 
-    const bad = lintBriefContent('# Task 1: Missing sections\n');
-    assert.equal(bad.ok, false);
-    assert.equal(bad.errors.length >= 3, true);
-
-    const goodText = [
-      '# Task 001: Valid Brief',
-        '- **Status:** idle',
-                '- **Skills:** none (trivial task)',
-                '- **Callback:** hc send t6p "DONE 001-builder"',
-                '- **Master Pane:** `t35`',
-        '- **Reuse:** `t10`',
-        '- **Device:** local',
-        '- **Target Repo / Paths:** `D:\\ai-town`',
-        '- **Report Path:** `D:\\ai-town\\temp\\reports\\001-builder.md`',
-        '- **Max Retries:** 2 before `ASSIST`',
-        '',
-        '## Goal',
-        'Do work.',
-        '## Constraints',
-        'Stay scoped.',
-        '## Acceptance Criteria',
-        '- Tests pass.',
-      ].join('\n');
-    const good = lintBriefContent(goodText);
-    assert.equal(good.ok, true);
-    assert.equal(good.warnings.length, 0);
-
-    const noCallback = lintBriefContent(
-      [
-        '# Task 002: Missing Callback',
-        '- **Status:** idle',
-        '- **Skills:** none',
-        '- **Master Pane:** `t35`',
-        '- **Target Repo / Paths:** `D:\\ai-town`',
-        '- **Report Path:** `D:\\ai-town\\temp\\reports\\002-builder.md`',
-        '## Goal',
-        'Do work.',
-        '## Constraints',
-        'Stay scoped.',
-        '## Acceptance Criteria',
-        '- Tests pass.',
-      ].join('\n'),
-    );
-    assert.equal(noCallback.ok, false);
-    assert.ok(noCallback.errors.some((error) => error.includes('Callback')), 'missing Callback should fail lint');
-
-    const noReuse = lintBriefContent(goodText.replace('- **Reuse:** `t10`\n', ''));
-    assert.equal(noReuse.ok, false);
-    assert.ok(noReuse.errors.some((error) => error.includes('Reuse')), 'missing Reuse/New spawn should fail lint');
-
-    const noDevice = lintBriefContent(goodText.replace('- **Device:** local\n', ''));
-    assert.equal(noDevice.ok, true);
-    assert.ok(noDevice.warnings.some((warning) => warning.includes('Device')), 'missing Device should warn');
+    const legacy = lintBriefContent('# Task 001: Legacy v1 Brief\n');
+    assert.equal(legacy.ok, false);
+    assert.ok(legacy.errors.some((error) => error.includes('retired')), 'retired v1 brief should fail lint');
   });
 });
 

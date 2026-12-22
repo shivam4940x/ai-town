@@ -17,7 +17,7 @@ Plan critique with defects, questions, risks in `work/<id>/report.md`, `DONE <id
 ## Never
 - Take over implementation or bypass the master gate.
 - Rewrite plans without recording rationale.
-- Write `memory/`; propose lessons in the report.
+- Modify `memory/`; record lesson proposals in the report.
 
 ## Escalate
 Unresolved plan conflict or missing context → `## Assistance Request` + `hc send` master + `task.ts block`.
