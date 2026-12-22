@@ -38,7 +38,7 @@ ai-town/                      # REPO = code only, everything tracked
   tests/
   docs/                       # architecture.md + adr/ only
 
-$AI_TOWN_HOME/                # STATE = per user, never in git (default ~/.ai-town/)
+$AI_TOWN_HOME/                # STATE = per user, never in git (default ./.user/)
   config.json                 # was .personal/local.config.json
   profile.md                  # was .personal/profile.md
   .env
@@ -54,7 +54,7 @@ $AI_TOWN_HOME/                # STATE = per user, never in git (default ~/.ai-to
   worktrees/                  # was .town-worktrees/
 ```
 
-Resolution rule (one function in `scripts/lib/common.ts`, next to `getRootDir`): `getHomeDir() = $AI_TOWN_HOME ?? ~/.ai-town`. All writers of state call it; all readers of code call `getRootDir()`.
+Resolution rule (one function in `scripts/lib/common.ts`, next to `getRootDir`): `getHomeDir() = $AI_TOWN_HOME ?? ./.user`. All writers of state call it; all readers of code call `getRootDir()`.
 
 ### Why `work/` moves out
 

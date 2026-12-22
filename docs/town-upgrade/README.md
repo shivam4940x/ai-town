@@ -18,7 +18,7 @@ The repo mixes three things that have different owners and lifecycles:
 
 Almost every problem found comes from that mix: leak risk, `.gitignore` sprawl, `temp/` bloat (822 files, 7.5 MB), project data next to town code, and stale planning docs loaded by agents.
 
-**The one change that unlocks the rest:** move all local state out of the repo into one data home (`$AI_TOWN_HOME`, default `~/.ai-town/`). The repo becomes pure code; `git pull` is always safe; leaks become structurally hard instead of gate-dependent.
+**The one change that unlocks the rest:** move all local state out of the repo into one data home (`$AI_TOWN_HOME`, default `./.user/`). The repo becomes pure code; `git pull` is always safe; leaks become structurally hard instead of gate-dependent.
 
 ## Top recommendations (ranked by impact ÷ effort)
 
