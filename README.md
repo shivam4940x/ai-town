@@ -217,4 +217,3 @@ See [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) for third-party attributi
 - **Context7:** https://context7.com
 - **caveman:** https://github.com/anthropics/caveman
 - **Spec Kit (`specify`):** https://github.com/github/spec-kit
-- **Lavish Editor (`lavish-axi`):** https://github.com/kunchenguid/lavish-axi

@@ -39,7 +39,7 @@ No behavior change; the agent then reads ~300 lines instead of ~1,900.
 | `docs/town-v2/execution/hook-matrix.md` | 6 KB | living reference | move to `docs/reference/hook-matrix.md` |
 | `docs/metrics/pilot-1.md` | 4.5 KB | personal dev metric | untrack (see 04) |
 | `town/STATUS.md` | — | session handoff | untrack → `$AI_TOWN_HOME/STATUS.md` |
-| `docs/architecture/intent-runbooks.md`, `docs/lavish.md`, `docs/INSTALLATION.md` | 13 KB | user docs | keep; link from README |
+| `docs/architecture/intent-runbooks.md`, `docs/INSTALLATION.md` | ~10 KB | user docs | keep; link from README |
 
 Agents should never need `docs/` at boot. Point skills at `docs/architecture.md` sections by anchor, not at the v2 plan set.
 
