@@ -742,7 +742,7 @@ export function syncConfigs(opts: any = {}) {
     : null;
   const agyHooksSrc = path.join(root, 'configs', 'antigravity', 'hooks.json');
   const agyHooksRendered = fs.existsSync(agyHooksSrc) ? readJsonTemplate(agyHooksSrc, vars) : null;
-  const piGuardSrc = path.join(root, 'plugins', 'ai-town-pi-guard.ts');
+  const piGuardSrc = path.join(root, 'town', 'templates', 'pi', 'ai-town-pi-guard.ts.template');
   const piGuardSource = fs.existsSync(piGuardSrc) ? fs.readFileSync(piGuardSrc, 'utf8') : null;
   const piGuardRendered =
     piGuardSource === null

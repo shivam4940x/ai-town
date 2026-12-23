@@ -1032,6 +1032,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
       'configs/herdr',
       'mcp',
       'plugins',
+      'town/templates/pi',
     ]) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     }
@@ -1045,7 +1046,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
       'configs/cline/CLINE.md',
       'configs/cline/hooks/PreToolUse',
       'configs/antigravity/hooks.json',
-      'plugins/ai-town-pi-guard.ts',
+      'town/templates/pi/ai-town-pi-guard.ts.template',
       'configs/herdr/settings.json',
       'configs/herdr/keys.json',
       'mcp/mcp.json',
@@ -1685,7 +1686,7 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
     const root = makeTempDir();
     const home = makeTempDir();
     const userDir = makeTempDir();
-    for (const dir of ['configs/claude-code', 'configs/opencode', 'configs/kilo', 'configs/pi', 'configs/hermes', 'configs/cline', 'configs/cline/hooks', 'configs/antigravity', 'configs/herdr', 'mcp', 'plugins', 'configs/permissions']) {
+    for (const dir of ['configs/claude-code', 'configs/opencode', 'configs/kilo', 'configs/pi', 'configs/hermes', 'configs/cline', 'configs/cline/hooks', 'configs/antigravity', 'configs/herdr', 'mcp', 'plugins', 'town/templates/pi', 'configs/permissions']) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     }
     for (const file of [
@@ -1698,7 +1699,7 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
       'configs/cline/CLINE.md',
       'configs/cline/hooks/PreToolUse',
       'configs/antigravity/hooks.json',
-      'plugins/ai-town-pi-guard.ts',
+      'town/templates/pi/ai-town-pi-guard.ts.template',
       'configs/herdr/settings.json',
       'configs/herdr/keys.json',
       'mcp/mcp.json',

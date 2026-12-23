@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import {
   atomicWriteJson,
   findMasterAgents,
+  getHomeDir,
   getRootDir,
   loadLocalConfig,
   resolveStateReadPath,
@@ -501,7 +502,9 @@ function checkSyncConfigs(): { check: Check; syncResult: { ok: boolean; errorLin
 }
 
 function checkMemoryDb(): { check: Check; strayDbs: StrayDbFinding[] } {
-  const canonical = path.join(ROOT, 'memory', 'agent-memory-db');
+  // 4cd430d moved the canonical DB to AI_TOWN_HOME/memory/db; follow the same
+  // resolution as mcp/mcp.json instead of hardcoding the legacy repo path.
+  const canonical = path.join(getHomeDir(ROOT), 'memory', 'db');
   if (!fs.existsSync(canonical)) {
     return { check: { name: 'memory/agent-memory-db', state: 'fail', detail: `${canonical} not found` }, strayDbs: [] };
   }

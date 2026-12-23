@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  getHomeDir,
   getOsHomeDir,
   getRootDir,
   loadLocalConfig,
@@ -75,7 +76,9 @@ function scanMemoryDb(
   rawCache: Map<string, string>,
   precomputedStray?: StrayDbFinding[],
 ) {
-  const canonical = path.join(root, 'memory', 'agent-memory-db');
+  // 4cd430d moved the canonical DB to AI_TOWN_HOME/memory/db; follow the same
+  // resolution as mcp/mcp.json instead of hardcoding the legacy repo path.
+  const canonical = path.join(getHomeDir(root), 'memory', 'db');
   const harnessConfigs = [
     path.join(home, '.config', 'opencode', 'opencode.json'),
     path.join(home, '.config', 'kilo', 'kilo.jsonc'),

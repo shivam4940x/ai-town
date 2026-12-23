@@ -25,7 +25,7 @@ export default function (pi: PiExtensionApi) {
       cwd: process.cwd(),
     });
 
-    const res = spawnSync('bun', [GUARD, 'pre-tool', '--role', ROLE, '--format', 'pi'], {
+    const res = spawnSync('bun', [GUARD, 'pre-tool', '--root', ROOT, '--role', ROLE, '--format', 'pi'], {
       input: payload,
       encoding: 'utf8',
       timeout: 10000,
