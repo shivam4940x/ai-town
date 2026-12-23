@@ -19,6 +19,40 @@ function untemplated(val: any) {
   return trimmed;
 }
 
+/** Read the master role from the local config file when AI_TOWN_ROLE env is unset. */
+function resolveRoleFromConfig(rootDir: string): string {
+  if (!rootDir) return '';
+  const candidates = [
+    path.join(rootDir, '.user', 'config.json'),
+    path.join(rootDir, '.personal', 'local.config.json'),
+    path.join(rootDir, 'local.config.json'),
+  ];
+  const memoryWriteRoles = new Set(['master', 'coordinator', 'lead', 'ops']);
+  for (const candidate of candidates) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+      const roles = parsed?.roles;
+      if (!roles || typeof roles !== 'object') continue;
+      for (const roleVal of Object.values(roles)) {
+        const raw = Array.isArray(roleVal) ? roleVal : typeof roleVal === 'string' ? [roleVal] : [];
+        for (const item of raw) {
+          if (typeof item !== 'string') continue;
+          for (const part of item.split(',')) {
+            const normalized = part.trim().toLowerCase();
+            if (normalized && memoryWriteRoles.has(normalized)) {
+              return normalized;
+            }
+          }
+        }
+      }
+    } catch {
+      // Ignore missing or malformed config files.
+    }
+  }
+  return '';
+}
+
 /**
  * The synced plugin is transpiled into `~/.config/opencode/plugins/` without a
  * bundler, so the shared core is loaded from the repo root at runtime. The
@@ -71,7 +105,7 @@ function resolveGuardrailOptions(ctx: any = {}, opts: any = {}): GuardrailSettin
   const userPrefsDir =
     opts.userPrefsDir ??
     (untemplated(DEFAULT_USER_PREFS_DIR) || env.AI_TOWN_USER_DIR || path.join(homeDir, '.ai-town'));
-  const role = opts.role ?? env.AI_TOWN_ROLE ?? untemplated(DEFAULT_OPENCODE_ROLE);
+  const role = opts.role ?? env.AI_TOWN_ROLE ?? resolveRoleFromConfig(rootDir) ?? untemplated(DEFAULT_OPENCODE_ROLE);
   return { env, homeDir, rootDir, userPrefsDir, role: String(role || '').trim().toLowerCase() };
 }
 

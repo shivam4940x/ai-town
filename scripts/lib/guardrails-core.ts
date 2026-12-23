@@ -46,6 +46,33 @@ export function untemplated(val: any) {
   return trimmed;
 }
 
+/** Read the master role from the local config file when AI_TOWN_ROLE env is unset. */
+function resolveRoleFromConfig(rootDir: string): string {
+  if (!rootDir) return '';
+  const candidates = [
+    path.join(rootDir, '.user', 'config.json'),
+    path.join(rootDir, '.personal', 'local.config.json'),
+    path.join(rootDir, 'local.config.json'),
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (!fs.existsSync(candidate)) continue;
+      const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'));
+      const roles = parsed?.roles;
+      if (!roles || typeof roles !== 'object') continue;
+      for (const roleVal of Object.values(roles)) {
+        const parsedRoles = parseRoleList(roleVal);
+        if (parsedRoles.some((r) => ALLOWED_MEMORY_ROLES.has(r))) {
+          return parsedRoles.join(',');
+        }
+      }
+    } catch {
+      // Ignore missing or malformed config files.
+    }
+  }
+  return '';
+}
+
 function normalizeForCompare(targetPath: any) {
   const raw = String(targetPath).replace(/^(?:\\\\\?\\|\/\/\?\/)/, '');
   const resolved = path.resolve(raw);
@@ -507,7 +534,7 @@ export function checkToolExecuteBefore({
   homeDir = os.homedir(),
   rootDir = env.AI_TOWN_ROOT || '',
   userPrefsDir = env.AI_TOWN_USER_DIR || path.join(homeDir, '.ai-town'),
-  role = env.AI_TOWN_ROLE || '',
+  role = env.AI_TOWN_ROLE || resolveRoleFromConfig(rootDir) || '',
   pane = env.HC_TERMINAL_ID || '',
   currentTask: optCurrentTask = null,
   onWarn,

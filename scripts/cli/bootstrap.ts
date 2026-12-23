@@ -159,24 +159,27 @@ function parseArgs(argv: any) {
   return opts;
 }
 
-function ensureEnvFile(dryRun: boolean) {
+function ensureEnvFile(dryRun: boolean, masters: string[] = []) {
   const existing = parseEnvFile(ROOT);
   const currentVal = existing.values.AI_TOWN_ROOT;
-  if (
+  const rootChanged =
     !existing.exists ||
     !currentVal ||
-    normalizePathForCompare(currentVal) !== normalizePathForCompare(ROOT)
-  ) {
+    normalizePathForCompare(currentVal) !== normalizePathForCompare(ROOT);
+  const roleVal = masters.length ? masters[0] : existing.values.AI_TOWN_ROLE;
+  const roleChanged = !existing.values.AI_TOWN_ROLE || normalizePathForCompare(existing.values.AI_TOWN_ROLE) !== normalizePathForCompare(roleVal);
+  if (!existing.exists || rootChanged || roleChanged) {
     if (dryRun) {
-      console.log(`[dry-run] WOULD ${existing.exists ? 'UPDATE' : 'CREATE'}: ${existing.envPath} (AI_TOWN_ROOT=${ROOT})`);
+      console.log(`[dry-run] WOULD ${existing.exists ? 'UPDATE' : 'CREATE'}: ${existing.envPath} (AI_TOWN_ROOT=${ROOT}, AI_TOWN_ROLE=${roleVal})`);
     } else {
-      const { envPath, created } = upsertEnvFile(ROOT, { AI_TOWN_ROOT: ROOT });
-      console.log(`${created ? 'CREATED' : 'UPDATED'}: ${envPath} (AI_TOWN_ROOT=${ROOT})`);
+      const { envPath, created } = upsertEnvFile(ROOT, { AI_TOWN_ROOT: ROOT, ...(roleVal ? { AI_TOWN_ROLE: roleVal } : {}) });
+      console.log(`${created ? 'CREATED' : 'UPDATED'}: ${envPath} (AI_TOWN_ROOT=${ROOT}, AI_TOWN_ROLE=${roleVal})`);
     }
   } else {
     console.log(`OK ENV: ${existing.envPath} (AI_TOWN_ROOT=${currentVal})`);
   }
   process.env.AI_TOWN_ROOT = ROOT;
+  if (roleVal) process.env.AI_TOWN_ROLE = roleVal;
 }
 
 function parseSelectionList(input: any, choices: any) {
@@ -626,7 +629,7 @@ if (isCli) {
     migrateHome(opts.dryRun);
     process.exit(0);
   }
-  ensureEnvFile(opts.dryRun);
+  ensureEnvFile(opts.dryRun, opts.masters);
   await ensureLocalConfig(opts);
   ensureRequiredDirs(opts.dryRun);
   ensurePreferenceTemplates(opts);
@@ -643,7 +646,7 @@ if (isCli) {
     console.log('[dry-run] WOULD RUN: doctor.ts');
   } else {
     let hadError = false;
-    for (const script of ['sync-configs.ts', 'doctor.ts']) {
+    for (const script of ['cli/sync-configs.ts', 'cli/doctor.ts']) {
       try {
         runScript(script);
       } catch (err) {
