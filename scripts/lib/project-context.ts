@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkFreshnessFromFrontmatter, parseSimpleFrontmatter, type FreshnessResult } from './memory.js';
+import { hasStateHome, resolveStateReadPath, resolveStateWriteTarget } from './common.js';
 
 /** Default cap for the rendered Markdown projection. */
 export const DEFAULT_PROJECT_CONTEXT_MAX_CHARS = 6000;
@@ -195,9 +196,9 @@ export function readProjectContext(
 ): ProjectContextProject {
   const projectName = validateProjectName(project);
   const rootDir = path.resolve(root);
-  const projectsRoot = path.join(rootDir, 'memory', 'projects');
+  const projectsRoot = resolveStateReadPath(rootDir, 'memory/projects', 'memory/projects');
   const dir = path.join(projectsRoot, projectName);
-  const canonicalMemoryDbPath = path.join(rootDir, 'memory', 'agent-memory-db');
+  const canonicalMemoryDbPath = resolveStateWriteTarget(rootDir, 'memory/agent-memory-db', 'memory/agent-memory-db');
   const staleAfterDays =
     typeof opts.staleAfterDays === 'number' && Number.isFinite(opts.staleAfterDays)
       ? opts.staleAfterDays

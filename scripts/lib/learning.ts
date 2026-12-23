@@ -2,7 +2,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { atomicWriteJson, atomicWriteText, getRootDir } from './common.js';
+import {
+  atomicWriteJson,
+  atomicWriteText,
+  getHomeDir,
+  getRootDir,
+  hasStateHome,
+  resolveStateReadPath,
+  resolveStateWritePath,
+  resolveStateWriteTarget,
+} from './common.js';
 import { checkFreshness } from './memory.js';
 import { validateProjectName } from './project-context.js';
 import { collectProjectDenylist } from './project-denylist.js';
@@ -204,6 +213,7 @@ const PENDING_DIR = path.join(LEARNING_DIR, 'pending');
 const APPLIED_DIR = path.join(LEARNING_DIR, 'applied');
 const REJECTED_DIR = path.join(LEARNING_DIR, 'rejected');
 const BACKUP_DIR = path.join(LEARNING_DIR, 'backups');
+const BACKUP_RETENTION_DAYS = 30;
 const LEDGER_FILE = path.join(LEARNING_DIR, 'ledger.jsonl');
 const OUTBOX_FILE = path.join(LEARNING_DIR, 'outbox.jsonl');
 const TOWN_DIR = path.join('memory', 'town');
@@ -601,17 +611,25 @@ function newTownLearningsFile(date: string): string {
   return `---\nupdated: ${date}\nstale_after_days: 30\n---\n# Town Memory - Learnings\n\n> Durable lessons and improvements shared across all agents. Project memory holds project facts only.\n`;
 }
 
+function backupDir(root: string): string {
+  return resolveStateWriteTarget(root, 'cache/learning-backups', BACKUP_DIR);
+}
+
 function backupFile(root: string, filePath: string, stamp: string): string | null {
   if (!fs.existsSync(filePath)) return null;
   const relative = toPosix(path.relative(root, filePath)).replace(/\//g, '__');
-  const target = path.join(root, BACKUP_DIR, stamp, relative);
+  const target = path.join(backupDir(root), stamp, relative);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.copyFileSync(filePath, target);
   return toPosix(path.relative(root, target));
 }
 
 function ledgerPath(root: string): string {
-  return path.join(root, LEDGER_FILE);
+  return resolveStateReadPath(root, 'memory/learning/ledger.jsonl', LEDGER_FILE);
+}
+
+function ledgerWritePath(root: string): string {
+  return resolveStateWriteTarget(root, 'memory/learning/ledger.jsonl', LEDGER_FILE);
 }
 
 /** Read the append-only learning ledger (oldest first). */
@@ -631,7 +649,7 @@ export function readLearningLedger(root: string): LearningLedgerEntry[] {
 }
 
 function appendOutbox(root: string, entry: Record<string, unknown>): void {
-  const file = path.join(root, OUTBOX_FILE);
+  const file = resolveStateWriteTarget(root, 'memory/learning/outbox.jsonl', OUTBOX_FILE);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.appendFileSync(file, `${JSON.stringify(entry)}\n`, 'utf8');
 }
@@ -651,7 +669,7 @@ function redactTags(rawTags: string[] | undefined, project: string, tier: Learni
 }
 
 function appendLedger(root: string, entry: LearningLedgerEntry): void {
-  const file = ledgerPath(root);
+  const file = ledgerWritePath(root);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const clean: LearningLedgerEntry = {
     ...entry,
@@ -703,7 +721,7 @@ function classTarget(entry: LearningProposalEntry, root: string, date: string): 
   if (cls === 'project') {
     const project = validateProjectName(entry.project);
     return {
-      file: path.join(root, 'memory', 'projects', project, 'LEARNINGS.md'),
+      file: resolveStateWriteTarget(root, path.join('memory', 'projects', project, 'LEARNINGS.md'), path.join('memory', 'projects', project, 'LEARNINGS.md')),
       section: `project:${project}`,
       tag: `project:${project}`,
       isTown: false,
@@ -713,7 +731,7 @@ function classTarget(entry: LearningProposalEntry, root: string, date: string): 
   if (cls === 'town') {
     const project = validateProjectName(entry.project);
     return {
-      file: path.join(root, TOWN_LEARNINGS_FILE),
+      file: resolveStateWriteTarget(root, 'memory/LEARNINGS.md', TOWN_LEARNINGS_FILE),
       section: 'project:ai-town',
       tag: 'scope:town',
       isTown: true,
@@ -723,7 +741,7 @@ function classTarget(entry: LearningProposalEntry, root: string, date: string): 
   // generic
   const project = validateProjectName(entry.project);
   return {
-    file: path.join(root, TOWN_LEARNINGS_FILE),
+    file: resolveStateWriteTarget(root, 'memory/LEARNINGS.md', TOWN_LEARNINGS_FILE),
     section: 'town',
     tag: 'scope:town',
     isTown: true,
@@ -792,24 +810,24 @@ function newProjectLearningsFile(project: string, date: string): string {
 }
 
 function rebuildSection(before: string, section: string, bullets: string[], date: string): string {
-  const heading = new RegExp(`^##[ \\t]+${escapeReForRegExp(section)}[ \\t]*\\r?$`, 'm');
+  const heading = new RegExp(`^##[ \t]+${escapeReForRegExp(section)}[ \t]*\r?$`, 'm');
   const match = heading.exec(before);
   const bulletBlock = bullets.join('\n');
-  if (!match) {
-    return `${before.trimEnd()}\n\n## ${section}\n${bulletBlock}\n`;
+  let tail = '';
+  let sectionStart = 0;
+  if (match) {
+    const after = match.index + match[0].length;
+    const rest = before.slice(after);
+    const next = /\r?\n##[ \t]+\S/.exec(rest);
+    tail = next ? rest.slice(next.index) : '';
+    sectionStart = match.index;
   }
-  const after = match.index + match[0].length;
-  const rest = before.slice(after);
-  const next = /\r?\n##[ \t]+\S/.exec(rest);
-  if (next) {
-    const insertAt = after + next.index;
-    const front = before.slice(0, insertAt).trimEnd();
-    const tail = before.slice(insertAt);
-    return `${front}\n${bulletBlock}\n${tail}`;
+  const front = match ? before.slice(0, sectionStart).trimEnd() : before.trimEnd();
+  if (match) {
+    return `${front}\n## ${section}\n${bulletBlock}\n${tail}`;
   }
-  return `${before.trimEnd()}\n${bulletBlock}\n`;
+  return `${front}\n\n## ${section}\n${bulletBlock}\n`;
 }
-
 /** Denylist term hits in `text` (case-insensitive, token boundary). */
 function denylistHits(text: string, terms: string[]): string[] {
   const lower = text.toLowerCase();
@@ -868,7 +886,9 @@ async function applyLearningProposalUnlocked(opts: ApplyLearningOptions, root: s
 
       // Denylist guard for committed town memory (generic/town classes).
       if (target.isTown) {
-        const deny = collectProjectDenylist(root);
+        const denyTerms = new Set(collectProjectDenylist(root).terms);
+        if (hasStateHome(root)) for (const term of collectProjectDenylist(getHomeDir(root)).terms) denyTerms.add(term);
+        const deny = { terms: [...denyTerms] };
         const scanText = `${clean.symptom} ${clean.rootCause} ${clean.prevention} ${clean.verification} ${clean.source}`;
         const hits = denylistHits(scanText, deny.terms);
         if (hits.length > 0) {
@@ -881,8 +901,11 @@ async function applyLearningProposalUnlocked(opts: ApplyLearningOptions, root: s
 
       let before = '';
       let existingBullets: string[] = [];
-      if (fs.existsSync(target.file)) {
-        before = fs.readFileSync(target.file, 'utf8');
+      const homeRelative = target.isTown ? 'memory/LEARNINGS.md' : path.join('memory', 'projects', target.project, 'LEARNINGS.md');
+      const legacyRelative = target.isTown ? TOWN_LEARNINGS_FILE : path.join('memory', 'projects', target.project, 'LEARNINGS.md');
+      const readTarget = resolveStateReadPath(root, homeRelative, legacyRelative);
+      if (fs.existsSync(readTarget)) {
+        before = fs.readFileSync(readTarget, 'utf8');
       } else if (target.isTown) {
         before = newTownLearningsFile(date);
       } else {
@@ -1000,7 +1023,7 @@ async function applyLearningProposalUnlocked(opts: ApplyLearningOptions, root: s
 /** Export scope:town agent-memory entries to memory/town/learnings.jsonl (redacted, stable sort by id). */
 export async function exportTown(root: string, client?: AgentMemoryClient): Promise<{ exported: number; path: string }> {
   const resolvedRoot = path.resolve(root);
-  const outFile = path.join(resolvedRoot, TOWN_DIR, 'learnings.jsonl');
+  const outFile = resolveStateWriteTarget(resolvedRoot, 'memory/town/learnings.jsonl', path.join(TOWN_DIR, 'learnings.jsonl'));
   const owned = !client;
   if (!client) client = new AgentMemoryClient({ root: resolvedRoot });
   try {
@@ -1019,7 +1042,7 @@ export async function exportTown(root: string, client?: AgentMemoryClient): Prom
 /** Import memory/town/learnings.jsonl into agent-memory, idempotent by id. */
 export async function importTown(root: string, client?: AgentMemoryClient): Promise<{ imported: number; skipped: number }> {
   const resolvedRoot = path.resolve(root);
-  const inFile = path.join(resolvedRoot, TOWN_DIR, 'learnings.jsonl');
+  const inFile = resolveStateReadPath(resolvedRoot, 'memory/town/learnings.jsonl', path.join(TOWN_DIR, 'learnings.jsonl'));
   if (!fs.existsSync(inFile)) return { imported: 0, skipped: 0 };
   const owned = !client;
   if (!client) client = new AgentMemoryClient({ root: resolvedRoot });
@@ -1049,7 +1072,7 @@ export function writeLearningProposal(root: string, proposal: LearningProposal):
 }
 
 function writeLearningProposalUnlocked(root: string, proposal: LearningProposal): string | null {
-  const pendingDir = path.join(root, PENDING_DIR);
+  const pendingDir = resolveStateWriteTarget(root, 'memory/learning/pending', PENDING_DIR);
   const known = new Set<string>();
   if (fs.existsSync(pendingDir)) {
     for (const entry of fs.readdirSync(pendingDir, { withFileTypes: true })) {
@@ -1080,7 +1103,7 @@ export function archiveLearningProposal(root: string, file: string): string | nu
 function archiveLearningProposalUnlocked(root: string, file: string): string | null {
   const absolute = path.resolve(root, file);
   if (!fs.existsSync(absolute)) return null;
-  const dir = path.join(root, APPLIED_DIR);
+  const dir = resolveStateWriteTarget(root, 'memory/learning/applied', APPLIED_DIR);
   fs.mkdirSync(dir, { recursive: true });
   const target = path.join(dir, path.basename(absolute));
   fs.renameSync(absolute, target);
@@ -1095,12 +1118,12 @@ export function rejectLearningProposal(root: string, file: string, reason?: stri
 
 function rejectLearningProposalUnlocked(root: string, file: string, reason?: string): string {
   const absolute = path.resolve(root, file);
-  const pendingDir = path.resolve(root, PENDING_DIR);
+  const pendingDir = path.resolve(resolveStateWriteTarget(root, 'memory/learning/pending', PENDING_DIR));
   if (absolute !== pendingDir && !absolute.startsWith(`${pendingDir}${path.sep}`)) {
     throw new LearningError('invalid-proposal', `Not a pending proposal: ${file}`);
   }
   if (!fs.existsSync(absolute)) throw new LearningError('not-found', `Proposal not found: ${file}`);
-  const dir = path.join(root, REJECTED_DIR);
+  const dir = resolveStateWriteTarget(root, 'memory/learning/rejected', REJECTED_DIR);
   fs.mkdirSync(dir, { recursive: true });
   const target = path.join(dir, path.basename(absolute));
   fs.renameSync(absolute, target);
@@ -1247,7 +1270,7 @@ function rollbackLearningEntryUnlocked(
 
 /** Summarise pending proposals, ledger state, stale memory, and graph freshness. */
 export function learningStatus(root: string, now: Date = new Date()): LearningStatus {
-  const pendingDir = path.join(root, PENDING_DIR);
+  const pendingDir = resolveStateWriteTarget(root, 'memory/learning/pending', PENDING_DIR);
   const pendingProposals: LearningStatus['pendingProposals'] = [];
   if (fs.existsSync(pendingDir)) {
     for (const entry of fs.readdirSync(pendingDir, { withFileTypes: true })) {
@@ -1272,7 +1295,7 @@ export function learningStatus(root: string, now: Date = new Date()): LearningSt
 
   const staleMemory: LearningStatus['staleMemory'] = [];
   const projectFiles: string[] = [];
-  const projectsDir = path.join(root, 'memory', 'projects');
+  const projectsDir = resolveStateReadPath(root, 'memory/projects', 'memory/projects');
   if (fs.existsSync(projectsDir)) {
     for (const project of fs.readdirSync(projectsDir, { withFileTypes: true })) {
       if (!project.isDirectory() || project.name === '_example') continue;
@@ -1281,7 +1304,8 @@ export function learningStatus(root: string, now: Date = new Date()): LearningSt
       }
     }
   }
-  const townDir = path.join(root, TOWN_DIR);
+  const townDir = resolveStateReadPath(root, 'memory/town', TOWN_DIR);
+  const homeLearnings = hasStateHome(root) ? resolveStateReadPath(root, 'memory/LEARNINGS.md', TOWN_LEARNINGS_FILE) : null;
   if (fs.existsSync(townDir)) {
     for (const entry of fs.readdirSync(townDir, { withFileTypes: true })) {
       if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
@@ -1300,7 +1324,7 @@ export function learningStatus(root: string, now: Date = new Date()): LearningSt
     });
   }
 
-  const graphFile = path.join(root, 'memory', 'graph', 'graph.json');
+  const graphFile = resolveStateReadPath(root, 'cache/memory-graph/graph.json', 'memory/graph/graph.json');
   let graph: LearningStatus['graph'] = { exists: false, nodes: 0, edges: 0, generatedAt: null };
   if (fs.existsSync(graphFile)) {
     try {
@@ -1341,7 +1365,7 @@ export function suggestPrunes(root: string): PruneSuggestion[] {
       reason: `stale since ${file.updated ?? 'unknown'} (${file.daysSinceUpdate ?? '?'}d)`,
     });
   }
-  const graphFile = path.join(root, 'memory', 'graph', 'graph.json');
+  const graphFile = resolveStateReadPath(root, 'cache/memory-graph/graph.json', 'memory/graph/graph.json');
   if (fs.existsSync(graphFile)) {
     try {
       const graph = JSON.parse(fs.readFileSync(graphFile, 'utf8')) as {
@@ -1367,4 +1391,93 @@ export function suggestPrunes(root: string): PruneSuggestion[] {
     }
   }
   return suggestions.sort((a, b) => a.kind.localeCompare(b.kind) || a.target.localeCompare(b.target));
+}
+
+
+/** Merge per-project LEARNINGS.md files (legacy memory/projects/<p>/ and, when a state
+ * home is active, <home>/memory/projects/<p>/) into the single town LEARNINGS.md under
+ * ## project:<p> sections, without duplicating identical bullets. */
+export function consolidate(root: string, now: Date = new Date()): {
+  merged: number;
+  bullets: number;
+  townFile: string;
+} {
+  const resolvedRoot = path.resolve(root);
+  const date = today(now);
+  const townFile = resolveStateWriteTarget(resolvedRoot, 'memory/LEARNINGS.md', TOWN_LEARNINGS_FILE);
+  const homeDir = getHomeDir(resolvedRoot);
+
+  const sources: Array<{ project: string; file: string }> = [];
+  const addProjectDir = (projectsDir: string) => {
+    if (!fs.existsSync(projectsDir)) return;
+    for (const ent of fs.readdirSync(projectsDir, { withFileTypes: true })) {
+      if (!ent.isDirectory() || ent.name === '_example') continue;
+      const file = path.join(projectsDir, ent.name, 'LEARNINGS.md');
+      if (fs.existsSync(file)) sources.push({ project: ent.name, file });
+    }
+  };
+  addProjectDir(path.join(resolvedRoot, 'memory', 'projects'));
+  if (hasStateHome(resolvedRoot)) addProjectDir(path.join(homeDir, 'memory', 'projects'));
+
+  let before = fs.existsSync(townFile)
+    ? fs.readFileSync(townFile, 'utf8')
+    : newTownLearningsFile(date);
+  let merged = 0;
+  let bullets = 0;
+
+  for (const src of sources) {
+    const text = fs.readFileSync(src.file, 'utf8');
+    const body = stripFrontmatter(text);
+    const sectionBullets = bulletsInSection(extractSectionBody(body, 'project:' + src.project));
+    const bulletsToMerge = sectionBullets.length > 0 ? sectionBullets : bulletsInSection(body);
+    if (bulletsToMerge.length === 0) continue;
+    merged += 1;
+
+    const existing = bulletsInSection(extractSectionBody(before, 'project:' + src.project));
+    const next = [...existing];
+    for (const b of bulletsToMerge) {
+      const core = coreFromBullet(stripSeenSuffix(b));
+      const dup = next.find(
+        (nb) => tokenJaccard(tokenSet(coreFromBullet(stripSeenSuffix(nb))), tokenSet(core)) >= 0.85,
+      );
+      if (!dup) {
+        next.push(b);
+        bullets += 1;
+      }
+    }
+    before = rebuildSection(before, 'project:' + src.project, next, date);
+  }
+
+  fs.mkdirSync(path.dirname(townFile), { recursive: true });
+  atomicWriteText(townFile, bumpUpdated(before, date));
+  return { merged, bullets, townFile: toPosix(path.relative(resolvedRoot, townFile)) };
+}
+
+/** Delete backup directories older than BACKUP_RETENTION_DAYS (30 days). */
+export function pruneBackups(root: string, now: Date = new Date()): { pruned: number; kept: number } {
+  const resolvedRoot = path.resolve(root);
+  const backupRoot = backupDir(resolvedRoot);
+  let pruned = 0;
+  let kept = 0;
+  if (!fs.existsSync(backupRoot)) return { pruned: 0, kept: 0 };
+  const cutoff = now.getTime() - BACKUP_RETENTION_DAYS * 24 * 3600 * 1000;
+  for (const ent of fs.readdirSync(backupRoot, { withFileTypes: true })) {
+    if (!ent.isDirectory()) continue;
+    const dir = path.join(backupRoot, ent.name);
+    try {
+      const stat = fs.statSync(dir);
+      if (stat.mtimeMs < cutoff) {
+        fs.rmSync(dir, { recursive: true, force: true });
+        pruned += 1;
+      } else {
+        kept += 1;
+      }
+    } catch {
+      kept += 1;
+    }
+  }
+  return { pruned, kept };
+}
+function stripFrontmatter(text: string): string {
+  return text.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '').trim();
 }

@@ -548,6 +548,7 @@ export function checkToolExecuteBefore({
   const townMemoryDir = rootDir ? path.resolve(rootDir, 'memory', 'town') : '';
   const memoryDbDir = rootDir ? path.resolve(rootDir, 'memory', 'agent-memory-db') : '';
   const reportsDir = rootDir ? path.resolve(rootDir, 'temp', 'reports') : '';
+  const tempRootDir = rootDir ? path.resolve(rootDir, 'temp') : '';
   const worktreeRequired = isWorktreeRequired(normalizedRole, env);
 
   for (const rawPath of paths) {
@@ -590,6 +591,8 @@ export function checkToolExecuteBefore({
           `Blocked by ai-town Memory Write-Gate: role "${normalizedRole || 'unassigned'}" cannot write to memory/agent-memory-db/ ("${rawPath}"). Only master or ops may write.`,
         );
       }
+      const tempBlock = checkTempRootWriteBlock(resolved, rawPath, tempRootDir);
+      if (tempBlock) throw new Error(tempBlock);
       if (
         worktreeRequired &&
         resolved &&
@@ -730,6 +733,35 @@ const SYSTEM_TEMP_DIRS = new Set([
   'scratch',
 ]);
 
+/** Known system files that may live directly at the temp root and must never be blocked or expired. */
+const TEMP_ROOT_SYSTEM_FILES = new Set([
+  'events.jsonl',
+  'manifest.system.json',
+  'device-status.json',
+  'spawn-ledger.json',
+  'doctor-output.json',
+  'context-manifest.json',
+  'town-state.json',
+]);
+
+/**
+ * Block raw writes directly at 	emp/<file> (depth 1 under temp/), while allowing
+ * known system files, 	emp/guard/*, and anything deeper (	emp/<project>/<type>/...,
+ * legacy 	emp/{reports,tasks,plans,responses}/...). Deeper-path restrictions are
+ * handled by the active-task scope guard.
+ */
+function checkTempRootWriteBlock(resolved: string | null, rawPath: string, tempRoot: string): string | null {
+  if (!resolved || !tempRoot) return null;
+  if (!isInsideDir(resolved, tempRoot)) return null;
+  const rel = normalizeRepoPath(path.relative(tempRoot, resolved));
+  const parts = rel.split(/[\\/]/);
+  if (parts.length === 1) {
+    const name = parts[0] ?? '';
+    if (TEMP_ROOT_SYSTEM_FILES.has(name) || name === 'guard') return null;
+    return `Blocked by ai-town guardrails: raw writes to the temp root ("${rawPath}") are prohibited. Use temp/<project>/<type>/... or a known system file.`;
+  }
+  return null;
+}
 function crossProjectReadHit(resolved: string, rootDir: string, currentProject: string): string | null {
   if (!rootDir) return null;
   for (const relDir of ['temp', path.join('memory', 'projects')]) {

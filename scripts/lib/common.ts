@@ -500,6 +500,27 @@ export function resolveStateWritePath(root: string, homeRelative: string): strin
   return path.join(getHomeDir(root), homeRelative);
 }
 
+/** True when AI_TOWN_HOME is configured or <root>/.user exists. */
+export function hasStateHome(root: string = getRootDir()): boolean {
+  const envSet = typeof process.env?.AI_TOWN_HOME === 'string' && process.env.AI_TOWN_HOME.trim().length > 0;
+  return envSet || fs.existsSync(getHomeDir(root));
+}
+
+/** Resolve a state read path: home target when active with legacy read fallback, else legacy path. */
+export function resolveStateReadPath(root: string, homeRelative: string, legacyRelative: string): string {
+  if (!hasStateHome(root)) return path.join(root, legacyRelative);
+  const homePath = path.join(getHomeDir(root), homeRelative);
+  if (fs.existsSync(homePath)) return homePath;
+  const legacyPath = path.join(root, legacyRelative);
+  return fs.existsSync(legacyPath) ? legacyPath : homePath;
+}
+
+/** Resolve a state write path: home target when active, else legacy path. */
+export function resolveStateWriteTarget(root: string, homeRelative: string, legacyRelative: string): string {
+  return hasStateHome(root) ? resolveStateWritePath(root, homeRelative) : path.join(root, legacyRelative);
+}
+
+
 const RENAME_WAIT_BUF = new Int32Array(new SharedArrayBuffer(4));
 
 function renameWithRetry(tmp: string, filePath: string): void {

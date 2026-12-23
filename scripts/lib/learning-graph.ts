@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { checkFreshnessFromFrontmatter, parseSimpleFrontmatter } from './memory.js';
+import { hasStateHome, resolveStateReadPath } from './common.js';
 
 /**
  * Native learning graph for ai-town memory.
@@ -244,7 +245,7 @@ function readProjectNodes(
   excludeExampleProject: boolean,
   warnings: string[],
 ): LearningNode[] {
-  const projectsDir = path.join(root, 'memory', 'projects');
+  const projectsDir = resolveStateReadPath(root, 'memory/projects', 'memory/projects');
   if (!fs.existsSync(projectsDir)) return [];
   const nodes: LearningNode[] = [];
   for (const entry of fs.readdirSync(projectsDir, { withFileTypes: true })) {
@@ -304,7 +305,7 @@ function splitTownSections(body: string): Array<{ heading: string; body: string 
 }
 
 function readTownNodes(root: string, now: Date, warnings: string[]): LearningNode[] {
-  const townDir = path.join(root, 'memory', 'town');
+  const townDir = resolveStateReadPath(root, 'memory/town', 'memory/town');
   if (!fs.existsSync(townDir)) return [];
   const nodes: LearningNode[] = [];
   for (const entry of fs.readdirSync(townDir, { withFileTypes: true })) {
@@ -711,7 +712,7 @@ function collectInputFiles(root: string, userPrefsDir: string, excludeExamplePro
     }
   }
 
-  const projectsDir = path.join(root, 'memory', 'projects');
+  const projectsDir = resolveStateReadPath(root, 'memory/projects', 'memory/projects');
   if (fs.existsSync(projectsDir)) {
     for (const entry of fs.readdirSync(projectsDir, { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
@@ -723,7 +724,7 @@ function collectInputFiles(root: string, userPrefsDir: string, excludeExamplePro
     }
   }
 
-  const townDir = path.join(root, 'memory', 'town');
+  const townDir = resolveStateReadPath(root, 'memory/town', 'memory/town');
   if (fs.existsSync(townDir)) {
     for (const entry of fs.readdirSync(townDir, { withFileTypes: true })) {
       if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {

@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { atomicWriteJson, atomicWriteText, getRootDir, getUserPrefsDir } from '../lib/common.js';
+import { atomicWriteJson, atomicWriteText, getRootDir, getUserPrefsDir, resolveStateReadPath } from '../lib/common.js';
 import { AgentMemoryClient } from '../lib/agent-memory-client.js';
 import { withLock } from '../lib/state-store.js';
 import {
@@ -62,8 +62,12 @@ function resolveRoot(argv: string[]): string {
   return raw ? path.resolve(raw) : getRootDir(import.meta.url);
 }
 
+function graphDir(root: string): string {
+  return path.dirname(resolveStateReadPath(root, 'cache/memory-graph/graph.json', 'memory/graph/graph.json'));
+}
+
 function graphFile(root: string, outDir: string): string {
-  return path.join(outDir === path.join(root, 'memory', 'graph') ? outDir : path.resolve(outDir), 'graph.json');
+  return path.join(outDir === graphDir(root) ? outDir : path.resolve(outDir), 'graph.json');
 }
 
 export function readPersistedGraph(file: string): LearningGraph | null {
@@ -316,7 +320,7 @@ async function main(argv: string[]): Promise<number> {
   const command = argv[0] && !argv[0].startsWith('-') ? argv[0] : 'build';
   const root = resolveRoot(argv);
   const outOption = readOption(argv, '--out');
-  const outDir = outOption ? path.resolve(outOption) : path.join(root, 'memory', 'graph');
+  const outDir = outOption ? path.resolve(outOption) : graphDir(root);
 
   try {
     if (command === 'build') {

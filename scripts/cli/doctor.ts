@@ -8,6 +8,7 @@ import {
   findMasterAgents,
   getRootDir,
   loadLocalConfig,
+  resolveStateReadPath,
   normalizePathForCompare,
   normalizeRoles,
   parseEnvFile,
@@ -94,6 +95,8 @@ function legacyStatus(c: Check): string {
 const args = process.argv.slice(2);
 const declineIdx = args.indexOf('--decline');
 const undeclineIdx = args.indexOf('--undecline');
+const fixTempIdx = args.indexOf('--fix-temp');
+const tempDryRun = args.includes('--dry-run');
 const jsonOutput = args.includes('--json');
 const strictMode = args.includes('--strict');
 const rootArgIdx = args.indexOf('--root');
@@ -102,6 +105,14 @@ const subcommand = args.find((a, i) => !a.startsWith('--') && (i === 0 || args[i
 
 if (declineIdx !== -1 || undeclineIdx !== -1) {
   await runDeclineCommand({ args, declineIdx, undeclineIdx, root: ROOT });
+  process.exit(0);
+}
+
+if (fixTempIdx !== -1) {
+  const result = fixTempDir(ROOT, tempDryRun);
+  const msg = `fix-temp: deleted ${result.deleted}, kept ${result.kept}, scanned ${result.scanned}${tempDryRun ? ' (dry-run)' : ''}`;
+  if (jsonOutput) console.log(JSON.stringify({ ...result, dryRun: tempDryRun }));
+  else console.log(msg);
   process.exit(0);
 }
 
@@ -680,6 +691,58 @@ function printSection(title: string, entries: Record<string, Check>) {
   console.log(table(['Status', 'Check', 'Detail'], rows, { theme: DEFAULT_THEME, maxWidth: 100 }));
 }
 
+// ── fix-temp: expire stale temp files ──────────────────────────────────────
+
+/** Known system files that live directly at the temp root and must never be expired. */
+const TEMP_SYSTEM_ROOT_FILES = new Set([
+  'events.jsonl',
+  'manifest.system.json',
+  'device-status.json',
+  'spawn-ledger.json',
+  'doctor-output.json',
+  'context-manifest.json',
+  'town-state.json',
+]);
+
+function isTempSkipTarget(relPath: string): boolean {
+  const base = path.basename(relPath);
+  if (TEMP_SYSTEM_ROOT_FILES.has(base)) return true;
+  const parts = relPath.split(/[\\/]/);
+  if (parts[0] === 'guard') return true;
+  return false;
+}
+
+/** Expire stale files under temp/: 14 days general, 30 days under reports/.
+ * Skips system root files and temp/guard/*. Returns deletion summary. */
+export function fixTempDir(root: string, dryRun = false): { deleted: number; kept: number; scanned: number } {
+  const tempDir = resolveStateReadPath(root, 'temp', 'temp');
+  let deleted = 0;
+  let kept = 0;
+  let scanned = 0;
+  if (!fs.existsSync(tempDir)) return { deleted: 0, kept: 0, scanned: 0 };
+  const walk = (dir: string) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      const rel = path.relative(tempDir, full);
+      if (isTempSkipTarget(rel)) { kept++; continue; }
+      if (ent.isDirectory()) { walk(full); continue; }
+      scanned++;
+      let ageDays = 0;
+      try { ageDays = (Date.now() - fs.statSync(full).mtimeMs) / (24 * 3600 * 1000); } catch { kept++; continue; }
+      const parts = rel.split(/[\\/]/);
+      const underReports = parts.includes('reports');
+      const maxAge = underReports ? 30 : 14;
+      if (ageDays > maxAge) {
+        if (!dryRun) { try { fs.rmSync(full, { force: true }); } catch { kept++; continue; } }
+        deleted++;
+      } else {
+        kept++;
+      }
+    }
+  };
+  walk(tempDir);
+  return { deleted, kept, scanned };
+}
 // ── Decline / Undecline command ───────────────────────────────────────────
 
 export async function runDeclineCommand(opts: {

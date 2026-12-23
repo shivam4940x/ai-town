@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { getRootDir } from '../lib/common.js';
+import { getRootDir, resolveStateReadPath } from '../lib/common.js';
 import { AgentMemoryClient } from '../lib/agent-memory-client.js';
 import { runLeakCheck } from './leak-check.js';
 import {
