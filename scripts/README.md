@@ -24,7 +24,7 @@ scripts/
 | Guard hook | `scripts/cli/guard.ts` |
 | Task verify / worktree | `scripts/cli/verify-task.ts`, `scripts/cli/worktree.ts` |
 | Learning / memory graph | `scripts/cli/learning.ts`, `scripts/cli/memory-graph.ts` |
-| Project context / report | `scripts/cli/project-context.ts`, `scripts/cli/report.ts` |
+| Project context | `scripts/cli/project-context.ts` |
 | Lint brief / skill audit | `scripts/cli/lint-brief.ts`, `scripts/cli/skill-audit.ts` |
 | Graph pipeline | `scripts/cli/graphify-pipeline.ts` |
 | NVIDIA proxy control | `scripts/cli/nvidia-proxy-ctl.ts` |

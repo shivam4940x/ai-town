@@ -1,13 +1,17 @@
 #!/usr/bin/env bun
 /**
- * Skill adoption audit for ai-town.
+ * Skill adoption audit + CLI caller inventory for ai-town.
  *
- * Scans temp/tasks and temp/reports for the Skills metadata section and counts
- * mentions of every skill in the live catalog. Use it to see whether briefs and
- * reports actually name the skills they used.
+ * Default mode (no `cli-audit` arg): scans temp/tasks and temp/reports for the
+ * Skills metadata section and counts mentions of every skill in the live catalog.
+ *
+ * `cli-audit [--json]` mode: inventories `scripts/cli/*.ts` callers across
+ * `package.json`, `skills/`, `configs/`, `town/`, `tests/`, `scripts/`, and
+ * reports zero-caller CLI files as delete candidates.
  *
  * Usage:
  *   bun scripts/cli/skill-audit.ts [--json] [--strict]
+ *   bun scripts/cli/skill-audit.ts cli-audit [--json]
  *
  * Exit codes: 0 ok, 1 --strict with missing coverage, 2 scan error.
  */
@@ -15,6 +19,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const ROOT = path.resolve(import.meta.dir, '..', '..');
+const CLI_DIR = path.join(ROOT, 'scripts', 'cli');
 
 function kindDirs(kind: string): string[] {
   const temp = path.join(ROOT, 'temp');
@@ -104,41 +109,146 @@ function countMentions(texts: Map<string, string>, skills: SkillEntry[]): Array<
 const args = process.argv.slice(2);
 const asJson = args.includes('--json');
 const strict = args.includes('--strict');
+const subcommand = args[0];
 
-const skills = listSkills();
-const tasks = scanTasks();
-const reports = scanReports();
+// ── cli-audit subcommand: inventory scripts/cli/*.ts callers ────────────────
 
-const taskTexts = new Map(tasks.map((task) => [task.file, readFileSafe(path.join(ROOT, task.file))]));
-const reportTexts = new Map(reports.map((report) => [report.file, readFileSafe(path.join(ROOT, report.file))]));
+function listCliFiles(): string[] {
+  if (!fs.existsSync(CLI_DIR)) return [];
+  return fs
+    .readdirSync(CLI_DIR, { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.ts'))
+    .map((e) => e.name)
+    .sort();
+}
 
-const taskCoverage = tasks.filter((task) => task.skills !== null).length;
-const reportCoverage = reports.filter((report) => report.hasSection).length;
-const mentions = countMentions(new Map([...taskTexts, ...reportTexts]), skills);
+function scanDirForCliReferences(dir: string, cliName: string): string[] {
+  const hits: string[] = [];
+  const walk = (d: string) => {
+    if (!fs.existsSync(d)) return;
+    for (const ent of fs.readdirSync(d, { withFileTypes: true })) {
+      const full = path.join(d, ent.name);
+      if (ent.isDirectory()) {
+        walk(full);
+      } else if (ent.isFile()) {
+        const name = ent.name;
+        // Skip the CLI's own file and scripts/README.md (documentation only).
+        if (full === path.join(CLI_DIR, `${cliName}.ts`)) continue;
+        if (name === 'README.md' && d === path.join(ROOT, 'scripts')) continue;
+        if (!name.endsWith('.ts') && !name.endsWith('.js') && !name.endsWith('.json') && !name.endsWith('.md')) continue;
+        const content = readFileSafe(full);
+        // Match scripts/cli/<name>.ts, scripts/cli/<name>.js, or bun scripts/cli/<name>.ts
+        const re = new RegExp(`scripts/cli/${cliName}\\.(?:ts|js)`, 'g');
+        if (re.test(content)) hits.push(path.relative(ROOT, full).replace(/\\/g, '/'));
+      }
+    }
+  };
+  walk(dir);
+  return hits;
+}
 
-const result = {
-  checkedAt: new Date().toISOString(),
-  skills: skills.length,
-  tasks: { total: tasks.length, withSkillsLine: taskCoverage, coveragePct: tasks.length ? ((taskCoverage / tasks.length) * 100).toFixed(1) : '0.0' },
-  reports: { total: reports.length, withSkillsUsed: reportCoverage, coveragePct: reports.length ? ((reportCoverage / reports.length) * 100).toFixed(1) : '0.0' },
-  topMentions: mentions.slice(0, 15),
-};
+function cliAudit(): void {
+  const cliFiles = listCliFiles();
+  const scanRoots = [
+    path.join(ROOT, 'package.json'),
+    path.join(ROOT, 'skills'),
+    path.join(ROOT, 'configs'),
+    path.join(ROOT, 'town'),
+    path.join(ROOT, 'tests'),
+    path.join(ROOT, 'scripts'),
+  ];
+  const inventory: Array<{ file: string; callers: number; callerLocations: string[] }> = [];
+  for (const file of cliFiles) {
+    const cliName = file.replace(/\.ts$/, '');
+    const locations: string[] = [];
+    for (const root of scanRoots) {
+      if (fs.statSync(root).isDirectory()) {
+        locations.push(...scanDirForCliReferences(root, cliName));
+      } else {
+        // package.json is a file, not a directory
+        const content = readFileSafe(root);
+        const re = new RegExp(`scripts/cli/${cliName}\\.(?:ts|js)`, 'g');
+        if (re.test(content)) locations.push('package.json');
+      }
+    }
+    // Deduplicate while preserving order
+    const seen = new Set<string>();
+    const uniqueLocations = locations.filter((l) => {
+      if (seen.has(l)) return false;
+      seen.add(l);
+      return true;
+    });
+    inventory.push({ file: `scripts/cli/${file}`, callers: uniqueLocations.length, callerLocations: uniqueLocations });
+  }
+  inventory.sort((a, b) => b.callers - a.callers || a.file.localeCompare(b.file));
+  const deleteCandidates = inventory.filter((entry) => entry.callers === 0).map((entry) => entry.file);
 
-if (asJson) {
-  console.log(JSON.stringify(result, null, 2));
-} else {
-  console.log('SKILL AUDIT');
-  console.log(`- Catalog: ${skills.length} skills`);
-  console.log(`- Tasks: ${taskCoverage}/${tasks.length} with **Skills:** (${result.tasks.coveragePct}%)`);
-  console.log(`- Reports: ${reportCoverage}/${reports.length} with "## Skills Used" (${result.reports.coveragePct}%)`);
-  console.log('- Top mentions: ' + (mentions.slice(0, 10).map((entry) => `${entry.name}=${entry.count}`).join(', ') || 'none'));
-  if (tasks.length > 0) {
-    const missing = tasks.filter((task) => task.skills === null).slice(0, 5);
-    if (missing.length > 0) console.log(`- Tasks missing Skills line: ${missing.map((task) => task.file).join(', ')}${tasks.length - missing.length > 5 ? '; …' : ''}`);
+  const result = {
+    checkedAt: new Date().toISOString(),
+    cliFiles: inventory.length,
+    inventory,
+    deleteCandidates,
+  };
+
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log('CLI AUDIT');
+    console.log(`- CLI files: ${inventory.length}`);
+    console.log(`- Delete candidates (0 callers): ${deleteCandidates.length}`);
+    for (const entry of inventory) {
+      const mark = entry.callers === 0 ? '  [DELETE CANDIDATE]' : '';
+      console.log(`- ${entry.file}: ${entry.callers} caller(s)${mark}`);
+      for (const loc of entry.callerLocations) {
+        console.log(`    -> ${loc}`);
+      }
+    }
+    if (deleteCandidates.length > 0) {
+      console.log(`\nDelete candidates: ${deleteCandidates.join(', ')}`);
+    }
   }
 }
 
-const taskRatio = tasks.length === 0 ? 1 : taskCoverage / tasks.length;
-const reportRatio = reports.length === 0 ? 1 : reportCoverage / reports.length;
-if (strict && (taskRatio < 1 || reportRatio < 1)) process.exit(1);
-if (kindDirs('tasks').every((d) => !fs.existsSync(d)) && kindDirs('reports').every((d) => !fs.existsSync(d))) process.exit(2);
+// ── default skill-audit mode ───────────────────────────────────────────────
+
+if (subcommand === 'cli-audit') {
+  cliAudit();
+} else {
+  const skills = listSkills();
+  const tasks = scanTasks();
+  const reports = scanReports();
+
+  const taskTexts = new Map(tasks.map((task) => [task.file, readFileSafe(path.join(ROOT, task.file))]));
+  const reportTexts = new Map(reports.map((report) => [report.file, readFileSafe(path.join(ROOT, report.file))]));
+
+  const taskCoverage = tasks.filter((task) => task.skills !== null).length;
+  const reportCoverage = reports.filter((report) => report.hasSection).length;
+  const mentions = countMentions(new Map([...taskTexts, ...reportTexts]), skills);
+
+  const result = {
+    checkedAt: new Date().toISOString(),
+    skills: skills.length,
+    tasks: { total: tasks.length, withSkillsLine: taskCoverage, coveragePct: tasks.length ? ((taskCoverage / tasks.length) * 100).toFixed(1) : '0.0' },
+    reports: { total: reports.length, withSkillsUsed: reportCoverage, coveragePct: reports.length ? ((reportCoverage / reports.length) * 100).toFixed(1) : '0.0' },
+    topMentions: mentions.slice(0, 15),
+  };
+
+  if (asJson) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    console.log('SKILL AUDIT');
+    console.log(`- Catalog: ${skills.length} skills`);
+    console.log(`- Tasks: ${taskCoverage}/${tasks.length} with **Skills:** (${result.tasks.coveragePct}%)`);
+    console.log(`- Reports: ${reportCoverage}/${reports.length} with "## Skills Used" (${result.reports.coveragePct}%)`);
+    console.log('- Top mentions: ' + (mentions.slice(0, 10).map((entry) => `${entry.name}=${entry.count}`).join(', ') || 'none'));
+    if (tasks.length > 0) {
+      const missing = tasks.filter((task) => task.skills === null).slice(0, 5);
+      if (missing.length > 0) console.log(`- Tasks missing Skills line: ${missing.map((task) => task.file).join(', ')}${tasks.length - missing.length > 5 ? '; …' : ''}`);
+    }
+  }
+
+  const taskRatio = tasks.length === 0 ? 1 : taskCoverage / tasks.length;
+  const reportRatio = reports.length === 0 ? 1 : reportCoverage / reports.length;
+  if (strict && (taskRatio < 1 || reportRatio < 1)) process.exit(1);
+  if (kindDirs('tasks').every((d) => !fs.existsSync(d)) && kindDirs('reports').every((d) => !fs.existsSync(d))) process.exit(2);
+}
