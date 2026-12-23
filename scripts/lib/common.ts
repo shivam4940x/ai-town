@@ -365,16 +365,18 @@ function normalizeIntegrations(rawIntegrations: unknown) {
   };
 }
 
-/** Load local config from the personal directory first, then legacy repo-root locations. */
+/** Load local config from AI_TOWN_HOME/config.json first, then legacy locations. */
 export function loadLocalConfig(root: string, opts: LoadLocalConfigOptions = {}): LocalConfigResult {
+  const homeDir = getHomeDir(root);
   const userPrefsDir = opts.userPrefsDir
     ? resolveUserPath(opts.userPrefsDir)
-    : getUserPrefsDir(root, opts.dotEnv, opts.env);
+    : (fs.existsSync(path.join(homeDir, 'profile.md')) || fs.existsSync(path.join(homeDir, 'config.json')) ? homeDir : getUserPrefsDir(root, opts.dotEnv, opts.env));
+  const homeConfigPath = path.join(homeDir, 'config.json');
   const userConfigPath = path.join(userPrefsDir, 'local.config.json');
   const personalConfigPath = path.join(root, '.personal', 'local.config.json');
   const legacyRepoConfigPath = path.join(root, 'local.config.json');
-  const candidates = [userConfigPath, personalConfigPath, legacyRepoConfigPath];
-  const configPath = candidates.find((candidate) => fs.existsSync(candidate)) ?? userConfigPath;
+  const candidates = [homeConfigPath, userConfigPath, personalConfigPath, legacyRepoConfigPath];
+  const configPath = candidates.find((candidate) => fs.existsSync(candidate)) ?? (fs.existsSync(homeDir) || process.env.AI_TOWN_HOME ? homeConfigPath : userConfigPath);
   const defaultProjectsRoot = path.dirname(root);
 
   if (!fs.existsSync(configPath)) {
@@ -466,9 +468,36 @@ export function normalizeDoctor(rawDoctor: unknown): { declined: string[] } {
   return { declined };
 }
 
-/** Return home directory consistently. */
-export function getHomeDir(): string {
+/** OS user home directory. */
+export function getOsHomeDir(): string {
   return os.homedir();
+}
+
+/** AI Town state home (AI_TOWN_HOME env, else <root>/.user). */
+export function getHomeDir(root: string = getRootDir()): string {
+  const fromEnv = typeof process.env?.AI_TOWN_HOME === 'string' ? process.env.AI_TOWN_HOME.trim() : '';
+  if (fromEnv) return resolveUserPath(fromEnv);
+  return path.join(root, '.user');
+}
+
+function homeHasConfig(homeDir: string): boolean {
+  return fs.existsSync(path.join(homeDir, 'config.json'));
+}
+
+/** Resolve a state path: prefer AI_TOWN_HOME when configured/present, else legacy root path. */
+export function resolveStatePath(root: string, homeRelative: string, legacyRelative: string): string {
+  const homeDir = getHomeDir(root);
+  const envSet = typeof process.env?.AI_TOWN_HOME === 'string' && process.env.AI_TOWN_HOME.trim().length > 0;
+  const homePath = path.join(homeDir, homeRelative);
+  const legacyPath = path.join(root, legacyRelative);
+  if (envSet || homeHasConfig(homeDir)) return homePath;
+  if (fs.existsSync(homeDir)) return fs.existsSync(homePath) ? homePath : (fs.existsSync(legacyPath) ? legacyPath : homePath);
+  return legacyPath;
+}
+
+/** Resolve where to write state: always the AI_TOWN_HOME target. */
+export function resolveStateWritePath(root: string, homeRelative: string): string {
+  return path.join(getHomeDir(root), homeRelative);
 }
 
 const RENAME_WAIT_BUF = new Int32Array(new SharedArrayBuffer(4));

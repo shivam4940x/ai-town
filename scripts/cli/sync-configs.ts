@@ -7,6 +7,7 @@ import {
   atomicWriteText,
   findMasterAgents,
   getHomeDir,
+  getOsHomeDir,
   getRootDir,
   isMasterRole,
   loadLocalConfig,
@@ -16,6 +17,7 @@ import {
   parseEnvFile,
   parseRoles,
   REQUIRED_DIRS,
+  resolveStatePath,
   stripJsonComments,
 } from '../lib/common.js';
 import { createContextProvider } from '../adapters/context-provider.js';
@@ -29,7 +31,7 @@ const escapeJsonValue = (val: any) => JSON.stringify(val).slice(1, -1);
 const renderTemplate = (raw: any, vars: any, { jsonEscape = false }: { jsonEscape?: boolean } = {}) =>
   raw
     .replace(/\{\{EXE_EXT\}\}/g, vars.EXE_EXT)
-    .replace(/\{\{(AI_TOWN_ROOT|HOME|PROJECTS_ROOT|CLINE_ROLE|AGY_ROLE|PI_ROLE)\}\}([^\s"'`]*(?<!\\))/g, (_: any, key: any, suffix: any) => {
+    .replace(/\{\{(AI_TOWN_ROOT|AI_TOWN_HOME|HOME|PROJECTS_ROOT|CLINE_ROLE|AGY_ROLE|PI_ROLE)\}\}([^\s"'`]*(?<!\\))/g, (_: any, key: any, suffix: any) => {
       const normalizedSuffix = suffix.replace(/[\\/]/g, path.sep);
       const rendered = `${vars[key]}${normalizedSuffix}`;
       return jsonEscape ? escapeJsonValue(rendered) : rendered;
@@ -499,7 +501,7 @@ export function syncConfigs(opts: any = {}) {
     : dotEnv.values.AI_TOWN_ROOT
       ? path.resolve(dotEnv.values.AI_TOWN_ROOT)
       : repoRoot;
-  const home = opts.homeDir ? path.resolve(opts.homeDir) : getHomeDir();
+  const home = opts.homeDir ? path.resolve(opts.homeDir) : getOsHomeDir();
   const checkOnly = opts.checkOnly ?? false;
   const log = opts.log ?? console.log;
   const error = opts.error ?? console.error;
@@ -509,6 +511,7 @@ export function syncConfigs(opts: any = {}) {
 
   const vars = {
     AI_TOWN_ROOT: root,
+    AI_TOWN_HOME: getHomeDir(root),
     HOME: home,
     PROJECTS_ROOT: projectsRoot,
     EXE_EXT: process.platform === 'win32' ? '.exe' : '',
@@ -560,6 +563,14 @@ export function syncConfigs(opts: any = {}) {
   }
 
   const rawCanonicalMcp = readJsonTemplate(path.join(root, 'mcp', 'mcp.json'), vars);
+  // One-release legacy fallback: un-migrated repos keep the canonical legacy DB path.
+  if (rawCanonicalMcp?.mcpServers?.['agent-memory']?.env) {
+    rawCanonicalMcp.mcpServers['agent-memory'].env.MEMORY_DB_PATH = resolveStatePath(
+      root,
+      'memory/db',
+      'memory/agent-memory-db',
+    );
+  }
   const canonicalMcp = {
     ...rawCanonicalMcp,
     mcpServers: normalizeMcpServersForPlatform(rawCanonicalMcp.mcpServers ?? {}),

@@ -3,7 +3,7 @@
     "agent-memory": {
       "command": "agent-memory-mcp",
       "env": {
-        "MEMORY_DB_PATH": "{{AI_TOWN_ROOT}}/memory/agent-memory-db"
+        "MEMORY_DB_PATH": "{{AI_TOWN_HOME}}/memory/db"
       }
     },
     "context7": {

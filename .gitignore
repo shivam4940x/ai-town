@@ -27,6 +27,9 @@ local.config.json
 # Local workspace skill junction (points to skills/)
 .agents/
 
+# AI Town local state home (AI_TOWN_HOME default)
+.user/
+
 # Local tool state (machine-specific)
 .claude/
 
@@ -51,5 +54,11 @@ work/*
 # Eval results (generated, wipe-safe)
 evals/results/
 
-
 work/_archive/legacy/
+
+# Open-source hygiene (T-261223-01): removed from tracking, kept on disk
+town/STATUS.md
+town/agents.json
+town/agents.json.ai-town.bak
+memory/town/LEARNINGS.md
+docs/metrics/pilot-1.md

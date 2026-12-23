@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { afterAll, describe, test } from 'bun:test';
 import { runLeakCheck } from '../scripts/cli/leak-check.js';
+import { collectProjectDenylist } from '../scripts/lib/project-denylist.js';
 
 const tempDirs: string[] = [];
 function makeTempDir() {
@@ -41,7 +43,9 @@ function makeFixtureRoot(opts: { withProject?: boolean } = {}) {
 }
 
 afterAll(() => {
-  for (const dir of tempDirs) fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of tempDirs) {
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch {}
+  }
 });
 
 describe('leak-check G1/G2/G7/G8', () => {
@@ -90,4 +94,48 @@ describe('leak-check G1/G2/G7/G8', () => {
     assert.ok(res.warnings.length > 0);
     assert.ok(res.warnings.some((w) => w.includes('denylist empty') || w.includes('no project memory')));
   });
+
+
+  test('collectProjectDenylist includes dynamic OS username and home basename', () => {
+    const root = makeFixtureRoot({ withProject: false });
+    const res = collectProjectDenylist(root);
+    const username = os.userInfo()?.username ?? '';
+    const homeBase = path.basename(os.homedir());
+    const expected = [username, homeBase].filter((t) => t && t.length >= 3).map((t) => t.toLowerCase());
+    for (const term of expected) {
+      assert.ok(res.terms.includes(term), `expected dynamic term ${term} in ${JSON.stringify(res.terms)}`);
+    }
+  });
+
+  test('runLeakCheck --all-tracked passes on clean tracked repo', () => {
+    const root = makeTempDir();
+    spawnSync('git', ['init'], { cwd: root, encoding: 'utf8' });
+    spawnSync('git', ['config', 'user.email', 'ci@example.com'], { cwd: root, encoding: 'utf8' });
+    spawnSync('git', ['config', 'user.name', 'CI'], { cwd: root, encoding: 'utf8' });
+    fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'docs', 'note.md'), '# Note\nSafe content.\n', 'utf8');
+    spawnSync('git', ['add', 'docs/note.md'], { cwd: root, encoding: 'utf8' });
+    spawnSync('git', ['commit', '--allow-empty', '-m', 'init'], { cwd: root, encoding: 'utf8' });
+    const res = runLeakCheck({ root, allTracked: true });
+    assert.equal(res.ok, true, JSON.stringify(res.hits));
+    assert.ok(res.filesScanned > 0, 'expected at least one scanned file');
+  });
+
+  test('runLeakCheck --all-tracked flags tracked file containing dynamic username', () => {
+    const root = makeTempDir();
+    const username = (os.userInfo()?.username ?? 'nouser').toLowerCase();
+    spawnSync('git', ['init'], { cwd: root, encoding: 'utf8' });
+    spawnSync('git', ['config', 'user.email', 'ci@example.com'], { cwd: root, encoding: 'utf8' });
+    spawnSync('git', ['config', 'user.name', 'CI'], { cwd: root, encoding: 'utf8' });
+    fs.mkdirSync(path.join(root, 'docs'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'docs', 'leak.md'), `# Leak
+This mentions ${username}.
+`, 'utf8');
+    spawnSync('git', ['add', 'docs/leak.md'], { cwd: root, encoding: 'utf8' });
+    spawnSync('git', ['commit', '--allow-empty', '-m', 'init'], { cwd: root, encoding: 'utf8' });
+    const res = runLeakCheck({ root, allTracked: true });
+    assert.equal(res.ok, false, 'expected leak-check to fail');
+    assert.ok(res.hits.some((h) => h.term === username), `expected hit for ${username}: ${JSON.stringify(res.hits)}`);
+  });
+
 });

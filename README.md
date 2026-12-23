@@ -68,43 +68,18 @@ Renders harness configs (`opencode`, `kilo`, `pi`, `hermes`, `claude-code`) from
 
 ## Architecture
 
-```
+See [docs/architecture.md](docs/architecture.md) for layout/flow. Hook coverage: [docs/reference/hook-matrix.md](docs/reference/hook-matrix.md).
+
+```text
 <AI_TOWN_ROOT>/
-├── AGENTS.md                    # Shared orchestration rules (auto-loaded)
-├── town/RULES.md                # Guardrails + permissions matrix (single source)
-├── .env.example                 # Environment template
-├── .personal/
-│   ├── local.config.json        # Device-local roles, agents, personalization (gitignored)
-│   ├── profile.md               # Single local user profile (template: town/templates/profile.md, gitignored)
-│   └── context/personal-context.md
-├── configs/                     # Portable harness config templates
-│   ├── opencode/, kilo/, pi/, antigravity/, hermes/, herdr/, claude-code/
-│   ├── rtk/                     # Token-saving command compression config
-├── mcp/mcp.json                 # Shared MCP server definitions
-├── skills/                      # Shared skills (git-tracked, linked at .agents/skills)
-│   ├── agent-browser, asd-ste100, code-review, council, graphify,
-│   ├── herdr-master, multi-agent-fanout, profile, red-team,
-│   ├── root-cause-analysis, scout-quickstart, self-learning,
-│   ├── token-economy, town-auto, town-dispatch
-├── plugins/
-│   └── egm/skills/              # Elephant-Goldfish design/critique gates
-├── memory/
-│   ├── projects/<name>/         # Project facts (README.md + notes.md, gitignored except _example/)
-│   ├── town/LEARNINGS.md        # Durable cross-project lessons
-│   └── agent-memory-db/         # Shared LanceDB (gitignored)
-├── scripts/
-│   ├── cli/                     # Entrypoints: bootstrap, doctor, sync, guard, start, verify, ...
-│   ├── lib/                     # Shared modules (config, paths, guardrails, memory, learning)
-│   ├── adapters/                # Runtime adapters
-│   └── nvidia/                  # NVIDIA proxy server
-├── sessions/                    # Transcripts, state, handoffs (gitignored)
-└── temp/                        # Ephemeral artifacts (gitignored)
-    ├── plans/, tasks/, reports/, responses/, device-status.json
+├─ AGENTS.md, town/ (boot/rules/roles/templates), work/ (task artifacts)
+├─ configs/  skills/  plugins/  mcp/mcp.json
+├─ memory/ (project facts, town lessons, agent-memory-db)
+├─ scripts/  tests/  evals/  docs/
+└─ sessions/, temp/ (git-ignored)  .personal/, .env local (git-ignored)
 ```
 
----
-
-## MCP Servers (from `mcp/mcp.json`)
+# MCP Servers (from `mcp/mcp.json`)
 
 | Server | Transport | Purpose |
 |--------|-----------|---------|

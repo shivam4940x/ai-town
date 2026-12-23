@@ -1,5 +1,7 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 export interface ProjectDenylist {
   terms: string[];
@@ -100,6 +102,28 @@ function extractPathLikeTerms(value: string): string[] {
 }
 
 /** Collect denylist terms from project memory READMEs. Skips `_example`. */
+/** Add dynamic OS/git terms so a real user's identity is never committed. */
+function addDynamicTerms(set: Set<string>, root: string): void {
+  try {
+    addTerm(set, os.userInfo()?.username);
+  } catch {}
+  try {
+    const home = os.homedir();
+    if (home) {
+      addTerm(set, home);
+      addTerm(set, path.basename(home));
+    }
+  } catch {}
+  try {
+    const res = spawnSync('git', ['config', '--get', 'user.email'], { cwd: root, encoding: 'utf8' });
+    const email = res.status === 0 ? (res.stdout || '').trim() : '';
+    if (email) {
+      addTerm(set, email);
+      addTerm(set, email.split('@')[0]);
+    }
+  } catch {}
+}
+
 export function collectProjectDenylist(root: string): ProjectDenylist {
   const projectsDir = path.join(root, 'memory', 'projects');
   const terms = new Set<string>();
@@ -108,7 +132,8 @@ export function collectProjectDenylist(root: string): ProjectDenylist {
 
   if (!fs.existsSync(projectsDir)) {
     warnings.push('memory/projects not found; denylist empty');
-    return { terms: [], projectsScanned: 0, warnings };
+    addDynamicTerms(terms, root);
+    return { terms: [...terms].sort(), projectsScanned: 0, warnings };
   }
 
   for (const entry of fs.readdirSync(projectsDir, { withFileTypes: true })) {
@@ -136,6 +161,8 @@ export function collectProjectDenylist(root: string): ProjectDenylist {
   }
 
   if (projectsScanned === 0) warnings.push('no project memory folders found (fresh clone); denylist empty');
+
+  addDynamicTerms(terms, root);
 
   return { terms: [...terms].sort(), projectsScanned, warnings };
 }

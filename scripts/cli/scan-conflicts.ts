@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  getHomeDir,
+  getOsHomeDir,
   getRootDir,
   loadLocalConfig,
   normalizePathForCompare,
@@ -286,7 +286,7 @@ export interface ScanConflictsOptions {
 
 export function scanConflicts(opts: ScanConflictsOptions = {}): ScanReport {
   const root = opts.root ? path.resolve(opts.root) : getRootDir(import.meta.url);
-  const home = opts.homeDir ? path.resolve(opts.homeDir) : getHomeDir();
+  const home = opts.homeDir ? path.resolve(opts.homeDir) : getOsHomeDir();
   const conflicts: Conflict[] = [];
   const checks: ScanReport['checks'] = [];
   const rawCache = new Map<string, string>();

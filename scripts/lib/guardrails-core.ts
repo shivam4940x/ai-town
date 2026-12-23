@@ -895,6 +895,23 @@ export function readHerdrTeamLines(rootDir: string): string[] {
   return out;
 }
 
+const ROLE_SKILLS: Record<string, string[]> = {
+  master: ['token-economy', 'town-auto', 'herdr-master', 'town-dispatch', 'multi-agent-fanout', 'graphify', 'self-learning', 'code-review', 'council', 'red-team', 'root-cause-analysis', 'asd-ste100'],
+  builder: ['token-economy', 'graphify', 'code-review', 'root-cause-analysis', 'asd-ste100', 'tdd'],
+  scout: ['token-economy', 'graphify', 'scout-quickstart', 'code-review', 'root-cause-analysis', 'asd-ste100'],
+  reviewer: ['token-economy', 'graphify', 'scout-quickstart', 'code-review', 'red-team', 'root-cause-analysis', 'asd-ste100'],
+  ops: ['token-economy', 'self-learning', 'graphify', 'town-dispatch', 'herdr-master', 'asd-ste100'],
+  'co-lead': ['token-economy', 'graphify', 'code-review', 'root-cause-analysis', 'asd-ste100', 'tdd'],
+};
+
+function skillsForRole(roleLabel: string): string[] {
+  const roles = roleLabel.split(/[\s,+]+/).map((r) => r.trim().toLowerCase()).filter(Boolean);
+  if (roles.length === 0) return ['token-economy', 'graphify', 'town-auto', 'herdr-master', 'self-learning'];
+  const out = new Set<string>(['token-economy']);
+  for (const r of roles) for (const s of (ROLE_SKILLS[r] ?? ['token-economy', 'graphify'])) out.add(s);
+  return [...out];
+}
+
 /** Build concise turn-0 boot checklist lines injected at session start across harnesses. */
 export function readTownBootLines(rootDir: string, role = ''): string[] {
   const roleLabel = String(role || 'unassigned').trim() || 'unassigned';
@@ -906,10 +923,13 @@ export function readTownBootLines(rootDir: string, role = ''): string[] {
           `Boot: follow town/BOOT.md. Role card: ${roles.map((r) => `town/roles/${r}.md`).join(', ')}, then town/MISTAKES.md. Rules: town/RULES.md.`,
         ]
       : [
-          `[ai-town boot] Role: unassigned | Ask user how to act (master|builder|scout|reviewer|ops|co-lead) or skip for normal unbound mode`,
+          `[ai-town boot] Role: unassigned | Ask how to act (master|builder|scout|reviewer|ops|co-lead) or skip for normal unbound mode.`,
           `Boot: if skipped, work normally without town bounds. If role chosen or dispatched, read town/BOOT.md, town/roles/<role>.md, town/MISTAKES.md. Always pass a role when using another harness.`,
         ];
-  const skills = readSkillCatalog(rootDir).map((entry) => entry.name);
+  const catalog = readSkillCatalog(rootDir).map((entry) => entry.name);
+  const allowed = new Set(skillsForRole(roleLabel));
+  const known = new Set(Object.values(ROLE_SKILLS).flat());
+  const skills = catalog.filter((name) => allowed.has(name) || !known.has(name));
   if (skills.length) lines.push(`Skills (load matches only, max 3; token-economy always): ${skills.join(', ')}`);
   lines.push(...readHerdrTeamLines(rootDir));
   const recent = readRecentTownLearnings(rootDir, 3);

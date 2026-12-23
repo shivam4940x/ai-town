@@ -55,6 +55,12 @@ function listStagedFiles(root: string): string[] {
   return res.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).map((s) => path.join(root, s));
 }
 
+function listTrackedFiles(root: string): string[] {
+  const res = spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' });
+  if (res.status !== 0) return [];
+  return res.stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).map((s) => path.join(root, s));
+}
+
 function stagedPatch(root: string): string {
   const res = spawnSync('git', ['diff', '--cached', '--unified=0', '--no-color'], {
     cwd: root,
@@ -80,7 +86,7 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function runLeakCheck(opts: { root?: string; staged?: boolean; files?: string[] } = {}): LeakCheckResult {
+export function runLeakCheck(opts: { root?: string; staged?: boolean; allTracked?: boolean; files?: string[] } = {}): LeakCheckResult {
   const root = opts.root ? path.resolve(opts.root) : getRootDir(import.meta.url);
   const deny = collectProjectDenylist(root);
   const warnings = [...deny.warnings];
@@ -90,6 +96,8 @@ export function runLeakCheck(opts: { root?: string; staged?: boolean; files?: st
     files = opts.files.map((f) => path.resolve(root, f)).filter((f) => shouldScanFile(root, f));
   } else if (opts.staged) {
     files = listStagedFiles(root).filter((f) => shouldScanFile(root, f));
+  } else if (opts.allTracked) {
+    files = listTrackedFiles(root).filter((f) => shouldScanFile(root, f));
   } else {
     files = [
       ...walkFiles(path.join(root, 'memory', 'town')),
@@ -163,11 +171,12 @@ export function runLeakCheck(opts: { root?: string; staged?: boolean; files?: st
 function main() {
   const argv = process.argv.slice(2);
   const staged = argv.includes('--staged');
+  const allTracked = argv.includes('--all-tracked');
   const json = argv.includes('--json');
   const rootArgIdx = argv.indexOf('--root');
   const root = rootArgIdx !== -1 && argv[rootArgIdx + 1] ? path.resolve(argv[rootArgIdx + 1]!) : getRootDir(import.meta.url);
   const files = argv.filter((a, i) => !a.startsWith('--') && (i === 0 || argv[i - 1] !== '--root'));
-  const result = runLeakCheck({ root, staged, files });
+  const result = runLeakCheck({ root, staged, allTracked, files });
 
   if (json) {
     console.log(JSON.stringify(result, null, 2));

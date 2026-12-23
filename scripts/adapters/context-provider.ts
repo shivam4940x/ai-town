@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   DEFAULT_INTEGRATIONS,
   DEFAULT_PERSONALIZATION,
+  getHomeDir,
   getRootDir,
   getUserPrefsDir,
   loadLocalConfig,
@@ -43,6 +44,10 @@ function resolvePrefsRoot(root: any, config: any, explicitUserPrefsDir: any) {
   }
   if (typeof config?.userPrefsDir === 'string' && config.userPrefsDir.trim()) {
     return resolveUserPath(config.userPrefsDir);
+  }
+  const homeDir = getHomeDir(root);
+  if (fs.existsSync(path.join(homeDir, 'profile.md')) || fs.existsSync(path.join(homeDir, 'config.json')) || fs.existsSync(path.join(homeDir, 'context'))) {
+    return homeDir;
   }
   return getUserPrefsDir(root);
 }

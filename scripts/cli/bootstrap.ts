@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import {
   applyMasterSelection,
@@ -10,6 +11,7 @@ import {
   DEFAULT_AGENTS,
   DEFAULT_PERSONALIZATION,
   findMasterAgents,
+  getHomeDir,
   getRootDir,
   getUserPrefsDir,
   isMasterRole,
@@ -99,6 +101,7 @@ function parseArgs(argv: any) {
     nonInteractive: boolean;
     dryRun: boolean;
     skipPreferences: boolean;
+    migrateHome: boolean;
   } = {
     projectsRoot: null,
     masters: [],
@@ -107,6 +110,7 @@ function parseArgs(argv: any) {
     nonInteractive: false,
     dryRun: false,
     skipPreferences: false,
+    migrateHome: false,
   };
 
   for (let i = 0; i < argv.length; i++) {
@@ -119,6 +123,8 @@ function parseArgs(argv: any) {
       opts.dryRun = true;
     } else if (arg === '--skip-preferences') {
       opts.skipPreferences = true;
+    } else if (arg === '--migrate-home') {
+      opts.migrateHome = true;
     } else if (arg.startsWith('--projects-root=')) {
       opts.projectsRoot = arg.slice('--projects-root='.length).trim();
     } else if (arg === '--projects-root' && i + 1 < argv.length) {
@@ -558,36 +564,93 @@ function ensureSkillsJunction(dryRun: boolean) {
   ensureDirJunction(path.join(ROOT, '.agents', 'skills'), path.join(ROOT, 'skills'), dryRun);
 }
 
+function copyFileNoClobber(src: string, dest: string, dryRun: boolean) {
+  if (!fs.existsSync(src) || !fs.statSync(src).isFile()) return;
+  if (fs.existsSync(dest)) {
+    console.log(`SKIP EXISTS: ${dest}`);
+    return;
+  }
+  if (dryRun) {
+    console.log(`[dry-run] WOULD COPY: ${src} -> ${dest}`);
+    return;
+  }
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(src, dest);
+  console.log(`COPIED: ${src} -> ${dest}`);
+}
+
+function copyDirNoClobber(src: string, dest: string, dryRun: boolean) {
+  if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) return;
+  fs.mkdirSync(dest, { recursive: true });
+  for (const ent of fs.readdirSync(src, { withFileTypes: true })) {
+    const s = path.join(src, ent.name);
+    const d = path.join(dest, ent.name);
+    if (ent.isDirectory()) copyDirNoClobber(s, d, dryRun);
+    else if (ent.isFile()) copyFileNoClobber(s, d, dryRun);
+  }
+}
+
+export function migrateHome(dryRun: boolean, root = ROOT, homeDir = getHomeDir(root)) {
+  console.log(`Migrating local state to ${homeDir}`);
+  if (!dryRun) fs.mkdirSync(homeDir, { recursive: true });
+
+  copyFileNoClobber(path.join(root, '.personal', 'local.config.json'), path.join(homeDir, 'config.json'), dryRun);
+  copyFileNoClobber(path.join(root, '.personal', 'profile.md'), path.join(homeDir, 'profile.md'), dryRun);
+  copyDirNoClobber(path.join(root, '.personal', 'context'), path.join(homeDir, 'context'), dryRun);
+  copyFileNoClobber(path.join(root, '.env'), path.join(homeDir, '.env'), dryRun);
+
+  copyDirNoClobber(path.join(root, 'memory', 'agent-memory-db'), path.join(homeDir, 'memory', 'db'), dryRun);
+  const projSrc = path.join(root, 'memory', 'projects');
+  if (fs.existsSync(projSrc) && fs.statSync(projSrc).isDirectory()) {
+    for (const ent of fs.readdirSync(projSrc, { withFileTypes: true })) {
+      if (!ent.isDirectory() || ent.name === '_example') continue;
+      copyDirNoClobber(path.join(projSrc, ent.name), path.join(homeDir, 'memory', 'projects', ent.name), dryRun);
+    }
+  }
+
+  copyDirNoClobber(path.join(root, 'work'), path.join(homeDir, 'work'), dryRun);
+  copyDirNoClobber(path.join(root, 'temp'), path.join(homeDir, 'temp'), dryRun);
+  copyDirNoClobber(path.join(root, 'evals', 'results'), path.join(homeDir, 'evals', 'results'), dryRun);
+  console.log(dryRun ? '[dry-run] migrate-home complete' : 'migrate-home complete (non-destructive; old paths kept)');
+}
+
 function runScript(scriptName: any) {
   const scriptPath = path.join(ROOT, 'scripts', scriptName);
   execFileSync(process.execPath, [scriptPath], { stdio: 'inherit', env: process.env });
 }
 
-const opts = parseArgs(process.argv.slice(2));
-ensureEnvFile(opts.dryRun);
-await ensureLocalConfig(opts);
-ensureRequiredDirs(opts.dryRun);
-ensurePreferenceTemplates(opts);
-ensureSkillsJunction(opts.dryRun);
-const conflictReport = scanConflicts({ root: ROOT });
-if (!conflictReport.ok) {
-  console.warn(`[bootstrap] Preflight conflicts detected (${conflictReport.conflicts.length}). Review before applying fixes:`);
-  for (const c of conflictReport.conflicts.slice(0, 10)) console.warn(`  - [${c.type}] ${c.message}`);
-  if (conflictReport.conflicts.length > 10) console.warn(`  - ... ${conflictReport.conflicts.length - 10} more`);
-  console.warn('[bootstrap] Continuing with sync-configs; resolve conflicts if sync fails or drift is unexpected.');
-}
-if (opts.dryRun) {
-  console.log('[dry-run] WOULD RUN: sync-configs.ts');
-  console.log('[dry-run] WOULD RUN: doctor.ts');
-} else {
-  let hadError = false;
-  for (const script of ['sync-configs.ts', 'doctor.ts']) {
-    try {
-      runScript(script);
-    } catch (err) {
-      hadError = true;
-      console.warn(`[bootstrap] WARNING: ${script} failed: ${err instanceof Error ? err.message : String(err)}`);
-    }
+const isCli = process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+if (isCli) {
+  const opts = parseArgs(process.argv.slice(2));
+  if (opts.migrateHome) {
+    migrateHome(opts.dryRun);
+    process.exit(0);
   }
-  if (hadError) process.exitCode = 1;
+  ensureEnvFile(opts.dryRun);
+  await ensureLocalConfig(opts);
+  ensureRequiredDirs(opts.dryRun);
+  ensurePreferenceTemplates(opts);
+  ensureSkillsJunction(opts.dryRun);
+  const conflictReport = scanConflicts({ root: ROOT });
+  if (!conflictReport.ok) {
+    console.warn(`[bootstrap] Preflight conflicts detected (${conflictReport.conflicts.length}). Review before applying fixes:`);
+    for (const c of conflictReport.conflicts.slice(0, 10)) console.warn(`  - [${c.type}] ${c.message}`);
+    if (conflictReport.conflicts.length > 10) console.warn(`  - ... ${conflictReport.conflicts.length - 10} more`);
+    console.warn('[bootstrap] Continuing with sync-configs; resolve conflicts if sync fails or drift is unexpected.');
+  }
+  if (opts.dryRun) {
+    console.log('[dry-run] WOULD RUN: sync-configs.ts');
+    console.log('[dry-run] WOULD RUN: doctor.ts');
+  } else {
+    let hadError = false;
+    for (const script of ['sync-configs.ts', 'doctor.ts']) {
+      try {
+        runScript(script);
+      } catch (err) {
+        hadError = true;
+        console.warn(`[bootstrap] WARNING: ${script} failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (hadError) process.exitCode = 1;
+  }
 }

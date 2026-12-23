@@ -613,6 +613,26 @@ function checkInstructionCaps(): Check {
   return { name: 'instruction caps', state: 'fail', detail: `${over.length} over cap: ${over.slice(0, 3).join('; ')}` };
 }
 
+/** Plugin skill SKILL.md size warnings (Wave 1: warn only, no fail). */
+function checkPluginSkillCaps(): Check {
+  const base = path.join(ROOT, 'plugins');
+  if (!fs.existsSync(base)) return { name: 'plugin skill caps', state: 'pass', detail: 'no plugins/ dir' };
+  const over: string[] = [];
+  const walk = (dir: string) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(abs);
+      else if (ent.isFile() && ent.name === 'SKILL.md' && abs.split(path.sep).includes('skills')) {
+        const bytes = fs.statSync(abs).size;
+        if (bytes > 8 * 1024) over.push(`${path.relative(ROOT, abs).replace(/\\/g, '/')} ${bytes}B>8192`);
+      }
+    }
+  };
+  walk(base);
+  if (over.length === 0) return { name: 'plugin skill caps', state: 'pass', detail: 'all plugin skills <= 8 KB' };
+  return { name: 'plugin skill caps', state: 'warn', detail: `${over.length} plugin skill(s) over 8 KB (warn only): ${over.slice(0, 3).join('; ')}` };
+}
+
 function checkTownLoopState(): Check {
   const tempDir = path.join(ROOT, 'temp');
   const corruptFiles = fs.existsSync(tempDir)
@@ -745,6 +765,7 @@ const setup: Record<string, Check> = {
   'town leaks': checkTownLeaks(declined),
   'rule duplicates': checkRuleDuplicates(declined),
   'instruction caps': checkInstructionCaps(),
+  'plugin skill caps': checkPluginSkillCaps(),
   'preflight conflicts': checkPreflightConflicts(declined, {
     syncResult: syncCheck.syncResult,
     strayDbs: memoryDbCheck.strayDbs,
