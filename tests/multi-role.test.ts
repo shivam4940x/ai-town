@@ -11,7 +11,6 @@ import {
 } from '../scripts/lib/common.js';
 import { checkToolExecuteBefore, isWorktreeRequired } from '../scripts/lib/guardrails-core.js';
 import { assertLearningRole } from '../scripts/lib/learning.js';
-import { applyKiloRole, applyOpenCodeRole } from '../scripts/cli/sync-configs.js';
 
 describe('multi-role helpers', () => {
   test('normalizeRoles handles string, array, comma-separated, dedupe, and invalid values', () => {
@@ -49,67 +48,6 @@ describe('multi-role helpers', () => {
   });
 });
 
-describe('multi-role sync-configs permission union', () => {
-  test('applyOpenCodeRole with master+scout keeps master grants and does not deny projects/**', () => {
-    const rootDir = path.resolve('C:/fake-ai-town');
-    const projectsDir = path.resolve('C:/fake-projects');
-    const cfg: any = {
-      permission: {
-        edit: {
-          '*': 'deny',
-          [path.join(projectsDir, '**')]: 'allow',
-          [path.join(rootDir, 'memory', '**')]: 'deny',
-        },
-        bash: { '*': 'ask' },
-      },
-    };
-
-    applyOpenCodeRole(cfg, ['master', 'scout'], rootDir, projectsDir);
-
-    expect(cfg.permission.edit[path.join(projectsDir, '**')]).toBe('allow');
-    expect(cfg.permission.edit[path.join(rootDir, '**')]).toBe('allow');
-    expect(cfg.permission.edit[path.join(projectsDir, '**', 'graphify-out', '**')]).toBe('allow');
-    expect(cfg.permission.bash['*']).toBe('allow');
-  });
-
-  test('applyKiloRole with master+scout preserves master edit and bash grants', () => {
-    const rootDir = path.resolve('C:/fake-ai-town');
-    const projectsDir = path.resolve('C:/fake-projects');
-    const cfg: any = { permission: { edit: {}, bash: {} } };
-
-    applyKiloRole(cfg, ['master', 'scout'], rootDir, projectsDir);
-
-    expect(cfg.permission.edit[path.join(rootDir, '**')]).toBe('allow');
-    expect(cfg.permission.edit[path.join(projectsDir, '**')]).toBe('allow');
-    expect(cfg.permission.edit[path.join(projectsDir, '**', 'graphify-out', '**')]).toBe('allow');
-    expect(cfg.permission.bash['*']).toBe('allow');
-  });
-
-  test('applyOpenCodeRole and applyKiloRole grant memory/ and skills/ edit access for ops role', () => {
-    const rootDir = path.resolve('C:/fake-ai-town');
-    const projectsDir = path.resolve('C:/fake-projects');
-    const ocCfg: any = {
-      permission: {
-        edit: {
-          '*': 'deny',
-          [path.join(projectsDir, '**')]: 'allow',
-          [path.join(rootDir, 'memory', '**')]: 'deny',
-        },
-      },
-    };
-    applyOpenCodeRole(ocCfg, 'ops', rootDir, projectsDir);
-    expect(ocCfg.permission.edit[path.join(rootDir, 'memory', '**')]).toBe('allow');
-    expect(ocCfg.permission.edit[path.join(rootDir, 'skills', '**')]).toBe('allow');
-
-    const kiloCfg: any = { permission: { edit: { '*': 'deny' }, bash: {} } };
-    applyKiloRole(kiloCfg, 'ops', rootDir, projectsDir);
-    expect(kiloCfg.permission.edit[path.join(rootDir, 'memory', '**')]).toBe('allow');
-    expect(kiloCfg.permission.edit[path.join(rootDir, 'skills', '**')]).toBe('allow');
-    const keys = Object.keys(kiloCfg.permission.edit);
-    expect(keys[keys.length - 1]).toBe('*');
-  });
-});
-
 describe('multi-role guardrails and learning', () => {
   test('isWorktreeRequired handles multi-role strings and arrays', () => {
     // Worktree isolation is opt-in since the guard removal; explicit env enables it.
@@ -120,7 +58,7 @@ describe('multi-role guardrails and learning', () => {
     expect(isWorktreeRequired('scout,builder', {})).toBe(false);
   });
 
-  test('memory write-gate allows multi-role values containing ops or master', () => {
+  test('memory write-gate allows master/ops and blocks builder/scout', () => {
     const rootDir = path.resolve('C:/fake-ai-town');
     const memoryTarget = path.join(rootDir, 'memory', 'town', 'LEARNINGS.md');
 
@@ -129,7 +67,7 @@ describe('multi-role guardrails and learning', () => {
         tool: 'write',
         args: { filePath: memoryTarget },
         rootDir,
-        role: ['builder', 'ops'],
+        role: 'ops',
       }),
     ).not.toThrow();
 
@@ -138,7 +76,7 @@ describe('multi-role guardrails and learning', () => {
         tool: 'write',
         args: { filePath: memoryTarget },
         rootDir,
-        role: 'builder,scout',
+        role: 'builder',
       }),
     ).toThrow(/Memory Write-Gate/);
   });

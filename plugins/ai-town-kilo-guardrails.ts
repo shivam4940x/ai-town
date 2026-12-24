@@ -6,7 +6,6 @@ import type * as GuardrailsCore from '../scripts/lib/guardrails-core.js';
 
 const DEFAULT_AI_TOWN_ROOT = '{{AI_TOWN_ROOT}}';
 const DEFAULT_USER_PREFS_DIR = '{{AI_TOWN_USER_DIR}}';
-const DEFAULT_KILO_ROLE = '{{KILO_ROLE}}';
 const CORE_RELATIVE = ['scripts', 'lib', 'guardrails-core.ts'];
 
 function untemplated(val: any) {
@@ -55,11 +54,6 @@ export const AiTownGuardrailsPlugin = async (ctx: any = {}) => {
     untemplated(DEFAULT_USER_PREFS_DIR) ||
     process.env.AI_TOWN_USER_DIR ||
     path.join(os.homedir(), '.ai-town');
-  const role = String(
-    process.env.AI_TOWN_ROLE || untemplated(DEFAULT_KILO_ROLE) || '',
-  )
-    .trim()
-    .toLowerCase();
 
   const state = {
     modifiedFiles: new Set<string>(),
@@ -67,10 +61,31 @@ export const AiTownGuardrailsPlugin = async (ctx: any = {}) => {
     rootDir,
   };
 
+  const sessionRole = (sessionId = '') =>
+    core.resolveSessionRole({ rootDir, env: process.env, sessionId });
   let bootInjected = false;
 
   return {
-    'experimental.chat.system.transform': async (_input: any = {}, output: any = {}) => {
+    'chat.message': async (input: any = {}, output: any = {}) => {
+      const sessionId = core.resolveSessionId(process.env, String(input.sessionID || '').trim());
+      if (!sessionId || !rootDir) return;
+      const text = Array.isArray(output.parts)
+        ? output.parts
+            .filter((p: any) => p?.type === 'text' && typeof p.text === 'string')
+            .map((p: any) => p.text)
+            .join('\n')
+        : '';
+      const directive = core.parseRoleDirective(text);
+      if (!directive) return;
+      core.writeSessionRole(rootDir, sessionId, directive.role, 'chat');
+      bootInjected = false;
+    },
+    'experimental.chat.system.transform': async (input: any = {}, output: any = {}) => {
+      const role = sessionRole(String(input.sessionID || '').trim());
+      if (!role) {
+        bootInjected = false;
+        return;
+      }
       if (bootInjected) return;
       const lines = readTownBootLines(rootDir, role);
       if (!lines.length) return;
@@ -87,10 +102,11 @@ export const AiTownGuardrailsPlugin = async (ctx: any = {}) => {
         homeDir: os.homedir(),
         rootDir,
         userPrefsDir,
-        role,
+        role: sessionRole(String(input.sessionID || '').trim()),
       });
     },
     'tool.execute.after': async (input: any = {}, output: any = {}) => {
+      if (!sessionRole(String(input.sessionID || '').trim())) return;
       applyToolExecuteAfter(
         {
           tool: input.tool,

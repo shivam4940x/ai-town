@@ -2,7 +2,6 @@ import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 
 const ROOT = "{{AI_TOWN_ROOT}}";
-const ROLE = "{{PI_ROLE}}";
 const GUARD = path.join(ROOT, 'scripts', 'cli', 'guard.ts');
 
 interface PiToolEvent {
@@ -25,7 +24,7 @@ export default function (pi: PiExtensionApi) {
       cwd: process.cwd(),
     });
 
-    const res = spawnSync('bun', [GUARD, 'pre-tool', '--root', ROOT, '--role', ROLE, '--format', 'pi'], {
+    const res = spawnSync('bun', [GUARD, 'pre-tool', '--root', ROOT, '--format', 'pi'], {
       input: payload,
       encoding: 'utf8',
       timeout: 10000,

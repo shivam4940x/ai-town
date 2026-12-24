@@ -14,6 +14,7 @@ import {
   readTownBootLines,
   readTownCompactionLines,
   redactSecrets,
+  resolveSessionRole,
 } from '../lib/guardrails-core.js';
 import { recordSpawnLedgerEntry } from '../lib/spawn-ledger.js';
 
@@ -125,7 +126,12 @@ export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecisi
       pane: opts.pane ?? env.HC_TERMINAL_ID,
       userPrefsDir:
         opts.userPrefsDir ?? env.AI_TOWN_USER_DIR ?? path.join(opts.homeDir ?? os.homedir(), '.ai-town'),
-      role: opts.role ?? env.AI_TOWN_ROLE ?? '',
+      role: resolveSessionRole({
+        rootDir: root,
+        env,
+        sessionId: opts.sessionId ?? '',
+        explicitRole: opts.role,
+      }),
       onWarn: (msg) => warnings.push(msg),
     });
     const taskId = String(opts.taskId ?? env.AI_TOWN_TASK_ID ?? '').trim();

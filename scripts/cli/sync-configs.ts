@@ -236,63 +236,6 @@ const addKiloExtraPaths = (cfg: any, paths: any) => {
   }
 };
 
-export const applyOpenCodeRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
-  const roles = parseRoles(role);
-  if (roles.length === 0 || !cfg.permission) return;
-  cfg.permission.edit ??= {};
-  cfg.permission.bash ??= {};
-  const hasMaster = roles.some((r) => isMasterRole(r));
-  const hasOps = roles.includes('ops');
-  const hasWriter = hasMaster || roles.includes('builder') || roles.includes('co-lead');
-  const hasScout = roles.includes('scout') || roles.includes('reviewer');
-
-  if (hasMaster || hasOps) {
-    delete cfg.permission.edit[path.join(rootDir, 'memory', '**')];
-  }
-  if (hasMaster) {
-    cfg.permission.edit[path.join(rootDir, '**')] = 'allow';
-    cfg.permission.bash['*'] = 'allow';
-  } else if (hasOps) {
-    cfg.permission.edit[path.join(rootDir, 'memory', '**')] = 'allow';
-    cfg.permission.edit[path.join(rootDir, 'skills', '**')] = 'allow';
-  }
-  if (hasScout) {
-    const projResource = path.join(projectsDir, '**');
-    if (!hasWriter) {
-      cfg.permission.edit[projResource] = 'deny';
-    }
-    cfg.permission.edit[path.join(projectsDir, '**', 'graphify-out', '**')] = 'allow';
-  }
-};
-
-export const applyKiloRole = (cfg: any, role: any, rootDir: any, projectsDir: any) => {
-  const roles = parseRoles(role);
-  if (roles.length === 0 || !cfg.permission) return;
-  if (roles.some((r) => isMasterRole(r))) {
-    cfg.permission.edit ??= {};
-    setKiloPermissionRule(cfg.permission.edit, path.join(rootDir, '**'), 'allow');
-    setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**'), 'allow');
-    cfg.permission.bash = { '*': 'allow' };
-  }
-  if (roles.includes('ops')) {
-    cfg.permission.edit ??= {};
-    setKiloPermissionRule(cfg.permission.edit, path.join(rootDir, 'memory', '**'), 'allow');
-    setKiloPermissionRule(cfg.permission.edit, path.join(rootDir, 'skills', '**'), 'allow');
-  }
-  if (roles.includes('builder') || roles.includes('co-lead')) {
-    cfg.permission.edit ??= {};
-    setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**'), 'allow');
-    cfg.permission.bash ??= {};
-    for (const cmd of ['pnpm *', 'node *', 'git *', 'bun *']) {
-      setKiloPermissionRule(cfg.permission.bash, cmd, 'allow');
-    }
-  }
-  if (roles.includes('scout') || roles.includes('reviewer')) {
-    cfg.permission.edit ??= {};
-    setKiloPermissionRule(cfg.permission.edit, path.join(projectsDir, '**', 'graphify-out', '**'), 'allow');
-  }
-};
-
 export function getRtkConfigTarget(home: string) {
   if (process.platform === 'win32') {
     return path.join(home, 'AppData', 'Roaming', 'rtk', 'config.toml');
@@ -306,24 +249,14 @@ export function getRtkConfigTarget(home: string) {
 function resolveTemplateCommand(
   roles: Record<string, any>,
   enabledAgents: string[],
-  targetRoles: string[],
+  _targetRoles: string[],
   preferredOrder: string[],
   cmdMap: Record<string, string>,
   fallbackCmd: string,
 ) {
   const active = new Set(enabledAgents.length ? enabledAgents : Object.keys(roles));
-  const want = new Set(targetRoles);
   for (const harness of preferredOrder) {
-    const harnessRoles = parseRoles(roles[harness]);
-    if (active.has(harness) && harnessRoles.some((r) => want.has(r)) && cmdMap[harness]) {
-      return cmdMap[harness];
-    }
-  }
-  for (const harness of preferredOrder) {
-    const harnessRoles = parseRoles(roles[harness]);
-    if (active.has(harness) && !isMasterRole(harnessRoles) && cmdMap[harness]) {
-      return cmdMap[harness];
-    }
+    if (active.has(harness) && cmdMap[harness]) return cmdMap[harness];
   }
   return fallbackCmd;
 }
@@ -476,13 +409,12 @@ export function buildAgentsRegistry(root: string, localCfg: any): string {
   let existing: any = null;
   try { base = JSON.parse(fs.readFileSync(basePath, 'utf8')); } catch {}
   try { existing = JSON.parse(fs.readFileSync(registryPath, 'utf8')); } catch {}
-  const roles = isPlainObject(localCfg?.roles) ? localCfg.roles : {};
   const agents: Record<string, any> = {};
   for (const [name, cfg] of Object.entries(base)) {
     const prev = existing?.agents?.[name];
     const passRate = { build: null, recon: null, review: null, ...(isPlainObject(prev?.pass_rate) ? prev.pass_rate : {}) };
     agents[name] = {
-      roles: normalizeRoles(roles[name]),
+      roles: [],
       tier: cfg.tier,
       strengths: cfg.strengths,
       tools: cfg.tools,
@@ -507,7 +439,7 @@ export function syncConfigs(opts: any = {}) {
   const error = opts.error ?? console.error;
 
   const localCfg = loadLocalConfig(root, { userPrefsDir: opts.userPrefsDir, dotEnv });
-  const { projectsRoot, extraAllowedPaths, roles } = localCfg;
+  const { projectsRoot, extraAllowedPaths } = localCfg;
 
   const vars = {
     AI_TOWN_ROOT: root,
@@ -515,9 +447,6 @@ export function syncConfigs(opts: any = {}) {
     HOME: home,
     PROJECTS_ROOT: projectsRoot,
     EXE_EXT: process.platform === 'win32' ? '.exe' : '',
-    CLINE_ROLE: parseRoles(roles.cline).join(','),
-    AGY_ROLE: parseRoles(roles.agy).join(','),
-    PI_ROLE: parseRoles(roles.pi).join(','),
   };
 
   let drifted = false;
@@ -643,7 +572,6 @@ export function syncConfigs(opts: any = {}) {
     }
   }
   addOpenCodeExtraPaths(openCodeCfg, extraAllowedPaths);
-  applyOpenCodeRole(openCodeCfg, roles.opencode, root, projectsRoot);
 
   kiloCfg.mcp = toMcpMap(canonicalMcp.mcpServers, 'environment');
   if (fs.existsSync(personalContextPath) && Array.isArray(kiloCfg.instructions)) {
@@ -652,27 +580,13 @@ export function syncConfigs(opts: any = {}) {
     }
   }
   addKiloExtraPaths(kiloCfg, extraAllowedPaths);
-  applyKiloRole(kiloCfg, roles.kilo, root, projectsRoot);
-
-  const normalizedPiRole = normalizeRoleValue(roles.pi);
-  if (normalizedPiRole) {
-    piCfg.role = normalizedPiRole;
-  }
-  const masterAgents = findMasterAgents(roles);
-  if (masterAgents.length > 0) {
-    piCfg.master = masterAgents[0];
-    if (masterAgents.length > 1) {
-      piCfg.masters = masterAgents;
-    }
-  }
+  delete piCfg.role;
+  delete piCfg.master;
+  delete piCfg.masters;
   // Apply merged permissions to pi and hermes configs
   applyPermissionsToConfig(piCfg, mergePermissions(basePermissions, piPermissions));
 
-  const hermesRole = parseRoles(roles.hermes).join(',');
   let hermesBaseRendered = renderTemplate(fs.readFileSync(hermesCfgPath, 'utf8'), vars).trimEnd();
-  if (hermesRole) {
-    hermesBaseRendered = hermesBaseRendered.replace(/--format hermes/g, `--format hermes --role "${hermesRole}"`);
-  }
   const hermesCfgRendered = `${hermesBaseRendered}\n${renderHermesMcpServers(canonicalMcp.mcpServers)}`;
 
   // Apply merged permissions to hermes config (for reference, Hermes uses guard.ts hooks)
@@ -710,7 +624,6 @@ export function syncConfigs(opts: any = {}) {
         .readFileSync(guardrailsSrc, 'utf8')
         .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
         .replace(/\{\{AI_TOWN_USER_DIR\}\}/g, escapeJsonValue(configuredUserPrefsDir))
-        .replace(/\{\{OPENCODE_ROLE\}\}/g, escapeJsonValue(parseRoles(roles.opencode).join(',')))
     : null;
   const guardrailsRendered =
     guardrailsSource === null
@@ -723,7 +636,6 @@ export function syncConfigs(opts: any = {}) {
         .readFileSync(kiloGuardrailsSrc, 'utf8')
         .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
         .replace(/\{\{AI_TOWN_USER_DIR\}\}/g, escapeJsonValue(configuredUserPrefsDir))
-        .replace(/\{\{KILO_ROLE\}\}/g, escapeJsonValue(parseRoles(roles.kilo).join(',')))
     : null;
   const kiloGuardrailsRendered =
     kiloGuardrailsSource === null
@@ -747,9 +659,7 @@ export function syncConfigs(opts: any = {}) {
   const piGuardRendered =
     piGuardSource === null
       ? null
-      : piGuardSource
-          .replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root))
-          .replace(/\{\{PI_ROLE\}\}/g, escapeJsonValue(parseRoles(roles.pi).join(',')));
+      : piGuardSource.replace(/\{\{AI_TOWN_ROOT\}\}/g, escapeJsonValue(root));
 
   const claudeDir = path.join(home, '.claude');
   const claudeSettingsPath = path.join(claudeDir, 'settings.json');
@@ -786,8 +696,7 @@ export function syncConfigs(opts: any = {}) {
     }
     if (!claudeMalformed) {
       const base = claudeSettingsExisted ? existing : seed;
-      const claudeRole = parseRoles(roles.claude).join(',');
-      const merged = mergeClaudeSettings(base, buildClaudeHooks(root, claudeRole ? { role: claudeRole } : undefined));
+      const merged = mergeClaudeSettings(base, buildClaudeHooks(root));
       claudeSettingsMerged = `${JSON.stringify(merged, null, 2)}\n`;
     }
   }

@@ -8,7 +8,7 @@ if ! command -v bun >/dev/null 2>&1; then
   exit 0
 fi
 
-out=$(bun "{{AI_TOWN_ROOT}}/scripts/cli/guard.ts" pre-tool --role "{{CLINE_ROLE}}" --format cline <<<"$payload" 2>/dev/null)
+out=$(bun "{{AI_TOWN_ROOT}}/scripts/cli/guard.ts" pre-tool --format cline <<<"$payload" 2>/dev/null)
 status=$?
 if [ "$status" -ne 0 ] || [ -z "$out" ]; then
   printf '{"cancel":true,"errorMessage":"ai-town guard failed to evaluate this tool call"}\n'

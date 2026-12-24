@@ -159,27 +159,24 @@ function parseArgs(argv: any) {
   return opts;
 }
 
-function ensureEnvFile(dryRun: boolean, masters: string[] = []) {
+function ensureEnvFile(dryRun: boolean) {
   const existing = parseEnvFile(ROOT);
   const currentVal = existing.values.AI_TOWN_ROOT;
   const rootChanged =
     !existing.exists ||
     !currentVal ||
     normalizePathForCompare(currentVal) !== normalizePathForCompare(ROOT);
-  const roleVal = masters.length ? masters[0] : existing.values.AI_TOWN_ROLE;
-  const roleChanged = !existing.values.AI_TOWN_ROLE || normalizePathForCompare(existing.values.AI_TOWN_ROLE) !== normalizePathForCompare(roleVal);
-  if (!existing.exists || rootChanged || roleChanged) {
+  if (!existing.exists || rootChanged) {
     if (dryRun) {
-      console.log(`[dry-run] WOULD ${existing.exists ? 'UPDATE' : 'CREATE'}: ${existing.envPath} (AI_TOWN_ROOT=${ROOT}, AI_TOWN_ROLE=${roleVal})`);
+      console.log(`[dry-run] WOULD ${existing.exists ? 'UPDATE' : 'CREATE'}: ${existing.envPath} (AI_TOWN_ROOT=${ROOT})`);
     } else {
-      const { envPath, created } = upsertEnvFile(ROOT, { AI_TOWN_ROOT: ROOT, ...(roleVal ? { AI_TOWN_ROLE: roleVal } : {}) });
-      console.log(`${created ? 'CREATED' : 'UPDATED'}: ${envPath} (AI_TOWN_ROOT=${ROOT}, AI_TOWN_ROLE=${roleVal})`);
+      const { envPath, created } = upsertEnvFile(ROOT, { AI_TOWN_ROOT: ROOT });
+      console.log(`${created ? 'CREATED' : 'UPDATED'}: ${envPath} (AI_TOWN_ROOT=${ROOT})`);
     }
   } else {
     console.log(`OK ENV: ${existing.envPath} (AI_TOWN_ROOT=${currentVal})`);
   }
   process.env.AI_TOWN_ROOT = ROOT;
-  if (roleVal) process.env.AI_TOWN_ROLE = roleVal;
 }
 
 function parseSelectionList(input: any, choices: any) {
@@ -289,16 +286,6 @@ async function runInteractiveWizard(currentCfg: any, forceConfigure: any) {
   try {
     console.log('\n=== AI Town Interactive Setup ===');
 
-    const alreadyConfigured = Object.keys(currentCfg.roles || {}).length > 0;
-    if (alreadyConfigured && !forceConfigure) {
-      const reconfig = (
-        await prompter.ask('Roles are already configured. Reconfigure? (y/N)', 'n')
-      ).toLowerCase();
-      if (reconfig !== 'y' && reconfig !== 'yes') {
-        return null;
-      }
-    }
-
     // 1. Paths
     const projectsRootRaw = await prompter.ask('Projects root folder', currentCfg.projectsRoot);
     const projectsRoot = resolveUserPath(projectsRootRaw);
@@ -341,46 +328,7 @@ async function runInteractiveWizard(currentCfg: any, forceConfigure: any) {
       }
     }
 
-    // 3. Pick Master harness(es)
-    const currentMasters = findMasterAgents(currentCfg.roles).filter((m) => enabled.includes(m));
-    const defaultMasters = currentMasters.length ? currentMasters : [enabled[0]];
-    let masters: string[] = [];
-    while (masters.length === 0) {
-      const rawMaster = (
-        await prompter.ask(
-          `Which harness(es) should be Master (${enabled.join('/')}, comma-separated)`,
-          defaultMasters.join(', '),
-        )
-      ).toLowerCase();
-      const picked = parseSelectionList(rawMaster, enabled);
-      if (picked.length > 0) {
-        masters = picked;
-      } else {
-        console.log(`  Choose one or more of your enabled harnesses: ${enabled.join(', ')}`);
-      }
-    }
-
-    const roles: Record<string, string | string[]> = {};
-    for (const master of masters) {
-      roles[master] = 'master';
-    }
-
-    // 4. Assign additional or worker roles to enabled harnesses
-    console.log(`\nAssign roles (${WORKER_ROLES.join(' / ')} / comma-separated / skip):`);
-    for (const harness of enabled) {
-      const isMaster = masters.includes(harness);
-      const existingNonMaster = parseRoles(currentCfg.roles[harness]).filter((r) => !isMasterRole(r));
-      const defaultRole = existingNonMaster.length ? existingNonMaster.join(', ') : 'skip';
-      const promptLabel = isMaster ? `  Additional role(s) for ${harness} (master)` : `  Role(s) for ${harness}`;
-      const chosen = (await prompter.ask(promptLabel, defaultRole)).toLowerCase();
-      const extraRoles = parseRoles(chosen).filter((r) => r !== 'skip' && r !== 'none' && r !== 'unassigned');
-      const combined = normalizeRoleValue(isMaster ? ['master', ...extraRoles] : extraRoles);
-      if (combined) {
-        roles[harness] = combined;
-      }
-    }
-
-    // 5. Personalizations
+    // 3. Personalizations
     console.log('\nPersonalizations:');
     const p = currentCfg.personalization;
     const ownerName = await prompter.ask('  Your name / handle (optional)', p.ownerName);
@@ -406,7 +354,6 @@ async function runInteractiveWizard(currentCfg: any, forceConfigure: any) {
     return {
       projectsRoot,
       extraAllowedPaths,
-      roles,
       personalization: {
         ownerName,
         defaultBranch,
@@ -453,7 +400,6 @@ async function ensureLocalConfig(opts: any) {
     const payload = {
       projectsRoot,
       extraAllowedPaths: [],
-      roles: assigned.roles,
       personalization: { ...DEFAULT_PERSONALIZATION },
       agents: assigned.agents,
     };
@@ -468,7 +414,6 @@ async function ensureLocalConfig(opts: any) {
   const raw = existing.raw && typeof existing.raw === 'object' ? existing.raw : {};
   const rawAgents = raw.agents && typeof raw.agents === 'object' ? raw.agents : {};
   const needsSchemaMigration =
-    raw.roles === undefined ||
     raw.personalization === undefined ||
     raw.agents === undefined ||
     rawAgents.supported === undefined ||
@@ -480,11 +425,11 @@ async function ensureLocalConfig(opts: any) {
       ? resolveUserPath(opts.projectsRoot)
       : existing.projectsRoot;
     const assigned = applyCliOverrides(existing.roles, existing.agents, opts);
+    const { roles: _legacyRoles, ...rest } = raw;
     const payload = {
-      ...raw,
+      ...rest,
       projectsRoot,
       extraAllowedPaths: existing.extraAllowedPaths,
-      roles: assigned.roles,
       personalization: existing.personalization,
       agents: assigned.agents,
     };
@@ -629,7 +574,7 @@ if (isCli) {
     migrateHome(opts.dryRun);
     process.exit(0);
   }
-  ensureEnvFile(opts.dryRun, opts.masters);
+  ensureEnvFile(opts.dryRun);
   await ensureLocalConfig(opts);
   ensureRequiredDirs(opts.dryRun);
   ensurePreferenceTemplates(opts);

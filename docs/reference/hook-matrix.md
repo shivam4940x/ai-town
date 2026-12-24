@@ -4,6 +4,8 @@ Status of active-task guardrail enforcement across supported AI Town harnesses (
 
 Hooks are an early warning; `task.ts close` (`git diff --name-only` vs `scope`) remains the authoritative diff gate. Shell-based writes (`sed`, redirects) and unhooked tools fall back to the diff gate.
 
+All enforcement below applies **only after the session gains a runtime role** (chat phrase or `bun scripts/cli/role.ts set <role>`). Roleless sessions bypass all town guardrails (`checkToolExecuteBefore` returns `{ allowed: true }`).
+
 ## Summary Matrix
 
 | Harness | Installed (`doctor`) | Hook Mechanism | 1. Scope write block | 2. G4 cross-project read | 3. `memory_store` tag block | 4. `memory_search` warn | 5. `graphify update` deny | Usage (`--auto-usage`) |

@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/cli/guard.ts\" pre-tool --role \"{{AGY_ROLE}}\" --format agy",
+            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/cli/guard.ts\" pre-tool --format agy",
             "timeout": 10
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/cli/guard.ts\" post-tool --role \"{{AGY_ROLE}}\" --format agy",
+            "command": "bun \"{{AI_TOWN_ROOT}}/scripts/cli/guard.ts\" post-tool --format agy",
             "timeout": 10
           }
         ]
