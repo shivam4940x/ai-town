@@ -48,7 +48,7 @@ Use for codebase recon, doc research, option comparison, incident fact gathering
 
 ### Dispatch rules (mandatory)
 
-- **Master:** fire-and-forget. `hc send` the brief, record the task id/pane, and continue. Never block the master turn on `hc wait` or a polling loop unless the result gates the next action.
+- **Master:** fire-and-forget. `hc send` the brief (with `task.ts` status), record the task id/pane, and continue or yield. Never block the master turn on `hc wait`, `--timeout`, or a polling loop.
 - **Task taker:** execute, write the report, then send exactly one callback: `hc send <master-pane> "DONE <id>-<role>"` or `hc send <master-pane> "ASSIST <id>-<role>: <blocker>"`. Mandatory; no callback means the task is not closed.
 - **Busy master/closure:** still send (Herdr queues it); if `hc send` fails, write the report, retry once, leave the path. Closed = report exists + callback sent/acknowledged, not master waiting.
 
@@ -72,11 +72,10 @@ Workers write `work/<id>/report.md` (see `town/templates/report.md`). Legacy v1 
 1. **Launch in background (`--bg`)** when spawning harness pane (add `--exclude-tools edit,write` for read-only scout if supported):
    ```sh
    hc run --bg --name <agent> --cwd <AI_TOWN_ROOT_or_project_repo> <agent>
-   hc wait <agent>
    ```
-2. **Dispatch brief** to live pane: `hc send <agent> "TASK <id> work/<id>/task.md"` (worker resolves master pane via `hc ls` / `$HC_TERMINAL_ID` and sends `DONE <id>-<role>`).
-3. **Collect results** without polling loops:
-   - Preferred: `hc wait <agent>` (or `hc wait --children any`) from Master pane — no callback needed. Then read `hc read --lines 60 <agent>` and `<AI_TOWN_ROOT>/temp/reports/<id>-<role>.md`.
+2. **Dispatch brief** to live pane: `hc send <agent> "TASK <id> work/<id>/task.md"` (worker runs `task.ts claim`, executes, runs `task.ts submit`, and sends `DONE <id>-<role>` or `ASSIST <id>-<role>: <blocker>`).
+3. **Collect passively** without `hc wait`, `--timeout`, or polling loops:
+   - Wait for `DONE`/`ASSIST` callback or `<hc>` child notification, then inspect `task.ts board` (status enum), `hc read --lines 60 <agent>`, and `work/<id>/report.md`.
 4. **Never nest `tmux` inside Herdr panes** so OSC status indicators (`idle`, `working`, `blocked`, `done`) stay visible.
 5. **Respect Guardrails & Personalizations:** Enforce Single-Writer Rule, Memory Write-Gate, user preferences in `.personal/local.config.json` (`personalization`).
 

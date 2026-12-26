@@ -132,7 +132,7 @@ if (subcommand === 'boot-tokens') {
   };
 
   addFile('AGENTS.md', path.join(ROOT, 'AGENTS.md'));
-  addFile('~/.claude/CLAUDE.md', path.join(os.homedir(), '.claude', 'CLAUDE.md'));
+  addFile('.claude/CLAUDE.md', path.join(ROOT, '.claude', 'CLAUDE.md'));
   addFile('town/BOOT.md', path.join(ROOT, 'town', 'BOOT.md'));
   for (const role of [...roleNames].sort()) {
     const lines = readTownBootLines(ROOT, role);
@@ -156,7 +156,7 @@ if (subcommand === 'boot-tokens') {
   const totalChars = rows.reduce((s, r) => s + r.chars, 0);
   const totalEstTokens = rows.reduce((s, r) => s + r.estTokens, 0);
 
-  const sharedLabels = new Set(['AGENTS.md', '~/.claude/CLAUDE.md', 'town/BOOT.md', 'town/MISTAKES.md', 'skills/token-economy/SKILL.md']);
+  const sharedLabels = new Set(['AGENTS.md', '.claude/CLAUDE.md', 'town/BOOT.md', 'town/MISTAKES.md', 'skills/token-economy/SKILL.md']);
   const sharedEstTokens = rows.filter((r) => sharedLabels.has(r.label)).reduce((s, r) => s + r.estTokens, 0);
   const perRole: Record<string, number> = {};
   for (const role of [...roleNames].sort()) {

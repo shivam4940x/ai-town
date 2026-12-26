@@ -45,7 +45,7 @@ When the user gives a task to the configured **`master`**, run end-to-end in aut
    hc send <worker> "Read <brief>, execute within your role, write report (with ## Verification) to <report>, record verification via bun scripts/cli/verify-task.ts --id <id> --record ..., and notify Master ($HC_TERMINAL_ID) via hc send with DONE or ASSIST."
    ```
    (Use `invoke_subagent` / `run_workflow` only for in-process Goldfish or read-only research when web/MCP is required and fanout rules allow.)
-5. Supervise with `hc wait --children any` (one wait per tool call; never sleep/poll). Run `bun scripts/cli/town-loop.ts reconcile` if a pane disappears or stalls.
+5. Dispatch fire-and-forget (never block on `hc wait` or `--timeout`). Track task lifecycle via `task.ts` status enum (`ready` → `claimed` → `submitted` → `verifying` → `closed|blocked`), `DONE`/`ASSIST` callbacks, and `<hc>` notifications. Run `bun scripts/cli/town-loop.ts reconcile` only if a pane disappears or stalls.
 
 ## Phase 3 — Problem-Loop & Assistance Protocol (`ASSIST`)
 

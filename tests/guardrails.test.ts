@@ -1111,11 +1111,14 @@ describe('W2 Claude PreCompact and fresh install', () => {
 
     syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
 
-    const pi = JSON.parse(fs.readFileSync(path.join(home, '.pi', 'agent', 'settings.json'), 'utf8'));
+    const pi = JSON.parse(fs.readFileSync(path.join(root, '.pi', 'settings.json'), 'utf8'));
     assert.ok(Array.isArray(pi.skills?.paths));
     assert.ok(pi.skills.paths.some((entry: string) => entry.endsWith('skills')));
     assert.equal(pi.role, 'scout');
     assert.ok(pi.permission);
+    const globalPi = JSON.parse(fs.readFileSync(path.join(home, '.pi', 'agent', 'settings.json'), 'utf8'));
+    assert.equal(globalPi.permission, undefined);
+    assert.equal(globalPi.instructions, undefined);
     assert.ok(fs.existsSync(path.join(getHerdrTemplatesDir(home), 'builder.md')));
   });
 
@@ -1187,7 +1190,8 @@ describe('W2 Claude PreCompact and fresh install', () => {
     const settings = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
     assert.ok(settings.hooks?.PreCompact, 'PreCompact hook present');
     assert.ok(settings.hooks?.PreToolUse, 'PreToolUse preserved');
-    assert.ok(fs.existsSync(path.join(home, '.claude', 'CLAUDE.md')), 'CLAUDE.md written');
+    assert.ok(fs.existsSync(path.join(root, '.claude', 'CLAUDE.md')), 'repo-local CLAUDE.md written');
+    assert.equal(fs.existsSync(path.join(home, '.claude', 'CLAUDE.md')), false, 'global CLAUDE.md not created');
   });
 
   it('syncConfigs preserves existing unrelated settings and hooks', () => {
@@ -1483,11 +1487,12 @@ describe('W2 Claude PreCompact and fresh install', () => {
     const res = syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
     assert.equal(res.ok, true);
 
-    const clineRule = path.join(home, '.cline', 'rules', 'ai-town.md');
+    const clineRule = path.join(root, '.cline', 'rules', 'ai-town.md');
     const clineHook = path.join(home, '.cline', 'hooks', 'PreToolUse');
     const agyHooks = path.join(home, '.gemini', 'config', 'hooks.json');
     const piExt = path.join(home, '.pi', 'agent', 'extensions', 'ai-town-guard.ts');
     assert.ok(fs.existsSync(clineRule));
+    assert.equal(fs.existsSync(path.join(home, '.cline', 'rules', 'ai-town.md')), false);
     assert.ok(fs.existsSync(clineHook));
     assert.ok(fs.existsSync(agyHooks));
     assert.ok(fs.existsSync(piExt));
@@ -1729,8 +1734,11 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
     const hermesConfig = fs.readFileSync(path.join(home, '.hermes', 'config.yaml'), 'utf8');
     assert.match(hermesConfig, /--format hermes --role "ops,scout"/);
 
-    const kiloCfg = JSON.parse(fs.readFileSync(path.join(home, '.config', 'kilo', 'kilo.jsonc'), 'utf8'));
+    const kiloCfg = JSON.parse(fs.readFileSync(path.join(root, 'kilo.jsonc'), 'utf8'));
     assert.ok(kiloCfg.instructions.includes(path.join(root, '.personal', 'context', 'personal-context.md')));
+    const globalKiloCfg = JSON.parse(fs.readFileSync(path.join(home, '.config', 'kilo', 'kilo.jsonc'), 'utf8'));
+    assert.equal(globalKiloCfg.instructions, undefined);
+    assert.ok(globalKiloCfg.mcp?.['agent-memory']);
   });
 
   it('normalizeMcpServersForPlatform unwraps cmd.exe /c on non-Windows and preserves it on Windows', () => {
@@ -2185,5 +2193,71 @@ describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () =
         assert.equal(allowedLegacy.exitCode, 0, allowedLegacy.reason);
       }
     }
+  });
+
+  it('short-circuits guard.ts and plugins outside AI_TOWN_ROOT when no town task is active', async () => {
+    const root = makeTempDir();
+    const outsideDir = makeTempDir();
+    const env: Record<string, string | undefined> = { ...process.env, AI_TOWN_ROOT: root };
+    delete env.AI_TOWN_ROLE;
+    delete env.AI_TOWN_TASK_ID;
+    delete env.HC_TERMINAL_ID;
+
+    // Even destructive git / secret paths pass through outside town when no town task is active
+    const pre = evaluatePreToolHook(
+      { tool_name: 'Bash', tool_input: { command: 'git reset --hard' }, cwd: outsideDir },
+      { rootDir: root, homeDir: root, userPrefsDir: root, role: 'builder', env },
+    );
+    assert.equal(pre.exitCode, 0);
+
+    const post = evaluatePostToolHook(
+      { tool_name: 'Write', tool_input: { file_path: path.join(outsideDir, 'a.ts') }, cwd: outsideDir },
+      { rootDir: root, env },
+    );
+    assert.equal(post.exitCode, 0);
+    assert.equal(fs.existsSync(path.join(root, 'temp', 'guard', 'touched-files.jsonl')), false);
+
+    const stop = evaluateStopHook(
+      { cwd: outsideDir },
+      { rootDir: root, env: { ...env, AI_TOWN_TASK_ID: '' } },
+    );
+    assert.equal(stop.exitCode, 0);
+
+    const bootOut = Bun.spawnSync({
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts'), 'boot', '--role', 'master'],
+      cwd: outsideDir,
+      stdin: Buffer.from(''),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env,
+    });
+    assert.equal(bootOut.exitCode, 0);
+    assert.equal(bootOut.stdout.toString(), '');
+
+    // CLI pre-tool without cwd in stdin JSON must still fall back to process.cwd() and allow outside town
+    const preNoCwd = Bun.spawnSync({
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts'), 'pre-tool', '--format', 'hermes', '--root', root],
+      cwd: outsideDir,
+      stdin: Buffer.from(JSON.stringify({ tool_name: 'Bash', args: { command: 'git reset --hard' } }), 'utf8'),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env,
+    });
+    assert.equal(preNoCwd.exitCode, 0);
+    assert.deepEqual(JSON.parse(preNoCwd.stdout.toString('utf8')), {});
+
+    const { hooks, ctx } = makeHookContext();
+    await setupGuardrails({ ...ctx, directory: outsideDir }, { rootDir: root, role: 'master', homeDir: root, userPrefsDir: root, env });
+    const event: { system: { type: string; text: string }[] } = { system: [] };
+    await hooks['session.created'](event);
+    assert.equal(event.system.length, 0);
+
+    // Active town task for HC_TERMINAL_ID still enforces guardrails even in outsideDir
+    const activeFix = makeActiveTaskFixture();
+    const activePre = evaluatePreToolHook(
+      { tool_name: 'Write', tool_input: { file_path: path.join(outsideDir, 'unscoped.ts') }, cwd: outsideDir },
+      { rootDir: activeFix.root, homeDir: activeFix.root, userPrefsDir: activeFix.root, role: 'builder', env: { HC_TERMINAL_ID: 't113' } },
+    );
+    assert.equal(activePre.exitCode, 2);
   });
 });

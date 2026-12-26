@@ -217,7 +217,7 @@ describe('USER_PREFS_DIR resolution & preferences loading', () => {
 });
 
 describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode projection)', () => {
-  it('appends CLAUDE.md markers, creates .ai-town.bak once, stays idempotent, and ignores outside edits in --check', () => {
+  it('syncs town CLAUDE.md and opencode.json repo-locally, strips legacy global markers, and keeps global MCPs', () => {
     const root = createFakeRepo();
     const homeDir = makeTempDir();
     const userDir = makeTempDir();
@@ -236,13 +236,19 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
     );
 
     const claudeDir = path.join(homeDir, '.claude');
-    const claudeMdPath = path.join(claudeDir, 'CLAUDE.md');
-    const openCodePath = path.join(homeDir, '.config', 'opencode', 'opencode.json');
+    const globalClaudeMdPath = path.join(claudeDir, 'CLAUDE.md');
+    const globalOpenCodePath = path.join(homeDir, '.config', 'opencode', 'opencode.json');
+    const repoClaudeMdPath = path.join(root, '.claude', 'CLAUDE.md');
+    const repoOpenCodePath = path.join(root, 'opencode.json');
     fs.mkdirSync(claudeDir, { recursive: true });
-    fs.mkdirSync(path.dirname(openCodePath), { recursive: true });
+    fs.mkdirSync(path.dirname(globalOpenCodePath), { recursive: true });
     fs.writeFileSync(path.join(claudeDir, 'settings.json'), '{}\n', 'utf8');
-    fs.writeFileSync(claudeMdPath, '# My Existing Claude Rules\nKeep me intact.\n', 'utf8');
-    fs.writeFileSync(openCodePath, '{"legacy": true}\n', 'utf8');
+    fs.writeFileSync(
+      globalClaudeMdPath,
+      `# My Existing Claude Rules\nKeep me intact.\n\n${MARKER_START}\nOld global town rules\n${MARKER_END}\n`,
+      'utf8',
+    );
+    fs.writeFileSync(globalOpenCodePath, '{"legacy": true}\n', 'utf8');
 
     const logs = [];
     const errs = [];
@@ -256,25 +262,32 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
     });
     assert.equal(first.ok, true);
 
-    // .ai-town.bak created with original contents
+    assert.equal(fs.readFileSync(`${globalOpenCodePath}.ai-town.bak`, 'utf8'), '{"legacy": true}\n');
+
+    // Global CLAUDE.md had legacy ai-town markers stripped while preserving user text
     assert.equal(
-      fs.readFileSync(`${claudeMdPath}.ai-town.bak`, 'utf8'),
+      fs.readFileSync(globalClaudeMdPath, 'utf8'),
       '# My Existing Claude Rules\nKeep me intact.\n',
     );
-    assert.equal(fs.readFileSync(`${openCodePath}.ai-town.bak`, 'utf8'), '{"legacy": true}\n');
 
-    // Original CLAUDE.md content preserved alongside marker block
-    const syncedClaude = fs.readFileSync(claudeMdPath, 'utf8');
-    assert.match(syncedClaude, /^# My Existing Claude Rules\nKeep me intact\./);
+    // Repo-local .claude/CLAUDE.md holds the marker-bounded town instructions
+    const syncedClaude = fs.readFileSync(repoClaudeMdPath, 'utf8');
     assert.ok(syncedClaude.includes(MARKER_START));
     assert.ok(syncedClaude.includes(MARKER_END));
 
-    // Projected personal context written and wired into OpenCode instructions
+    // Projected personal context wired into repo-local opencode.json, NOT global opencode.json
     const projectedPath = path.join(root, '.personal', 'context', 'personal-context.md');
     assert.equal(fs.existsSync(projectedPath), true);
     assert.match(fs.readFileSync(projectedPath, 'utf8'), /Ship cleanly/);
-    const syncedOpenCode = JSON.parse(fs.readFileSync(openCodePath, 'utf8'));
-    assert.ok(syncedOpenCode.instructions.includes(projectedPath));
+    const syncedRepoOpenCode = JSON.parse(fs.readFileSync(repoOpenCodePath, 'utf8'));
+    assert.ok(syncedRepoOpenCode.instructions.includes(projectedPath));
+    assert.ok(syncedRepoOpenCode.permission);
+
+    const syncedGlobalOpenCode = JSON.parse(fs.readFileSync(globalOpenCodePath, 'utf8'));
+    assert.ok(syncedGlobalOpenCode.mcp?.['agent-memory']);
+    assert.equal(syncedGlobalOpenCode.permission, undefined);
+    assert.equal(syncedGlobalOpenCode.skills, undefined);
+    assert.ok(!(syncedGlobalOpenCode.instructions ?? []).some((p: string) => p.includes(projectedPath)));
 
     // Idempotent second sync makes zero changes
     const second = syncConfigs({
@@ -287,9 +300,9 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
     });
     assert.equal(second.synced.length, 0);
 
-    // Editing CLAUDE.md outside markers passes --check and leaves .ai-town.bak untouched
-    const modifiedOutside = syncedClaude.replace('Keep me intact.', 'User edited outside markers.');
-    fs.writeFileSync(claudeMdPath, modifiedOutside, 'utf8');
+    // Editing repo-local CLAUDE.md outside markers passes --check
+    const withOutside = `# Custom Local Header\n\n${syncedClaude}`;
+    fs.writeFileSync(repoClaudeMdPath, withOutside, 'utf8');
     const checkAfterOutsideEdit = syncConfigs({
       root,
       homeDir,
@@ -301,7 +314,7 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
     assert.equal(checkAfterOutsideEdit.drifted, false);
 
     // Editing inside markers triggers DRIFT in --check
-    fs.writeFileSync(claudeMdPath, modifiedOutside.replace('Read and follow', 'Tampered:'), 'utf8');
+    fs.writeFileSync(repoClaudeMdPath, withOutside.replace('Read and follow', 'Tampered:'), 'utf8');
     const checkAfterInsideEdit = syncConfigs({
       root,
       homeDir,
@@ -311,7 +324,7 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
       error: () => {},
     });
     assert.equal(checkAfterInsideEdit.drifted, true);
-    assert.ok(checkAfterInsideEdit.driftedTargets.includes(claudeMdPath));
+    assert.ok(checkAfterInsideEdit.driftedTargets.includes(repoClaudeMdPath));
 
     // Re-syncing preserves outside user edit AND original .ai-town.bak
     syncConfigs({
@@ -322,12 +335,22 @@ describe('Non-destructive sync-configs.ts (markers, .ai-town.bak, OpenCode proje
       log: () => {},
       error: () => {},
     });
-    const repairedClaude = fs.readFileSync(claudeMdPath, 'utf8');
-    assert.match(repairedClaude, /User edited outside markers\./);
+    const repairedClaude = fs.readFileSync(repoClaudeMdPath, 'utf8');
+    assert.match(repairedClaude, /# Custom Local Header/);
     assert.equal(
-      fs.readFileSync(`${claudeMdPath}.ai-town.bak`, 'utf8'),
-      '# My Existing Claude Rules\nKeep me intact.\n',
+      fs.readFileSync(`${globalOpenCodePath}.ai-town.bak`, 'utf8'),
+      '{"legacy": true}\n',
     );
+
+    // CRLF global marker-only file (e.g. ~/.cline/rules/ai-town.md) is deleted cleanly on sync
+    const globalClineRule = path.join(homeDir, '.cline', 'rules', 'ai-town.md');
+    fs.mkdirSync(path.dirname(globalClineRule), { recursive: true });
+    fs.writeFileSync(globalClineRule, `${MARKER_START}\r\nCRLF town rules\r\n${MARKER_END}\r\n`, 'utf8');
+    const crlfGlobalClaude = `# Keep CRLF\r\n\r\n${MARKER_START}\r\nCRLF town\r\n${MARKER_END}\r\n`;
+    fs.writeFileSync(globalClaudeMdPath, crlfGlobalClaude, 'utf8');
+    syncConfigs({ root, homeDir, userPrefsDir: userDir, checkOnly: false, log: () => {}, error: () => {} });
+    assert.equal(fs.existsSync(globalClineRule), false);
+    assert.equal(fs.readFileSync(globalClaudeMdPath, 'utf8'), '# Keep CRLF\r\n');
   });
 });
 

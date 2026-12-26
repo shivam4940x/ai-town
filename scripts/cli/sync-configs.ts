@@ -132,6 +132,22 @@ export function mergeMarkerContent(existing: any, body: any) {
   return `${existing}${sep}${block}\n`;
 }
 
+/** Remove the marker-bounded ai-town block from an existing global file while keeping user text intact. */
+export function stripMarkerBlock(existing: any): string | null {
+  if (typeof existing !== 'string') return null;
+  const startIdx = existing.indexOf(MARKER_START);
+  if (startIdx < 0) return null;
+  const endIdx = existing.indexOf(MARKER_END, startIdx + MARKER_START.length);
+  if (endIdx < 0) return null;
+  const eol = existing.includes('\r\n') ? '\r\n' : '\n';
+  const before = existing.slice(0, startIdx).replace(/[\r\n]+$/, '');
+  const after = existing.slice(endIdx + MARKER_END.length).replace(/^[\r\n]+/, '');
+  if (!before && !after) return '';
+  if (!before) return `${after}${eol}`;
+  if (!after) return `${before}${eol}`;
+  return `${before}${eol}${eol}${after}${eol}`;
+}
+
 function ensureBackupOnce(targetPath: any) {
   const backupPath = `${targetPath}.ai-town.bak`;
   if (!fs.existsSync(backupPath)) {
@@ -588,7 +604,39 @@ export function syncConfigs(opts: any = {}) {
   const kiloCfg = readJsonTemplate(path.join(root, 'configs', 'kilo', 'kilo.jsonc'), vars);
   const piCfg = readJsonTemplate(path.join(root, 'configs', 'pi', 'settings.json'), vars);
 
-  // Merge permissions into each harness config
+  // Global configs stay free of ai-town instructions, skills, and permissions (global MCPs remain).
+  const rootNorm = normalizePathForCompare(path.resolve(root));
+  const isTownOwnedPath = (entry: unknown) => {
+    if (typeof entry !== 'string') return false;
+    const norm = normalizePathForCompare(entry);
+    return norm === rootNorm || norm.startsWith(`${rootNorm}/`) || norm.startsWith(`${rootNorm}\\`);
+  };
+  const globalOpenCodeCfg: Record<string, any> = {
+    ...(openCodeCfg.$schema ? { $schema: openCodeCfg.$schema } : {}),
+    ...(Array.isArray(openCodeCfg.instructions)
+      ? (() => {
+          const kept = openCodeCfg.instructions.filter((p: unknown) => !isTownOwnedPath(p));
+          return kept.length ? { instructions: kept } : {};
+        })()
+      : {}),
+    ...(openCodeCfg.snapshot !== undefined ? { snapshot: openCodeCfg.snapshot } : {}),
+    ...(openCodeCfg.compaction ? { compaction: openCodeCfg.compaction } : {}),
+    ...(Array.isArray(openCodeCfg.plugins) ? { plugins: openCodeCfg.plugins } : {}),
+  };
+  const globalKiloCfg: Record<string, any> = {
+    ...(kiloCfg.$schema ? { $schema: kiloCfg.$schema } : {}),
+    ...(Array.isArray(kiloCfg.plugin) ? { plugin: kiloCfg.plugin } : {}),
+    ...(kiloCfg.snapshot !== undefined ? { snapshot: kiloCfg.snapshot } : {}),
+    ...(kiloCfg.compaction ? { compaction: kiloCfg.compaction } : {}),
+  };
+  const globalPiCfg: Record<string, any> = {
+    ...(piCfg.lastChangelogVersion ? { lastChangelogVersion: piCfg.lastChangelogVersion } : {}),
+    ...(piCfg.defaultProvider ? { defaultProvider: piCfg.defaultProvider } : {}),
+    ...(piCfg.defaultModel ? { defaultModel: piCfg.defaultModel } : {}),
+    mcp: { config: path.join(home, '.pi', 'agent', 'mcp.json') },
+  };
+
+  // Merge town permissions into repo-local harness configs only
   applyPermissionsToConfig(openCodeCfg, mergePermissions(basePermissions, openCodePermissions));
   applyPermissionsToConfig(kiloCfg, mergePermissions(basePermissions, kiloPermissions));
   applyPermissionsToConfig(piCfg, mergePermissions(basePermissions, piPermissions));
@@ -635,8 +683,13 @@ export function syncConfigs(opts: any = {}) {
       // Ignore malformed existing config.
     }
   }
+  if (isPlainObject(openCodeCfg.provider)) {
+    globalOpenCodeCfg.provider = openCodeCfg.provider;
+  }
 
-  openCodeCfg.mcp = toMcpMap(canonicalMcp.mcpServers, 'environment');
+  const globalMcpMap = toMcpMap(canonicalMcp.mcpServers, 'environment');
+  globalOpenCodeCfg.mcp = globalMcpMap;
+  openCodeCfg.mcp = globalMcpMap;
   if (fs.existsSync(personalContextPath) && Array.isArray(openCodeCfg.instructions)) {
     if (!openCodeCfg.instructions.includes(personalContextPath)) {
       openCodeCfg.instructions.push(personalContextPath);
@@ -645,7 +698,8 @@ export function syncConfigs(opts: any = {}) {
   addOpenCodeExtraPaths(openCodeCfg, extraAllowedPaths);
   applyOpenCodeRole(openCodeCfg, roles.opencode, root, projectsRoot);
 
-  kiloCfg.mcp = toMcpMap(canonicalMcp.mcpServers, 'environment');
+  globalKiloCfg.mcp = globalMcpMap;
+  kiloCfg.mcp = globalMcpMap;
   if (fs.existsSync(personalContextPath) && Array.isArray(kiloCfg.instructions)) {
     if (!kiloCfg.instructions.includes(personalContextPath)) {
       kiloCfg.instructions.push(personalContextPath);
@@ -836,8 +890,12 @@ export function syncConfigs(opts: any = {}) {
   const syncTargets: SyncTarget[] = [
     {
       target: path.join(home, '.config', 'opencode', 'opencode.json'),
-      content: `${JSON.stringify(openCodeCfg, null, 2)}\n`,
+      content: `${JSON.stringify(globalOpenCodeCfg, null, 2)}\n`,
       backupOnce: true,
+    },
+    {
+      target: path.join(root, 'opencode.json'),
+      content: `${JSON.stringify(openCodeCfg, null, 2)}\n`,
     },
     ...(guardrailsRendered !== null
       ? [
@@ -850,8 +908,12 @@ export function syncConfigs(opts: any = {}) {
       : []),
     {
       target: path.join(home, '.config', 'kilo', 'kilo.jsonc'),
-      content: `${JSON.stringify(kiloCfg, null, 2)}\n`,
+      content: `${JSON.stringify(globalKiloCfg, null, 2)}\n`,
       backupOnce: true,
+    },
+    {
+      target: path.join(root, 'kilo.jsonc'),
+      content: `${JSON.stringify(kiloCfg, null, 2)}\n`,
     },
     ...(kiloGuardrailsRendered !== null
       ? [
@@ -865,12 +927,9 @@ export function syncConfigs(opts: any = {}) {
     ...(clineRulesRendered !== null
       ? [
           {
-            target: path.join(home, '.cline', 'rules', 'ai-town.md'),
+            target: path.join(root, '.cline', 'rules', 'ai-town.md'),
             content: clineRulesRendered,
-            guardDir: path.join(home, '.cline'),
-            label: 'Cline',
             markerBounded: true,
-            backupOnce: true,
             ensureDir: true,
           },
         ]
@@ -925,8 +984,13 @@ export function syncConfigs(opts: any = {}) {
       : []),
     {
       target: path.join(home, '.pi', 'agent', 'settings.json'),
-      content: `${JSON.stringify(piCfg, null, 2)}\n`,
+      content: `${JSON.stringify(globalPiCfg, null, 2)}\n`,
       backupOnce: true,
+    },
+    {
+      target: path.join(root, '.pi', 'settings.json'),
+      content: `${JSON.stringify(piCfg, null, 2)}\n`,
+      ensureDir: true,
     },
     {
       target: path.join(home, '.pi', 'agent', 'mcp.json'),
@@ -955,33 +1019,27 @@ export function syncConfigs(opts: any = {}) {
       backupOnce: true,
     },
     {
-      target: path.join(home, '.claude', 'CLAUDE.md'),
+      target: path.join(root, '.claude', 'CLAUDE.md'),
       content: claudeMdRendered,
-      guardDir: path.join(home, '.claude'),
-      label: 'Claude Code',
       markerBounded: true,
-      backupOnce: true,
+      ensureDir: true,
     },
     ...(kiroMdRendered !== null
       ? [
           {
-            target: path.join(home, '.kiro', 'steering', 'ai-town.md'),
+            target: path.join(root, '.kiro', 'steering', 'ai-town.md'),
             content: kiroMdRendered,
-            guardDir: path.join(home, '.kiro'),
-            label: 'Kiro',
-            backupOnce: true,
+            ensureDir: true,
           },
         ]
       : []),
     ...(agyMdRendered !== null
       ? [
           {
-            target: path.join(home, '.gemini', 'GEMINI.md'),
+            target: path.join(root, '.gemini', 'GEMINI.md'),
             content: agyMdRendered,
-            guardDir: path.join(home, '.gemini'),
-            label: 'Antigravity',
             markerBounded: true,
-            backupOnce: true,
+            ensureDir: true,
           },
         ]
       : []),
@@ -1088,6 +1146,47 @@ export function syncConfigs(opts: any = {}) {
 
     if (executable && !checkOnly && fs.existsSync(target)) {
       fs.chmodSync(target, 0o755);
+    }
+  }
+
+  // Strip legacy ai-town instruction blocks/files from global home directories so external sessions stay unbounded.
+  const globalInstructionCleanup: Array<{ target: string; mode: 'strip-markers' | 'remove-file' }> = [
+    { target: path.join(home, '.claude', 'CLAUDE.md'), mode: 'strip-markers' },
+    { target: path.join(home, '.gemini', 'GEMINI.md'), mode: 'strip-markers' },
+    { target: path.join(home, '.cline', 'rules', 'ai-town.md'), mode: 'strip-markers' },
+    { target: path.join(home, '.kiro', 'steering', 'ai-town.md'), mode: 'remove-file' },
+  ];
+  for (const item of globalInstructionCleanup) {
+    if (!fs.existsSync(item.target)) continue;
+    if (item.mode === 'remove-file') {
+      if (checkOnly) {
+        error(`DRIFT: ${item.target} (global ai-town instructions should be repo-local)`);
+        drifted = true;
+        driftedTargets.push(item.target);
+      } else {
+        fs.rmSync(item.target);
+        log(`REMOVED GLOBAL: ${item.target}`);
+        synced.push(item.target);
+      }
+      continue;
+    }
+    const existing = fs.readFileSync(item.target, 'utf8');
+    const stripped = stripMarkerBlock(existing);
+    if (stripped !== null) {
+      if (checkOnly) {
+        error(`DRIFT: ${item.target} (global ai-town markers should be repo-local)`);
+        drifted = true;
+        driftedTargets.push(item.target);
+      } else {
+        if (stripped === '' && item.target.endsWith('ai-town.md')) {
+          fs.rmSync(item.target);
+          log(`REMOVED GLOBAL: ${item.target}`);
+        } else {
+          atomicWriteText(item.target, stripped);
+          log(`CLEANED GLOBAL: ${item.target}`);
+        }
+        synced.push(item.target);
+      }
     }
   }
 

@@ -496,6 +496,8 @@ export interface ToolExecuteBeforeInput {
   rootDir?: string;
   userPrefsDir?: string;
   role?: any;
+  /** Optional working directory of the harness session. When provided and outside rootDir with no active town task, guardrails short-circuit as out-of-town. */
+  cwd?: string;
   /** Pane id (e.g. t113) used to resolve the active task from work/board.json. Defaults to env HC_TERMINAL_ID. */
   pane?: string;
   /** Optional pre-resolved active task. When absent it is resolved from work/board.json using pane. */
@@ -526,6 +528,35 @@ export function isWorktreeRequired(role: any, env: NodeJS.ProcessEnv = process.e
   return false;
 }
 
+/**
+ * Return true when the session is inside AI Town (cwd inside rootDir), running an
+ * active Herdr task (resolved from work/board.json or AI_TOWN_TASK_ID), or when
+ * cwd is omitted (legacy/direct API calls).
+ */
+export function isTownSessionContext({
+  cwd = '',
+  rootDir = '',
+  pane = '',
+  env = process.env,
+  currentTask = undefined,
+}: {
+  cwd?: string | undefined;
+  rootDir?: string | undefined;
+  pane?: string | undefined;
+  env?: NodeJS.ProcessEnv;
+  currentTask?: ActiveTask | null | undefined;
+} = {}): boolean {
+  const trimmedCwd = String(cwd || '').trim();
+  if (!trimmedCwd) return true;
+  if (String(env?.AI_TOWN_TASK_ID || '').trim()) return true;
+  const resolvedRoot = String(rootDir || '').trim();
+  if (resolvedRoot && isInsideDir(resolveRealPath(trimmedCwd), resolveRealPath(resolvedRoot))) {
+    return true;
+  }
+  const active = currentTask !== undefined ? currentTask : resolveCurrentTask(resolvedRoot, String(pane || '').trim());
+  return active !== null;
+}
+
 /** Enforce secret confinement, junction containment, destructive shell guard, Memory Write-Gate, and worktree check, plus active-task scope/memory/graphify rules. */
 export function checkToolExecuteBefore({
   tool,
@@ -535,6 +566,7 @@ export function checkToolExecuteBefore({
   rootDir = env.AI_TOWN_ROOT || '',
   userPrefsDir = env.AI_TOWN_USER_DIR || path.join(homeDir, '.ai-town'),
   role = env.AI_TOWN_ROLE || resolveRoleFromConfig(rootDir) || '',
+  cwd = '',
   pane = env.HC_TERMINAL_ID || '',
   currentTask: optCurrentTask = null,
   onWarn,
@@ -543,6 +575,9 @@ export function checkToolExecuteBefore({
   const normalizedRole = String(role || '').trim().toLowerCase();
   const paneId = String(pane || '').trim();
   const currentTask = optCurrentTask ?? resolveCurrentTask(rootDir, paneId);
+  if (!isTownSessionContext({ cwd, rootDir, pane: paneId, env, currentTask })) {
+    return { allowed: true };
+  }
 
   if (SHELL_TOOLS.has(toolName)) {
     checkShellCommand(args.command ?? args.cmd ?? '', {

@@ -32,6 +32,12 @@ local.config.json
 
 # Local tool state (machine-specific)
 .claude/
+.gemini/
+.cline/
+.kiro/
+.pi/
+opencode.json
+kilo.jsonc
 
 # Agent-specific/local skills live under .agents/ (gitignored).
 # Shared ai-town skills live under skills/ and are tracked.

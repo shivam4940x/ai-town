@@ -15,7 +15,7 @@ Before your first delegation in a session (and see `skills/town-auto/SKILL.md` f
 3. Check available role templates: `hc templates` (`scout`, `reviewer`, `builder`, `ops`, `graph-refresh`). If unsure about flags/subcommands, read `hc --skill`.
 4. Before risky fanout/dispatch, run `bun scripts/cli/scan-conflicts.ts --json` and allocate task IDs via `bun scripts/cli/town-loop.ts next-id`.
 
-Never guess terminal IDs, never fabricate harness availability, and never poll with `sleep` - always use `hc wait`.
+Never guess terminal IDs, never fabricate harness availability, and never poll or block on `hc wait` / `--timeout` — dispatch fire-and-forget via `task.ts` + `hc run --bg` / `hc send`, and rely on `DONE`/`ASSIST` callbacks and reactive `<hc>` notifications.
 
 ## 1. Delegate vs. Do Directly
 
@@ -50,9 +50,10 @@ Pick the cheapest/fastest harness that fits the task. Check `hc templates` first
 
 ### Spawn a background worker
 ```bash
+bun scripts/cli/task.ts new ... && bun scripts/cli/task.ts ready <id>
 hc run --bg --name <short-name> --cwd <path> <template-or-cmd> "<brief>"
-hc wait <short-name>
-hc read --lines 60 <short-name>
+# Fire-and-forget: end turn or continue other work. Worker calls task.ts claim/submit and hc send <master> "DONE <id>-<role>" (or ASSIST).
+hc read --lines 60 <short-name>   # after callback or <hc> exit notification
 ```
 
 ### Dispatch a brief
@@ -60,7 +61,7 @@ Write brief to `work/<id>/task.md` (see `town/templates/task.md`), report to `wo
 ```bash
 hc send <agent> "Read work/<id>/task.md, execute within role boundaries, write report to work/<id>/report.md"
 ```
-Prefer `hc wait`/callback-free collection; do not poll loops. If wait returns null but pane has output, read directly.
+Collect passively via `DONE`/`ASSIST` callbacks (`hc send <master> ...`), `task.ts board` status enum (`draft|ready|claimed|submitted|verifying|closed|blocked`), and `<hc>` notifications; never block on `hc wait` or polling loops.
 
 ### Cleanup
 Kill/rm temporary agents/panes and restore layout. Do not leave orphan workers.

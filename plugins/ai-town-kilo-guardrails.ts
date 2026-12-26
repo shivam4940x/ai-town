@@ -36,6 +36,7 @@ export const resolveRealPath = core.resolveRealPath;
 export const isSecretTargetPath = core.isSecretTargetPath;
 export const detectGitCheckoutKind = core.detectGitCheckoutKind;
 export const checkToolExecuteBefore = core.checkToolExecuteBefore;
+export const isTownSessionContext = core.isTownSessionContext;
 export const redactSecrets = core.redactSecrets;
 export const applyToolExecuteAfter = core.applyToolExecuteAfter;
 export const readTownBootLines = core.readTownBootLines;
@@ -45,6 +46,7 @@ export const readTownBootLines = core.readTownBootLines;
  * Shares all policy with OpenCode and Claude Code via `scripts/lib/guardrails-core.ts`.
  */
 export const AiTownGuardrailsPlugin = async (ctx: any = {}) => {
+  const sessionDir = String(ctx.location?.directory ?? ctx.directory ?? ctx.project?.path ?? '').trim();
   const rootDir =
     untemplated(DEFAULT_AI_TOWN_ROOT) ||
     process.env.AI_TOWN_ROOT ||
@@ -68,10 +70,17 @@ export const AiTownGuardrailsPlugin = async (ctx: any = {}) => {
   };
 
   let bootInjected = false;
+  const inTown = () =>
+    isTownSessionContext({
+      cwd: sessionDir,
+      rootDir,
+      pane: process.env.HC_TERMINAL_ID,
+      env: process.env,
+    });
 
   return {
     'experimental.chat.system.transform': async (_input: any = {}, output: any = {}) => {
-      if (bootInjected) return;
+      if (bootInjected || !inTown()) return;
       const lines = readTownBootLines(rootDir, role);
       if (!lines.length) return;
       if (!output || typeof output !== 'object') return;
@@ -86,11 +95,13 @@ export const AiTownGuardrailsPlugin = async (ctx: any = {}) => {
         env: process.env,
         homeDir: os.homedir(),
         rootDir,
+        cwd: sessionDir,
         userPrefsDir,
         role,
       });
     },
     'tool.execute.after': async (input: any = {}, output: any = {}) => {
+      if (!inTown()) return;
       applyToolExecuteAfter(
         {
           tool: input.tool,

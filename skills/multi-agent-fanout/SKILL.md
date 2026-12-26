@@ -24,5 +24,5 @@ Because parallel agents multiply token consumption:
    - Reserve primary `invoke_subagent` (e.g., `research`, `egm-*`) for tasks requiring native MCP/web access or isolated in-process Goldfish critique.
 2. **Split cleanly without overlap:** Give each worker a disjoint scope, exact output path (`temp/reports/<id>-<role>.md`), literal Master pane ID (`$HC_TERMINAL_ID`), and the **2-Strike Loop-Breaker (`ASSIST`)**.
 3. **Parallel writes require separate `git worktree`s** (Single-Writer Rule).
-4. **Wait efficiently:** Use `hc wait --children any` / reactive subagent notifications—never poll in a loop.
+4. **Fire-and-forget (no `hc wait`):** Dispatch via `task.ts` (`ready`) + `hc run --bg` / `hc send`, then continue or yield for reactive `<hc>` notifications and `DONE`/`ASSIST` callbacks—never block on `hc wait`, `--timeout`, or polling loops.
 5. **Synthesize & clean up:** Dedupe claims into one concise digest/proposal, kill and remove temporary `hc` panes (`hc kill <t>; hc rm <t>`), and persist only durable verified learnings.

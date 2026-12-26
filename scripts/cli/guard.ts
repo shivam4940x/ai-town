@@ -11,6 +11,7 @@ import {
   containsSecrets,
   extractToolPaths,
   FILE_WRITE_TOOLS,
+  isTownSessionContext,
   readTownBootLines,
   readTownCompactionLines,
   redactSecrets,
@@ -114,6 +115,10 @@ export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecisi
   const tool = mapHookToolName(toolName);
   const root = resolveRoot(opts, cwd);
   const env = opts.env ?? process.env;
+  const pane = opts.pane ?? env.HC_TERMINAL_ID;
+  if (!isTownSessionContext({ cwd, rootDir: root, pane, env })) {
+    return { exitCode: 0 };
+  }
   const warnings: string[] = [];
   try {
     checkToolExecuteBefore({
@@ -122,7 +127,8 @@ export function evaluatePreToolHook(input: any = {}, opts: any = {}): HookDecisi
       env,
       homeDir: opts.homeDir ?? os.homedir(),
       rootDir: root,
-      pane: opts.pane ?? env.HC_TERMINAL_ID,
+      cwd,
+      pane,
       userPrefsDir:
         opts.userPrefsDir ?? env.AI_TOWN_USER_DIR ?? path.join(opts.homeDir ?? os.homedir(), '.ai-town'),
       role: opts.role ?? env.AI_TOWN_ROLE ?? '',
@@ -173,6 +179,10 @@ export function evaluatePostToolHook(input: any = {}, opts: any = {}): PostToolD
   const { toolName, toolInput, cwd, sessionId } = readHookInput(input);
   const tool = mapHookToolName(toolName);
   const root = resolveRoot(opts, cwd);
+  const env = opts.env ?? process.env;
+  if (!isTownSessionContext({ cwd, rootDir: root, pane: opts.pane ?? env.HC_TERMINAL_ID, env })) {
+    return { exitCode: 0, secretFound: false, touchedFiles: [], redactedText: '' };
+  }
   const rawResult = stringifyHookResult(input.tool_response ?? input.toolResponse ?? input.result ?? '');
   const secretFound = containsSecrets(rawResult);
   const touchedFiles = FILE_WRITE_TOOLS.has(tool)
@@ -268,7 +278,11 @@ function verificationFailure(artifact: any): string {
 export function evaluateStopHook(input: any = {}, opts: any = {}): StopDecision {
   const { cwd } = readHookInput(input);
   const root = resolveRoot(opts, cwd);
-  const rawTaskId = String(opts.taskId ?? process.env.AI_TOWN_TASK_ID ?? '').trim();
+  const env = opts.env ?? process.env;
+  if (!opts.taskId && !isTownSessionContext({ cwd, rootDir: root, pane: opts.pane ?? env.HC_TERMINAL_ID, env })) {
+    return { exitCode: 0 };
+  }
+  const rawTaskId = String(opts.taskId ?? env.AI_TOWN_TASK_ID ?? '').trim();
   if (!rawTaskId) return { exitCode: 0 };
   if (rawTaskId.includes('..') || /[\\/]/.test(rawTaskId)) {
     return {
@@ -414,7 +428,10 @@ if (isCliEntry()) {
     cliOpts.role = process.env.AI_TOWN_ROLE;
   }
   const hookFormat = cliOpts.format ?? 'claude';
-  const input = process.stdin.isTTY ? {} : parseHookJson(await readStdin());
+  const rawInput = process.stdin.isTTY ? {} : parseHookJson(await readStdin());
+  const parsedHook = readHookInput(rawInput);
+  const effectiveCliCwd = parsedHook.cwd || process.cwd();
+  const input = parsedHook.cwd ? rawInput : { ...rawInput, cwd: effectiveCliCwd };
 
   if (subcommand === 'pre-tool') {
     const decision = evaluatePreToolHook(input, cliOpts);
@@ -466,7 +483,11 @@ if (isCliEntry()) {
 
   if (subcommand === 'boot') {
     const { cwd } = readHookInput(input);
-    const root = resolveRoot(cliOpts, cwd);
+    const effectiveCwd = cwd || process.cwd();
+    const root = resolveRoot(cliOpts, effectiveCwd);
+    if (!isTownSessionContext({ cwd: effectiveCwd, rootDir: root, pane: process.env.HC_TERMINAL_ID, env: process.env })) {
+      process.exit(0);
+    }
     const lines = readTownBootLines(root, cliOpts.role ?? '');
     process.stdout.write(lines.join('\n') + (lines.length ? '\n' : ''));
     process.exit(0);
@@ -474,7 +495,11 @@ if (isCliEntry()) {
 
   if (subcommand === 'pre-compact') {
     const { cwd } = readHookInput(input);
-    const root = resolveRoot(cliOpts, cwd);
+    const effectiveCwd = cwd || process.cwd();
+    const root = resolveRoot(cliOpts, effectiveCwd);
+    if (!isTownSessionContext({ cwd: effectiveCwd, rootDir: root, pane: process.env.HC_TERMINAL_ID, env: process.env })) {
+      process.exit(0);
+    }
     const lines = readTownCompactionLines(root);
     process.stdout.write(lines.join('\n') + (lines.length ? '\n' : ''));
     process.exit(0);
@@ -492,6 +517,9 @@ if (isCliEntry()) {
     }
     const { cwd, sessionId } = readHookInput(input);
     const root = resolveRoot(cliOpts, cwd);
+    if (!isTownSessionContext({ cwd, rootDir: root, pane: process.env.HC_TERMINAL_ID, env: process.env })) {
+      process.exit(0);
+    }
     // Interrupted-turn memory gate: skip persist nudge on interrupted or errored turns —
     // partial output is not durable truth (borrowed from Hermes run_agent.py:928 pattern).
     const isInterrupted = input.interrupted === true || input.stop_reason === 'error';

@@ -83,6 +83,7 @@ export const redactSecrets = core.redactSecrets;
 export const containsSecrets = core.containsSecrets;
 export const extractToolPaths = core.extractToolPaths;
 export const isWorktreeRequired = core.isWorktreeRequired;
+export const isTownSessionContext = core.isTownSessionContext;
 export const applyToolExecuteAfter = core.applyToolExecuteAfter;
 export const applyCompactionContext = core.applyCompactionContext;
 export const readTownBootLines = core.readTownBootLines;
@@ -93,12 +94,14 @@ interface GuardrailSettings {
   rootDir: string;
   userPrefsDir: string;
   role: string;
+  cwd: string;
 }
 
 /** Resolve guardrail settings from explicit options, environment, and plugin context. */
 function resolveGuardrailOptions(ctx: any = {}, opts: any = {}): GuardrailSettings {
   const homeDir = opts.homeDir ?? os.homedir();
   const env = opts.env ?? process.env;
+  const cwd = String(opts.cwd ?? ctx.location?.directory ?? ctx.directory ?? ctx.project?.path ?? '').trim();
   const rootDir =
     opts.rootDir ??
     (untemplated(DEFAULT_AI_TOWN_ROOT) || env.AI_TOWN_ROOT || ctx.location?.directory || ctx.directory || '');
@@ -106,7 +109,7 @@ function resolveGuardrailOptions(ctx: any = {}, opts: any = {}): GuardrailSettin
     opts.userPrefsDir ??
     (untemplated(DEFAULT_USER_PREFS_DIR) || env.AI_TOWN_USER_DIR || path.join(homeDir, '.ai-town'));
   const role = opts.role ?? env.AI_TOWN_ROLE ?? resolveRoleFromConfig(rootDir) ?? untemplated(DEFAULT_OPENCODE_ROLE);
-  return { env, homeDir, rootDir, userPrefsDir, role: String(role || '').trim().toLowerCase() };
+  return { env, homeDir, rootDir, userPrefsDir, role: String(role || '').trim().toLowerCase(), cwd };
 }
 
 /** Register guardrails on an OpenCode v2 plugin context. */
@@ -117,6 +120,13 @@ export async function setupGuardrails(ctx: any = {}, opts: any = {}) {
     taskBriefs: new Set<string>(),
     rootDir: settings.rootDir,
   };
+  const inTown = () =>
+    isTownSessionContext({
+      cwd: settings.cwd,
+      rootDir: settings.rootDir,
+      pane: settings.env.HC_TERMINAL_ID,
+      env: settings.env,
+    });
 
   await ctx.tool.hook('execute.before', async (event: any = {}) => {
     checkToolExecuteBefore({
@@ -127,10 +137,12 @@ export async function setupGuardrails(ctx: any = {}, opts: any = {}) {
   });
 
   await ctx.tool.hook('execute.after', async (event: any = {}) => {
+    if (!inTown()) return;
     applyToolExecuteAfter(event, state);
   });
 
   await ctx.session.hook('created', async (event: any = {}) => {
+    if (!inTown()) return event;
     const lines = readTownBootLines(settings.rootDir, settings.role);
     if (!lines.length) return event;
     if (!Array.isArray(event.system)) event.system = [];
@@ -139,6 +151,7 @@ export async function setupGuardrails(ctx: any = {}, opts: any = {}) {
   });
 
   await ctx.session.hook('compaction', async (event: any = {}) => {
+    if (!inTown()) return;
     applyCompactionContext(event, state);
   });
 }
