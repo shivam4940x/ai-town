@@ -167,7 +167,10 @@ function ensureEnvFile(dryRun: boolean, masters: string[] = []) {
     !currentVal ||
     normalizePathForCompare(currentVal) !== normalizePathForCompare(ROOT);
   const roleVal = masters.length ? masters[0] : existing.values.AI_TOWN_ROLE;
-  const roleChanged = !existing.values.AI_TOWN_ROLE || normalizePathForCompare(existing.values.AI_TOWN_ROLE) !== normalizePathForCompare(roleVal);
+  const roleChanged = roleVal
+    ? !existing.values.AI_TOWN_ROLE ||
+      normalizePathForCompare(existing.values.AI_TOWN_ROLE) !== normalizePathForCompare(roleVal)
+    : false;
   if (!existing.exists || rootChanged || roleChanged) {
     if (dryRun) {
       console.log(`[dry-run] WOULD ${existing.exists ? 'UPDATE' : 'CREATE'}: ${existing.envPath} (AI_TOWN_ROOT=${ROOT}, AI_TOWN_ROLE=${roleVal})`);

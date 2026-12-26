@@ -182,8 +182,8 @@ export function parseFrontmatter<T extends Record<string, unknown> = Record<stri
         if (listItem) {
           mode = 'list';
           const itemRaw = listItem[1] ?? '';
-          // support list of objects: "- cmd: foo" / "  exit: 0"
-          const itemKv = itemRaw.match(/^([A-Za-z0-9_-]+)\s*:\s*(.*)$/);
+          // support list of objects: "- cmd: foo" / "  exit: 0" (require whitespace or EOL after ':' so Windows paths like D:/foo stay strings)
+          const itemKv = itemRaw.match(/^([A-Za-z0-9_-]+)\s*:(?:\s+(.*)|$)/);
           if (itemKv) {
             const itemObj: Record<string, unknown> = { [itemKv[1]!]: parseScalar(itemKv[2] ?? '') };
             // consume following indented properties of same list item
@@ -801,20 +801,22 @@ export function normalizeRepoPath(file: string): string {
   return file.replace(/\\/g, '/').replace(/^\.\//, '').trim();
 }
 
-export function globToRegex(glob: string): RegExp {
+export function globToRegex(glob: string, flags = ''): RegExp {
   let re = '';
   for (let i = 0; i < glob.length; i++) {
     const ch = glob[i]!;
     if (ch === '*') {
       if (glob[i + 1] === '*') { re += '.*'; i++; }
       else { re += '[^/]*'; }
+    } else if (ch === '?') {
+      re += '[^/]';
     } else if ('.+^()|{}[]\\'.includes(ch)) {
       re += '\\' + ch;
     } else {
       re += ch;
     }
   }
-  return new RegExp(`^${re}$`);
+  return new RegExp(`^${re}$`, flags);
 }
 
 /** Extract planned file paths/globs from plan.md `## Files` (or `## Files / Scope`). */

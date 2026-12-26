@@ -648,7 +648,7 @@ export function resolveCurrentTask(rootDir: string, paneId: string): ActiveTask 
     if (state !== 'claimed' && state !== 'in_progress') continue;
     if (!ownerMatchesPane(String(row?.owner ?? ''), paneId)) continue;
     const id = String(row?.id ?? '');
-    let scope = Array.isArray(row?.scope) ? row.scope.map((glob) => String(glob)) : [];
+    let scope = Array.isArray(row?.scope) ? row.scope.map((glob) => normalizeScopeEntry(glob)) : [];
     let repo = typeof row?.repo === 'string' ? row.repo : '';
     let worktree = typeof row?.worktree === 'string' ? row.worktree : '';
     const taskMdPath = id ? path.join(rootDir, 'work', id, 'task.md') : '';
@@ -656,7 +656,7 @@ export function resolveCurrentTask(rootDir: string, paneId: string): ActiveTask 
       try {
         const fm = readMarkdownDoc(taskMdPath).frontmatter;
         if (scope.length === 0 && Array.isArray(fm?.scope)) {
-          scope = fm.scope.map((glob) => String(glob));
+          scope = fm.scope.map((glob) => normalizeScopeEntry(glob));
         }
         if (!repo && typeof fm?.repo === 'string') {
           repo = fm.repo;
@@ -695,7 +695,7 @@ function readBoardJson(rootDir: string): ActiveTask[] {
         id: row.id,
         project: String(row.project ?? ''),
         kind: String(row.kind ?? ''),
-        scope: Array.isArray(row.scope) ? row.scope.map((glob) => String(glob)) : [],
+        scope: Array.isArray(row.scope) ? row.scope.map((glob) => normalizeScopeEntry(glob)) : [],
         state: String(row.state ?? ''),
         owner: String(row.owner ?? ''),
         ...(typeof row.repo === 'string' && row.repo ? { repo: row.repo } : {}),
@@ -717,6 +717,21 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function normalizeScopeEntry(entry: unknown): string {
+  if (typeof entry === 'string') return entry;
+  if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+    const keys = Object.keys(entry as Record<string, unknown>);
+    if (keys.length === 1) {
+      const cleanKey = keys[0]!.replace(/^["']|["']$/g, '');
+      const val = (entry as Record<string, unknown>)[keys[0]!];
+      if (/^[A-Za-z]$/.test(cleanKey) && typeof val === 'string' && (val.startsWith('/') || val.startsWith('\\'))) {
+        return `${cleanKey}:${val}`;
+      }
+    }
+  }
+  return String(entry);
+}
+
 function resolveTaskDirs(rootDir: string, currentTask: ActiveTask): { work: string; temp: string } {
   return {
     work: path.resolve(rootDir, 'work', currentTask.id),
@@ -732,15 +747,26 @@ function checkScopeWriteBlock(resolved: string | null, rawPath: string, rootDir:
   const inAllowed = allowed.some((base) => isInsideDir(resolved, base));
   if (inAllowed) return null;
 
+  const resolvedReal = resolveRealPath(resolved);
+  const resolvedNorm = normalizeRepoPath(resolvedReal);
   const baseCandidates = [currentTask.worktree, currentTask.repo, rootDir].filter(
     (v): v is string => typeof v === 'string' && v.trim().length > 0,
   );
   const matchedBase = baseCandidates.find((base) => isInsideDir(resolved, base));
-  let inScope = false;
-  if (matchedBase) {
-    const rel = normalizeRepoPath(path.relative(resolveRealPath(matchedBase), resolveRealPath(resolved)));
-    inScope = currentTask.scope.some((glob) => globToRegex(normalizeRepoPath(glob)).test(rel));
-  }
+  const rel = matchedBase ? normalizeRepoPath(path.relative(resolveRealPath(matchedBase), resolvedReal)) : null;
+
+  const regexFlags = process.platform === 'win32' ? 'i' : '';
+  const inScope = currentTask.scope.some((rawGlob) => {
+    const glob = normalizeScopeEntry(rawGlob).trim();
+    if (!glob) return false;
+    if (path.isAbsolute(glob) || /^[A-Za-z]:[\\/]/.test(glob)) {
+      if (/[*?]/.test(glob)) {
+        return globToRegex(normalizeRepoPath(glob), regexFlags).test(resolvedNorm);
+      }
+      return isInsideDir(resolvedReal, glob);
+    }
+    return rel !== null && globToRegex(normalizeRepoPath(glob), regexFlags).test(rel);
+  });
   if (inScope) return null;
   const { work, temp } = resolveTaskDirs(rootDir, currentTask);
   return `Blocked by ai-town guardrails: write outside task scope ${JSON.stringify(currentTask.scope)} ("${rawPath}"). Allowed: ${work}/, ${temp}/, or any scope glob.`;

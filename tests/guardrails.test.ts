@@ -1646,8 +1646,10 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
     });
     const guardPath = path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts');
 
+    const cleanEnv = { ...process.env, AI_TOWN_ROLE: '' };
     const blocked = Bun.spawnSync([process.execPath, guardPath, 'pre-tool', '--format', 'hermes', '--role', 'builder', '--root', root], {
       stdin: Buffer.from(payload),
+      env: cleanEnv,
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -1670,6 +1672,7 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
 
     const allowed = Bun.spawnSync([process.execPath, guardPath, 'pre-tool', '--format', 'hermes', '--role', 'ops', '--root', root], {
       stdin: Buffer.from(payload),
+      env: cleanEnv,
       stdout: 'pipe',
       stderr: 'pipe',
     });
@@ -2121,5 +2124,66 @@ describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () =
       hooks.PreToolUse?.[0]?.matcher,
       '^(Bash|Write|Edit|MultiEdit|Read|Grep|Glob|mcp__agent-memory__.*)$',
     );
+  });
+
+  it('checkScopeWriteBlock handles absolute paths, case-insensitive win32 globs, ? wildcards, and legacy drive-object entries', () => {
+    const absDir = makeTempDir();
+    const targetDir = path.join(absDir, 'apps', 'api');
+    fs.mkdirSync(targetDir, { recursive: true });
+    const targetFile = path.join(targetDir, 'a.ts');
+    const otherFile = path.join(absDir, 'other', 'b.ts');
+
+    const { root } = makeActiveTaskFixture();
+    const boardPath1 = path.join(root, 'work', 'board.json');
+    const board1 = JSON.parse(fs.readFileSync(boardPath1, 'utf8'));
+    board1[0].scope = [targetDir, 'apps/web/src/?.ts'];
+    fs.writeFileSync(boardPath1, JSON.stringify(board1), 'utf8');
+    const allowedAbs = evaluatePreToolHook(
+      { tool_name: 'Write', tool_input: { file_path: targetFile }, cwd: root },
+      { rootDir: root, homeDir: root, userPrefsDir: root, role: 'builder', env: { HC_TERMINAL_ID: 't113' } },
+    );
+    assert.equal(allowedAbs.exitCode, 0, allowedAbs.reason);
+
+    const allowedQ = evaluatePreToolHook(
+      { tool_name: 'Write', tool_input: { file_path: path.join(root, 'apps', 'web', 'src', 'x.ts') }, cwd: root },
+      { rootDir: root, homeDir: root, userPrefsDir: root, role: 'builder', env: { HC_TERMINAL_ID: 't113' } },
+    );
+    assert.equal(allowedQ.exitCode, 0, allowedQ.reason);
+
+    const deniedOther = evaluatePreToolHook(
+      { tool_name: 'Write', tool_input: { file_path: otherFile }, cwd: root },
+      { rootDir: root, homeDir: root, userPrefsDir: root, role: 'builder', env: { HC_TERMINAL_ID: 't113' } },
+    );
+    assert.equal(deniedOther.exitCode, 2);
+
+    if (process.platform === 'win32') {
+      const lowerGlob = `${absDir.toLowerCase().replace(/\\/g, '/')}/apps/**`;
+      const fixWin = makeActiveTaskFixture();
+      const boardPathWin = path.join(fixWin.root, 'work', 'board.json');
+      const boardWin = JSON.parse(fs.readFileSync(boardPathWin, 'utf8'));
+      boardWin[0].scope = [lowerGlob];
+      fs.writeFileSync(boardPathWin, JSON.stringify(boardWin), 'utf8');
+      const allowedCase = evaluatePreToolHook(
+        { tool_name: 'Write', tool_input: { file_path: targetFile }, cwd: fixWin.root },
+        { rootDir: fixWin.root, homeDir: fixWin.root, userPrefsDir: fixWin.root, role: 'builder', env: { HC_TERMINAL_ID: 't113' } },
+      );
+      assert.equal(allowedCase.exitCode, 0, allowedCase.reason);
+
+      // Legacy corrupted YAML object {"\"D\"": "/..."} in board.json
+      const m = targetDir.match(/^([A-Za-z]):(.*)$/);
+      if (m) {
+        const corrupted = { [`"${m[1]}"`]: m[2]!.replace(/\\/g, '/') };
+        const fixLegacy = makeActiveTaskFixture();
+        const boardPath = path.join(fixLegacy.root, 'work', 'board.json');
+        const board = JSON.parse(fs.readFileSync(boardPath, 'utf8'));
+        board[0].scope = [corrupted];
+        fs.writeFileSync(boardPath, JSON.stringify(board), 'utf8');
+        const allowedLegacy = evaluatePreToolHook(
+          { tool_name: 'Write', tool_input: { file_path: targetFile }, cwd: fixLegacy.root },
+          { rootDir: fixLegacy.root, homeDir: fixLegacy.root, userPrefsDir: fixLegacy.root, role: 'builder', env: { HC_TERMINAL_ID: 't113' } },
+        );
+        assert.equal(allowedLegacy.exitCode, 0, allowedLegacy.reason);
+      }
+    }
   });
 });

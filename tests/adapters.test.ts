@@ -95,9 +95,15 @@ describe('loadLocalConfig backward compatibility & integrations schema', () => {
 
 describe('ContextProvider (self-contained fallback)', () => {
   it('reads native personal and _example project context', () => {
+    const tempRoot = makeTempDir();
+    fs.cpSync(
+      path.join(REPO_ROOT, 'memory', 'projects', '_example'),
+      path.join(tempRoot, 'memory', 'projects', '_example'),
+      { recursive: true },
+    );
     const emptyUserDir = makeTempDir();
     const provider = createContextProvider({
-      root: REPO_ROOT,
+      root: tempRoot,
       userPrefsDir: emptyUserDir,
       config: {
         personalization: {

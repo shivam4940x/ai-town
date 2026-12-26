@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { buildCallbackMessage, deliverCallback, isFailureCode, readFacts } from '../scripts/lib/task-model.js';
+import { buildCallbackMessage, deliverCallback, isFailureCode, parseFrontmatter, readFacts } from '../scripts/lib/task-model.js';
 
 function mkRoot(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'town-task-'));
@@ -83,6 +83,29 @@ describe('task.ts new / id allocation', () => {
     expect(entry.to).toBe('draft');
     expect(entry.by).toBe('task-cli');
     expect(typeof entry.ts).toBe('string');
+  });
+
+  test('parseFrontmatter preserves Windows drive paths in scope as strings and keeps list-of-objects', () => {
+    const raw = [
+      '---',
+      'id: T-261226-99',
+      'scope:',
+      '  - D:/Projects/soul/backend/apps/api/src/modules/support',
+      '  - C:\\work\\repo\\src\\**',
+      '  - "D:/quoted/path/**"',
+      'checks:',
+      '  - cmd: bun test',
+      '    exit: 0',
+      '---',
+      '',
+    ].join('\n');
+    const fm = parseFrontmatter<{ scope: unknown[]; checks: unknown[] }>(raw);
+    expect(fm.scope).toEqual([
+      'D:/Projects/soul/backend/apps/api/src/modules/support',
+      'C:\\work\\repo\\src\\**',
+      'D:/quoted/path/**',
+    ]);
+    expect(fm.checks).toEqual([{ cmd: 'bun test', exit: 0 }]);
   });
 
   test('increments within same date when work/ already has id', () => {
