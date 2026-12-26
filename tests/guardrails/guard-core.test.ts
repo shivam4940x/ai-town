@@ -1,0 +1,926 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterAll, describe, it } from 'bun:test';
+import { pathToFileURL } from 'node:url';
+import guardrailsPlugin, {
+  applyCompactionContext,
+  applyToolExecuteAfter,
+  checkToolExecuteBefore,
+  detectGitCheckoutKind,
+  redactSecrets,
+  resolveRealPath,
+  setupGuardrails,
+} from '../../plugins/ai-town-guardrails.js';
+import { getRootDir } from '../../scripts/lib/common.js';
+import {
+  ensureHermesSkillsJunction,
+  getHerdrTemplatesDir,
+  normalizeMcpServersForPlatform,
+  syncConfigs,
+} from '../../scripts/cli/sync-configs.js';
+import { buildClaudeHooks, isAiTownGuardHook, mergeClaudeSettings } from '../../scripts/lib/harness-hooks.js';
+import {
+  evaluatePostToolHook,
+  evaluatePreToolHook,
+  evaluateStopHook,
+  mapHookToolName,
+  parseGuardCliArgs,
+} from '../../scripts/cli/guard.js';
+import { readTownBootLines, resolveCurrentTask } from '../../scripts/lib/guardrails-core.js';
+import { AiTownGuardrailsPlugin } from '../../plugins/ai-town-kilo-guardrails.js';
+import { makeHookContext, makeTempDir, REPO_ROOT, tempDirs } from './_helpers.js';
+
+describe('OpenCode guardrail plugin rules', () => {
+  const homeDir = 'C:\\Users\\tester';
+  const rootDir = 'C:\\Users\\tester\\ai-town';
+  const userPrefsDir = 'C:\\Users\\tester\\.ai-town';
+
+  it('exports an OpenCode v2 plugin definition', () => {
+    assert.equal(typeof guardrailsPlugin, 'object');
+    assert.equal(guardrailsPlugin.id, 'ai-town.guardrails');
+    assert.equal(guardrailsPlugin.setup, setupGuardrails);
+  });
+
+  it('blocks .env, ~/.ssh, and private keys while allowing .env.example', () => {
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'read', args: { filePath: `${rootDir}\\.env` }, homeDir, rootDir, userPrefsDir }),
+      /\.env secret file/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'write', args: { filePath: `${rootDir}\\.env.local` }, homeDir, rootDir, userPrefsDir }),
+      /\.env secret file/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'cat .env' }, homeDir, rootDir, userPrefsDir }),
+      /\.env files/,
+    );
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'read', args: { filePath: `${rootDir}\\.env.example` }, homeDir, rootDir, userPrefsDir }),
+    );
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'bash', args: { command: 'Get-Content .env.example' }, homeDir, rootDir, userPrefsDir }),
+    );
+
+    for (const secretPath of [
+      '~/.ssh/config',
+      `${homeDir}\\.ssh\\known_hosts`,
+      `${rootDir}\\certs\\server.pem`,
+      `${rootDir}\\api.key`,
+      `${homeDir}\\id_rsa`,
+      `${homeDir}\\id_ed25519`,
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'read', args: { filePath: secretPath }, homeDir, rootDir, userPrefsDir }),
+        /prohibited/,
+      );
+    }
+
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'type ~/.ssh/id_ed25519' }, homeDir, rootDir, userPrefsDir }),
+      /prohibited/,
+    );
+  });
+
+  it('blocks writes to .personal/preferences/ and legacy user dirs while allowing reads', () => {
+    const prefFile = `${userPrefsDir}\\preferences\\TELOS.md`;
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'read', args: { filePath: prefFile }, homeDir, rootDir, userPrefsDir }),
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'edit', args: { filePath: prefFile }, homeDir, rootDir, userPrefsDir }),
+      /read-only preferences/,
+    );
+  });
+
+  it('blocks shell writes to legacy and .personal preference directories', () => {
+    for (const cmd of [
+      'Set-Content C:\\Users\\tester\\.ai-town\\preferences\\TELOS.md "x"',
+      'Set-Content C:\\Users\\tester\\ai-town\\.personal\\preferences\\TELOS.md "x"',
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command: cmd }, homeDir, rootDir, userPrefsDir }),
+        /writes to personal preferences directory are prohibited/,
+      );
+    }
+  });
+
+  it('enforces Memory Write-Gate for builder/scout vs master/ops', () => {
+    const memTarget = `${rootDir}\\memory\\projects\\demo\\notes.md`;
+
+    for (const role of ['builder', 'scout']) {
+      assert.throws(
+        () =>
+          checkToolExecuteBefore({
+            tool: 'write',
+            args: { filePath: memTarget },
+            homeDir,
+            rootDir,
+            userPrefsDir,
+            role,
+          }),
+        /Memory Write-Gate/,
+      );
+    }
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'read',
+        args: { filePath: memTarget },
+        homeDir,
+        rootDir,
+        userPrefsDir,
+        role: 'builder',
+      }),
+    );
+
+    for (const role of ['master', 'ops']) {
+      assert.doesNotThrow(() =>
+        checkToolExecuteBefore({
+          tool: 'write',
+          args: { filePath: memTarget },
+          homeDir,
+          rootDir,
+          userPrefsDir,
+          role,
+        }),
+      );
+    }
+  });
+
+
+  it('enforces Memory Write-Gate for town memory', () => {
+    const townTarget = `${rootDir}\\memory\\town\\LEARNINGS.md`;
+    for (const role of ['builder', 'scout']) {
+      assert.throws(
+        () =>
+          checkToolExecuteBefore({
+            tool: 'write',
+            args: { filePath: townTarget },
+            homeDir,
+            rootDir,
+            userPrefsDir,
+            role,
+          }),
+        /Memory Write-Gate/,
+      );
+    }
+    for (const role of ['master', 'ops']) {
+      assert.doesNotThrow(() =>
+        checkToolExecuteBefore({
+          tool: 'write',
+          args: { filePath: townTarget },
+          homeDir,
+          rootDir,
+          userPrefsDir,
+          role,
+        }),
+      );
+    }
+    assert.throws(
+      () =>
+        checkToolExecuteBefore({
+          tool: 'bash',
+          args: { command: `Set-Content ${townTarget} "x"` },
+          homeDir,
+          rootDir,
+          userPrefsDir,
+          role: 'builder',
+        }),
+      /Memory Write-Gate/,
+    );
+  });
+
+  it('enforces Memory Write-Gate for agent-memory-db and fallback path args', () => {
+    const dbTarget = `${rootDir}\\memory\\agent-memory-db\\data.lance`;
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'write', args: { destination: dbTarget }, homeDir, rootDir, userPrefsDir, role: 'builder' }),
+      /agent-memory-db/,
+    );
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'write', args: { destination: dbTarget }, homeDir, rootDir, userPrefsDir, role: 'master' }),
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'write', args: { filepath: `${rootDir}\\memory\\projects\\demo\\notes.md` }, homeDir, rootDir, userPrefsDir, role: 'builder' }),
+      /Memory Write-Gate/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'write', args: { destination: `${rootDir}\\.env` }, homeDir, rootDir, userPrefsDir, role: 'master' }),
+      /\.env secret file/,
+    );
+  });
+
+  it('redacts secret patterns in the v2 execute.after result', () => {
+    const fakeSk = ['sk', 'proj', 'abc123def456ghi789jkl012'].join('-');
+    const fakeGh = ['ghp', '1234567890abcdefghij1234567890ab'].join('_');
+    const fakeAwsId = ['AKIA', 'IOSFODNN7EXAMPLE'].join('');
+    const fakeAwsSecret = ['wJalrXUtnFEMI', 'K7MDENG', 'bPxRfiCYEXAMPLEKEY'].join('/');
+    const fakeGoogle = ['AIza', 'SyDummyKeyValue1234567890abcd'].join('');
+    const raw = [
+      ['-----BEGIN RSA PRIVATE KEY-----', 'MIIEowIBAAKCAQEAtest', '-----END RSA PRIVATE KEY-----'].join('\n'),
+      'Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.abcdef123456',
+      `OPENAI=${fakeSk}`,
+      `GH=${fakeGh}`,
+      `GOOGLE=${fakeGoogle}`,
+      `AWS_ID=${fakeAwsId}`,
+      `aws_secret_access_key=${fakeAwsSecret}`,
+    ].join('\n');
+
+    const cleaned = redactSecrets(raw);
+    assert.doesNotMatch(cleaned, /BEGIN RSA PRIVATE KEY/);
+    assert.doesNotMatch(cleaned, /eyJhbGciOiJIUzI1NiJ9/);
+    assert.ok(!cleaned.includes(fakeSk));
+    assert.ok(!cleaned.includes(fakeGh));
+    assert.ok(!cleaned.includes(fakeGoogle));
+    assert.ok(!cleaned.includes(fakeAwsId));
+    assert.ok(!cleaned.includes(fakeAwsSecret));
+    assert.match(cleaned, /\[REDACTED\]/);
+
+    const event = {
+      tool: 'shell',
+      status: 'completed',
+      input: { command: 'echo ok' },
+      result: {
+        content: `token=${fakeGh}`,
+        output: `token=${fakeSk}`,
+      },
+    };
+    applyToolExecuteAfter(event);
+    assert.equal(event.result.content, 'token=[REDACTED]');
+    assert.equal(event.result.output, 'token=[REDACTED]');
+  });
+
+  it('tracks modified files and temp/tasks briefs across v2 hooks for compaction recovery', async () => {
+    const { hooks, ctx } = makeHookContext();
+    await setupGuardrails(ctx, { homeDir, rootDir, userPrefsDir, role: 'builder' });
+
+    await hooks['tool.execute.before']({
+      tool: 'read',
+      id: 'c1',
+      input: { filePath: `${rootDir}\\temp\\tasks\\001-builder.md` },
+    });
+    await hooks['tool.execute.after']({
+      tool: 'read',
+      id: 'c1',
+      status: 'completed',
+      input: { filePath: `${rootDir}\\temp\\tasks\\001-builder.md` },
+      result: { content: 'Task brief loaded' },
+    });
+
+    await hooks['tool.execute.before']({
+      tool: 'edit',
+      id: 'c2',
+      input: { filePath: `${rootDir}\\src\\index.js` },
+    });
+    await hooks['tool.execute.after']({
+      tool: 'edit',
+      id: 'c2',
+      status: 'completed',
+      input: { filePath: `${rootDir}\\src\\index.js` },
+      result: { content: 'Updated src/index.js' },
+    });
+
+    const compactEvent: { system: any[] } = { system: [] };
+    await hooks['session.compaction'](compactEvent);
+    assert.equal(compactEvent.system.length, 1);
+    assert.match(compactEvent.system[0].text, /001-builder\.md/);
+    assert.match(compactEvent.system[0].text, /index\.js/);
+
+    const emptyEvent = { system: [] };
+    applyCompactionContext(emptyEvent, { modifiedFiles: new Set(), taskBriefs: new Set(), rootDir });
+    assert.equal(emptyEvent.system.length, 0);
+  });
+
+  it('injects active town-state tasks into compaction context', () => {
+    const townRoot = makeTempDir();
+    fs.mkdirSync(path.join(townRoot, 'temp'), { recursive: true });
+    fs.writeFileSync(
+      path.join(townRoot, 'temp', 'town-state.json'),
+      JSON.stringify({
+        version: 1,
+        tasks: {
+          '003': { id: '003', status: 'running', role: 'scout', harness: 'kilo' },
+          '004': { id: '004', status: 'assist_requested', role: 'builder', harness: 'opencode', lastAssistReason: 'tests fail' },
+        },
+      }),
+      'utf8',
+    );
+
+    const event: { system: any[] } = { system: [] };
+    applyCompactionContext(event, { modifiedFiles: new Set(), taskBriefs: new Set(), rootDir: townRoot });
+    assert.equal(event.system.length, 1);
+    assert.match(event.system[0].text, /Active town tasks: 003\(scout\/kilo\)/);
+    assert.match(event.system[0].text, /ASSIST blockers: 004:tests fail/);
+  });
+
+  it('renders plugins/ai-town-guardrails.ts to a valid ESM plugin loadable by Node and OpenCode', async () => {
+    const root = makeTempDir();
+    const home = makeTempDir();
+    const userDir = makeTempDir();
+
+    for (const rel of [
+      'mcp/mcp.json',
+      'configs/opencode/opencode.json',
+      'configs/kilo/kilo.jsonc',
+      'configs/pi/settings.json',
+      'configs/herdr/settings.json',
+      'configs/herdr/keys.json',
+      'configs/hermes/config.yaml',
+      'configs/claude-code/CLAUDE.md',
+      'configs/claude-code/settings.json',
+      'plugins/ai-town-guardrails.ts',
+      'scripts/lib/guardrails-core.ts',
+      'scripts/lib/task-model.ts',
+      'scripts/lib/redact.ts',
+      'scripts/lib/state-store.ts',
+      'scripts/lib/common.ts',
+    ]) {
+      const dst = path.join(root, rel);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(path.join(REPO_ROOT, rel), dst);
+    }
+    // Copy permissions templates
+    fs.cpSync(path.join(REPO_ROOT, 'configs', 'permissions'), path.join(root, 'configs', 'permissions'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(root, 'local.config.json'),
+      JSON.stringify({ projectsRoot: root, roles: { opencode: 'builder' } }),
+      'utf8',
+    );
+
+    const syncedPluginPath = path.join(home, '.config', 'opencode', 'plugins', 'ai-town-guardrails.js');
+    fs.mkdirSync(path.dirname(syncedPluginPath), { recursive: true });
+    fs.writeFileSync(syncedPluginPath, '// legacy plugin\n', 'utf8');
+
+    const res = syncConfigs({
+      root,
+      homeDir: home,
+      userPrefsDir: userDir,
+      checkOnly: false,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(res.ok, true);
+    assert.equal(fs.readFileSync(`${syncedPluginPath}.ai-town.bak`, 'utf8'), '// legacy plugin\n');
+
+    const checkRes = syncConfigs({
+      root,
+      homeDir: home,
+      userPrefsDir: userDir,
+      checkOnly: true,
+      log: () => {},
+      error: () => {},
+    });
+    assert.equal(checkRes.drifted, false);
+
+    // Import rendered file directly to verify valid Windows path escaping & v2 ESM definition
+    const mod = await import(`${pathToFileURL(syncedPluginPath).href}?t=${Date.now()}`);
+    assert.equal(mod.default.id, 'ai-town.guardrails');
+    assert.equal(typeof mod.default.setup, 'function');
+    assert.doesNotMatch(fs.readFileSync(syncedPluginPath, 'utf8'), /\{\{[A-Z_]+\}\}/);
+
+    const { hooks, ctx } = makeHookContext();
+    await mod.setupGuardrails(ctx, { rootDir: root, role: 'builder' });
+    await assert.rejects(
+      () =>
+        hooks['tool.execute.before']({
+          tool: 'write',
+          id: 'm1',
+          input: { filePath: path.join(root, 'memory', 'projects', 'app', 'notes.md') },
+        }),
+      /Memory Write-Gate/,
+    );
+  });
+});
+
+// ── M5 Tests: Junction Escape, detectGitCheckoutKind, Destructive Shell, Worktree ──────────────
+
+describe('M5 guardrail hardening', () => {
+  const homeDir = 'C:\\Users\\tester';
+  const rootDir = 'C:\\Users\\tester\\ai-town';
+  const userPrefsDir = 'C:\\Users\\tester\\.ai-town';
+
+  // ── detectGitCheckoutKind ────────────────────────────────────────────────────
+
+  it('detectGitCheckoutKind: primary checkout (.git dir)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-gck-'));
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    assert.equal(detectGitCheckoutKind(tmpDir), 'primary');
+    // A file inside the primary checkout
+    fs.writeFileSync(path.join(tmpDir, 'file.txt'), 'x');
+    assert.equal(detectGitCheckoutKind(path.join(tmpDir, 'file.txt')), 'primary');
+  });
+
+  it('detectGitCheckoutKind: worktree (.git file)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-gck-'));
+    tempDirs.push(tmpDir);
+    fs.writeFileSync(path.join(tmpDir, '.git'), 'gitdir: /main/.git/worktrees/feature');
+    assert.equal(detectGitCheckoutKind(tmpDir), 'worktree');
+  });
+
+  it('detectGitCheckoutKind: none (no .git anywhere)', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-gck-'));
+    tempDirs.push(tmpDir);
+    // Isolated temp dir with no .git
+    assert.equal(detectGitCheckoutKind(tmpDir), 'none');
+  });
+
+  // ── Destructive shell guard ──────────────────────────────────────────────────
+
+  it('blocks git reset --hard', () => {
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'git reset --hard HEAD~1' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+      /git reset --hard/,
+    );
+  });
+
+  it('blocks git push --force and git push -f', () => {
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'git push origin main --force' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+      /git push --force/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'git push -f origin main' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+      /git push --force/,
+    );
+  });
+
+  it('blocks rm -rf targeting home, root, or drive root', () => {
+    for (const cmd of [
+      'rm -rf $HOME',
+      'rm -rf ~',
+      'rm -rf %USERPROFILE%',
+      'rm -rf /',
+      'rm -rf C:\\',
+      `rm -rf ${homeDir}`,
+      `rm -rf ${rootDir}`,
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({
+          tool: 'bash',
+          args: { command: cmd },
+          homeDir, rootDir, userPrefsDir,
+        }),
+        /destructive recursive deletion/,
+        `expected block for: ${cmd}`,
+      );
+    }
+  });
+
+  it('blocks Remove-Item -Recurse -Force targeting home/root', () => {
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'Remove-Item -Recurse -Force $env:USERPROFILE' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+      /destructive recursive deletion/,
+    );
+  });
+
+  it('allows safe rm -rf on a subdir (not home/root/drive)', () => {
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'rm -rf ./dist' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+    );
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'rm -rf ./node_modules' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+    );
+  });
+
+  it('allows git reset --soft HEAD~1 (not destructive)', () => {
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'bash',
+        args: { command: 'git reset --soft HEAD~1' },
+        homeDir, rootDir, userPrefsDir,
+      }),
+    );
+  });
+
+  it('blocks Windows recursive destructive deletes on protected targets', () => {
+    for (const cmd of [
+      'del /f /s /q %USERPROFILE%',
+      'rd /s /q C:\\',
+      'rmdir /s /q $AI_TOWN_ROOT',
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command: cmd }, homeDir, rootDir, userPrefsDir }),
+        /destructive recursive deletion/,
+        `expected block for: ${cmd}`,
+      );
+    }
+  });
+
+  it('allows safe Windows deletes in subdirs', () => {
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'bash', args: { command: 'del /f .\\dist\\file.txt' }, homeDir, rootDir, userPrefsDir }),
+    );
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({ tool: 'bash', args: { command: 'rmdir /s /q .\\dist' }, homeDir, rootDir, userPrefsDir }),
+    );
+  });
+
+  it('does not false-positive on destructive git text inside quoted/heredoc args', () => {
+    const allowed = [
+      "git commit -m \"explain git reset --hard\"",
+      "git commit -m 'mention git push --force in docs'",
+      'grep "git reset --hard" file',
+      "echo 'git clean -fd'",
+      "cat <<'EOF'\ngit reset --hard\ngit push --force\nEOF",
+    ];
+    for (const command of allowed) {
+      assert.doesNotThrow(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command }, homeDir, rootDir, userPrefsDir }),
+        `expected allow for: ${command}`,
+      );
+    }
+  });
+
+  it('still blocks executed destructive commands outside inert text', () => {
+    const blocked = [
+      'git reset --hard',
+      'bash -c "git reset --hard"',
+      'cmd && git push -f',
+      "powershell -Command \"git clean -fd\"",
+    ];
+    for (const command of blocked) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command }, homeDir, rootDir, userPrefsDir }),
+        /destructive command/,
+        `expected block for: ${command}`,
+      );
+    }
+  });
+
+  // ── Worktree / Single-Writer check ───────────────────────────────────────────
+
+  it('worktree check: blocks builder write in primary checkout when AI_TOWN_WORKTREE_REQUIRED=1', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-wt-'));
+    tempDirs.push(tmpDir);
+    // Create a primary checkout (.git dir)
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    fs.writeFileSync(targetFile, '');
+
+    assert.throws(
+      () => checkToolExecuteBefore({
+        tool: 'write',
+        args: { filePath: targetFile },
+        homeDir: os.homedir(),
+        rootDir: tmpDir,
+        userPrefsDir: path.join(os.homedir(), '.ai-town'),
+        role: 'builder',
+        env: { AI_TOWN_WORKTREE_REQUIRED: '1' },
+      }),
+      /Single-Writer Rule/,
+    );
+  });
+
+  it('worktree check: allows builder write in worktree (.git file) when AI_TOWN_WORKTREE_REQUIRED=1', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-wt-'));
+    tempDirs.push(tmpDir);
+    // Create a worktree (.git file)
+    fs.writeFileSync(path.join(tmpDir, '.git'), 'gitdir: /main/.git/worktrees/feat');
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    fs.writeFileSync(targetFile, '');
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'write',
+        args: { filePath: targetFile },
+        homeDir: os.homedir(),
+        rootDir: tmpDir,
+        userPrefsDir: path.join(os.homedir(), '.ai-town'),
+        role: 'builder',
+        env: { AI_TOWN_WORKTREE_REQUIRED: '1' },
+      }),
+    );
+  });
+
+  it('worktree check: allows master role to write in primary checkout when AI_TOWN_WORKTREE_REQUIRED=1', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-wt-'));
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    fs.writeFileSync(targetFile, '');
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'write',
+        args: { filePath: targetFile },
+        homeDir: os.homedir(),
+        rootDir: tmpDir,
+        userPrefsDir: path.join(os.homedir(), '.ai-town'),
+        role: 'master',
+        env: { AI_TOWN_WORKTREE_REQUIRED: '1' },
+      }),
+    );
+  });
+
+  it('worktree check: allows builder write to temp/reports/ in primary checkout when AI_TOWN_WORKTREE_REQUIRED=1', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-wt-'));
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    const reportsDir = path.join(tmpDir, 'temp', 'reports');
+    fs.mkdirSync(reportsDir, { recursive: true });
+    const targetFile = path.join(reportsDir, '001-builder.md');
+    fs.writeFileSync(targetFile, '');
+
+    assert.doesNotThrow(() =>
+      checkToolExecuteBefore({
+        tool: 'write',
+        args: { filePath: targetFile },
+        homeDir: os.homedir(),
+        rootDir: tmpDir,
+        userPrefsDir: path.join(os.homedir(), '.ai-town'),
+        role: 'builder',
+        env: { AI_TOWN_WORKTREE_REQUIRED: '1' },
+      }),
+    );
+  });
+});
+
+// ── P0-1 Tests: bypass guards, default worktree isolation, guard.ts CLI, Claude hooks ─────────
+
+describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
+  const homeDir = 'C:\\Users\\tester';
+  const rootDir = 'C:\\Users\\tester\\ai-town';
+  const userPrefsDir = 'C:\\Users\\tester\\.ai-town';
+
+  function makePrimaryCheckout() {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-p01-'));
+    tempDirs.push(tmpDir);
+    fs.mkdirSync(path.join(tmpDir, '.git'));
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+    fs.mkdirSync(path.join(tmpDir, 'src'), { recursive: true });
+    fs.writeFileSync(targetFile, '');
+    return { tmpDir, targetFile };
+  }
+
+  it('blocks git clean -f, git branch -D, git checkout --, and git restore', () => {
+    for (const cmd of [
+      'git clean -fd',
+      'git clean -fdx',
+      'git clean -df',
+      'git clean --force',
+      'git branch -D feature/x',
+      'git checkout -- .',
+      'git checkout HEAD -- src/index.ts',
+      'git restore src/index.ts',
+      'git restore .',
+    ]) {
+      assert.throws(
+        () => checkToolExecuteBefore({ tool: 'bash', args: { command: cmd }, homeDir, rootDir, userPrefsDir }),
+        /destructive command/,
+        `expected block for: ${cmd}`,
+      );
+    }
+  });
+
+  it('still allows the non-destructive variants of the same git commands', () => {
+    for (const cmd of [
+      'git status',
+      'git diff',
+      'git checkout -b feature/x',
+      'git checkout main',
+      'git branch -d merged-branch',
+      'git branch --list',
+      'git clean -n',
+      'git restore --staged src/index.ts',
+    ]) {
+      assert.doesNotThrow(
+        () =>
+          checkToolExecuteBefore({ tool: 'bash', args: { command: cmd }, homeDir, rootDir, userPrefsDir }),
+        `expected allow for: ${cmd}`,
+      );
+    }
+  });
+
+  it('defaults worktree isolation on for builder/co-lead and respects explicit opt-out', () => {
+    const { tmpDir, targetFile } = makePrimaryCheckout();
+    const base = {
+      tool: 'write',
+      args: { filePath: targetFile },
+      homeDir: os.homedir(),
+      rootDir: tmpDir,
+      userPrefsDir: path.join(os.homedir(), '.ai-town'),
+    };
+
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: 'builder', env: {} }));
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: 'co-lead', env: {} }));
+    assert.throws(
+      () => checkToolExecuteBefore({ ...base, role: 'builder', env: { AI_TOWN_WORKTREE_REQUIRED: '1' } }),
+      /Single-Writer Rule/,
+    );
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: 'builder', env: { AI_TOWN_WORKTREE_REQUIRED: '0' } }));
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: 'master', env: {} }));
+    assert.doesNotThrow(() => checkToolExecuteBefore({ ...base, role: '', env: {} }));
+  });
+
+  it('evaluatePreToolHook maps Claude tool names and returns exit 2 only for blocked calls', () => {
+    const envBlocked = evaluatePreToolHook(
+      { tool_name: 'Read', tool_input: { file_path: '.env' }, cwd: rootDir },
+      { rootDir, homeDir, userPrefsDir, role: 'master', env: {} },
+    );
+    assert.equal(envBlocked.exitCode, 2);
+    assert.match(String(envBlocked.reason), /\.env secret file/);
+
+    const memoryBlocked = evaluatePreToolHook(
+      { tool_name: 'Write', tool_input: { file_path: path.join(rootDir, 'memory', 'town', 'LEARNINGS.md') } },
+      { rootDir, homeDir, userPrefsDir, role: 'builder', env: {} },
+    );
+    assert.equal(memoryBlocked.exitCode, 2);
+    assert.match(String(memoryBlocked.reason), /Memory Write-Gate/);
+
+    const allowed = evaluatePreToolHook(
+      { tool_name: 'Bash', tool_input: { command: 'git status' }, cwd: rootDir },
+      { rootDir, homeDir, userPrefsDir, env: {} },
+    );
+    assert.equal(allowed.exitCode, 0);
+
+    assert.equal(mapHookToolName('MultiEdit'), 'multiedit');
+    assert.equal(mapHookToolName('Bash'), 'bash');
+  });
+
+  it('guard.ts pre-tool CLI exits 2 on blocked calls and 0 on allowed calls', () => {
+    const blocked = Bun.spawnSync({
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts'), 'pre-tool'],
+      cwd: REPO_ROOT,
+      stdin: Buffer.from(
+        JSON.stringify({ tool_name: 'Read', tool_input: { file_path: '.env' }, cwd: REPO_ROOT }),
+        'utf8',
+      ),
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, AI_TOWN_ROLE: 'master' },
+    });
+    assert.equal(blocked.exitCode, 2);
+    assert.match(blocked.stderr.toString(), /\.env secret file/);
+
+    const allowed = Bun.spawnSync({
+      cmd: [process.execPath, path.join(REPO_ROOT, 'scripts', 'cli', 'guard.ts'), 'pre-tool'],
+      cwd: REPO_ROOT,
+      stdin: Buffer.from(
+        JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git status' }, cwd: REPO_ROOT }),
+        'utf8',
+      ),
+      stdout: 'pipe',
+      stderr: 'pipe',
+    });
+    assert.equal(allowed.exitCode, 0);
+  });
+
+  it('evaluatePostToolHook redacts secret output and tracks written files', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-post-'));
+    tempDirs.push(tmpDir);
+    const fakeGh = ['ghp', '1234567890abcdefghij1234567890ab'].join('_');
+    const targetFile = path.join(tmpDir, 'src', 'index.js');
+
+    const decision = evaluatePostToolHook(
+      {
+        tool_name: 'Write',
+        tool_input: { file_path: targetFile },
+        tool_response: { content: `token=${fakeGh}` },
+        session_id: 's1',
+      },
+      { rootDir: tmpDir, homeDir, userPrefsDir },
+    );
+    assert.equal(decision.exitCode, 0);
+    assert.equal(decision.secretFound, true);
+    assert.ok(!decision.redactedText.includes(fakeGh));
+    assert.deepEqual(decision.touchedFiles, [targetFile]);
+    assert.equal(fs.existsSync(path.join(tmpDir, 'temp', 'guard', 'touched-files.jsonl')), true);
+  });
+
+  it('evaluateStopHook only gates an active task and requires a passing artifact', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-stop-'));
+    tempDirs.push(tmpDir);
+
+    assert.equal(evaluateStopHook({}, { rootDir: tmpDir, env: {} }).exitCode, 0);
+
+    const missing = evaluateStopHook({}, { rootDir: tmpDir, taskId: '001', env: {} });
+    assert.equal(missing.exitCode, 2);
+    assert.match(String(missing.reason), /No verification artifact/);
+
+    const verifyDir = path.join(tmpDir, 'temp', 'verify');
+    fs.mkdirSync(verifyDir, { recursive: true });
+    fs.writeFileSync(path.join(verifyDir, '001.json'), JSON.stringify({ ok: true }));
+    assert.equal(evaluateStopHook({}, { rootDir: tmpDir, taskId: '001', env: {} }).exitCode, 0);
+
+    fs.writeFileSync(
+      path.join(verifyDir, '002.json'),
+      JSON.stringify({ commands: [{ command: 'bun test', exitCode: 1 }] }),
+    );
+    const failing = evaluateStopHook({}, { rootDir: tmpDir, taskId: '002', env: {} });
+    assert.equal(failing.exitCode, 2);
+    assert.match(String(failing.reason), /verification commands failed/);
+  });
+
+  it('mergeClaudeSettings preserves unrelated keys and hooks, and is idempotent', () => {
+    const existing = {
+      excludeDynamicSystemPromptSections: true,
+      env: { ANTHROPIC_MODEL: 'x' },
+      theme: 'dark',
+      enabledPlugins: { 'caveman@local': true },
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash', hooks: [{ type: 'command', command: 'powershell rtk-hook.ps1' }] },
+          { matcher: 'Write', hooks: [{ type: 'command', command: 'bun scripts/cli/guard.ts pre-tool' }] },
+        ],
+        SessionStart: [{ hooks: [{ type: 'command', command: 'powershell herdr-agent-state.ps1' }] }],
+      },
+    };
+    const payload = buildClaudeHooks('D:\\ai-town');
+
+    const once = mergeClaudeSettings(existing, payload);
+    assert.deepEqual(once.env, existing.env);
+    assert.equal(once.theme, 'dark');
+    assert.deepEqual(once.enabledPlugins, existing.enabledPlugins);
+    assert.equal(once.hooks?.SessionStart?.length, 2);
+    assert.match(once.hooks?.SessionStart?.[0]?.hooks?.[0]?.command ?? '', /herdr-agent-state\.ps1/);
+    assert.equal(isAiTownGuardHook(once.hooks?.SessionStart?.[1]?.hooks?.[0]?.command), true);
+    assert.match(once.hooks?.PreToolUse?.[0]?.hooks?.[0]?.command ?? '', /rtk-hook\.ps1/);
+    assert.equal(
+      once.hooks?.PreToolUse?.some((entry) => entry.hooks.some((h) => h.command.includes('scripts/cli/guard.ts'))),
+      false,
+    );
+    assert.equal(
+      once.hooks?.PreToolUse?.filter((entry) => entry.hooks.some((h) => isAiTownGuardHook(h.command))).length,
+      1,
+    );
+    assert.equal(once.hooks?.Stop?.length, 1);
+
+    const twice = mergeClaudeSettings(once, payload);
+    assert.deepEqual(twice, once);
+  });
+
+  it('mergeClaudeSettings sets excludeDynamicSystemPromptSections when missing or already true', () => {
+    const payload = buildClaudeHooks('D:\\ai-town');
+
+    assert.equal(mergeClaudeSettings({}, payload).excludeDynamicSystemPromptSections, true);
+    const preserved = mergeClaudeSettings({ excludeDynamicSystemPromptSections: true }, payload);
+    assert.equal(preserved.excludeDynamicSystemPromptSections, true);
+  });
+});
+
+describe('Reliability & security hardening (Round 1)', () => {
+  it('blocks nested bare secret filenames, patch Move-to, git -C destructive ops, and rm -r -f', () => {
+    const root = makeTempDir();
+    const home = makeTempDir();
+
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'multiedit', args: { edits: [{ file_path: '.env' }] }, rootDir: root, homeDir: home }),
+      /\.env/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'apply_patch', args: { patchText: '*** Update File: safe.txt\n*** Move to: .env\n' }, rootDir: root, homeDir: home }),
+      /\.env/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'git -C /tmp/repo reset --hard' }, rootDir: root, homeDir: home }),
+      /git reset --hard/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'git -C /tmp/repo push --force' }, rootDir: root, homeDir: home }),
+      /git push --force/,
+    );
+    assert.throws(
+      () => checkToolExecuteBefore({ tool: 'bash', args: { command: 'rm -r -f ~' }, rootDir: root, homeDir: home }),
+      /destructive recursive deletion/,
+    );
+    assert.equal(redactSecrets('token=xoxb-1234567890-abcdef123456'), 'token=[REDACTED]');
+  });
+
+  it('rejects path traversal in guard.ts evaluateStopHook taskId', async () => {
+    const root = makeTempDir();
+    const res = evaluateStopHook({}, { rootDir: root, taskId: '../escape' });
+    assert.equal(res.exitCode, 2);
+    assert.match(res.reason || '', /Invalid task id/);
+  });
+});
