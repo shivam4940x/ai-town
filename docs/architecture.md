@@ -27,7 +27,7 @@ Status: implemented baseline (2026-12-23). Source: collapsed from `docs/town-v2/
 - `.personal/` local config/profile (git-ignored). `sessions/` transcripts (git-ignored).
 
 ## 4. Roles and handoff
-Roles: `master`, `builder`, `scout`, `reviewer`, `ops`, `co-lead` (assigned per session; no fixed harness->role). Cards: `town/roles/<role>.md`.
+Roles: `master`, `builder`, `scout`, `reviewer`, `ops`, `co-lead` (granted at runtime per session; no fixed harness->role; roleless sessions are unbound). Cards: `town/roles/<role>.md`. Runtime state: `temp/guard/session-roles.json`.
 - master: owns gates/dispatch/review; delegates recon; writes memory only via allowed paths.
 - builder: scoped code edits in assigned repo/worktree; no memory writes.
 - scout/reviewer: read-only (+ graph refresh output when assigned); no memory writes.

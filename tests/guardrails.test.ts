@@ -33,6 +33,8 @@ import { AiTownGuardrailsPlugin } from '../plugins/ai-town-kilo-guardrails.js';
 
 const REPO_ROOT = getRootDir();
 const tempDirs: string[] = [];
+// Legacy guard tests assume an assigned role; runtime sessions start roleless.
+process.env.AI_TOWN_ROLE = 'master';
 
 function makeTempDir() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-town-m3-'));
@@ -135,7 +137,7 @@ describe('OpenCode guardrail plugin rules', () => {
   it('enforces Memory Write-Gate for builder/scout vs master/ops', () => {
     const memTarget = `${rootDir}\\memory\\projects\\demo\\notes.md`;
 
-    for (const role of ['builder', 'scout', '']) {
+    for (const role of ['builder', 'scout']) {
       assert.throws(
         () =>
           checkToolExecuteBefore({
@@ -178,7 +180,7 @@ describe('OpenCode guardrail plugin rules', () => {
 
   it('enforces Memory Write-Gate for town memory', () => {
     const townTarget = `${rootDir}\\memory\\town\\LEARNINGS.md`;
-    for (const role of ['builder', 'scout', '']) {
+    for (const role of ['builder', 'scout']) {
       assert.throws(
         () =>
           checkToolExecuteBefore({
@@ -771,7 +773,7 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
   it('evaluatePreToolHook maps Claude tool names and returns exit 2 only for blocked calls', () => {
     const envBlocked = evaluatePreToolHook(
       { tool_name: 'Read', tool_input: { file_path: '.env' }, cwd: rootDir },
-      { rootDir, homeDir, userPrefsDir, env: {} },
+      { rootDir, homeDir, userPrefsDir, role: 'master', env: {} },
     );
     assert.equal(envBlocked.exitCode, 2);
     assert.match(String(envBlocked.reason), /\.env secret file/);
@@ -803,6 +805,7 @@ describe('P0-1 guard core, guard CLI, and Claude hook wiring', () => {
       ),
       stdout: 'pipe',
       stderr: 'pipe',
+      env: { ...process.env, AI_TOWN_ROLE: 'master' },
     });
     assert.equal(blocked.exitCode, 2);
     assert.match(blocked.stderr.toString(), /\.env secret file/);
@@ -966,6 +969,7 @@ describe('W1 Hermes hook adapter', () => {
       stdin: Buffer.from(input, 'utf8'),
       stdout: 'pipe',
       stderr: 'pipe',
+      env: { ...process.env, AI_TOWN_ROLE: 'master' },
     });
   }
 
@@ -1114,7 +1118,7 @@ describe('W2 Claude PreCompact and fresh install', () => {
     const pi = JSON.parse(fs.readFileSync(path.join(root, '.pi', 'settings.json'), 'utf8'));
     assert.ok(Array.isArray(pi.skills?.paths));
     assert.ok(pi.skills.paths.some((entry: string) => entry.endsWith('skills')));
-    assert.equal(pi.role, 'scout');
+    assert.equal(pi.role, undefined);
     assert.ok(pi.permission);
     const globalPi = JSON.parse(fs.readFileSync(path.join(home, '.pi', 'agent', 'settings.json'), 'utf8'));
     assert.equal(globalPi.permission, undefined);
@@ -1498,17 +1502,14 @@ describe('W2 Claude PreCompact and fresh install', () => {
     assert.ok(fs.existsSync(piExt));
     assert.match(fs.readFileSync(clineRule, 'utf8'), /Cline .* AI Town Instructions/);
     assert.match(fs.readFileSync(clineHook, 'utf8'), /--format cline/);
-    assert.match(fs.readFileSync(clineHook, 'utf8'), /--role "builder"/);
     if (process.platform !== 'win32') fs.accessSync(clineHook, fs.constants.X_OK);
 
     const agy = JSON.parse(fs.readFileSync(agyHooks, 'utf8'));
     const entry = Object.values(agy as Record<string, any>).find((value) => Array.isArray(value?.PreToolUse));
     assert.ok(entry);
     assert.match(String((entry as any).PreToolUse[0].hooks[0].command), /--format agy/);
-    assert.match(String((entry as any).PreToolUse[0].hooks[0].command), /--role "builder"/);
 
     const pi = fs.readFileSync(piExt, 'utf8');
-    assert.match(pi, /const ROLE = "scout"/);
     assert.match(pi, /--format', 'pi/);
 
     const check = syncConfigs({ root, homeDir: home, userPrefsDir: userDir, checkOnly: true, log: () => {}, error: () => {} });
@@ -1729,10 +1730,10 @@ describe('Harness interoperability: role propagation, Kilo context, and POSIX MC
     assert.equal(res.ok, true);
 
     const claudeSettings = JSON.parse(fs.readFileSync(path.join(home, '.claude', 'settings.json'), 'utf8'));
-    assert.match(claudeSettings.hooks.PreToolUse[0].hooks[0].command, /--role "builder"/);
+    assert.match(claudeSettings.hooks.PreToolUse[0].hooks[0].command, /guard\.ts" pre-tool/);
 
     const hermesConfig = fs.readFileSync(path.join(home, '.hermes', 'config.yaml'), 'utf8');
-    assert.match(hermesConfig, /--format hermes --role "ops,scout"/);
+    assert.match(hermesConfig, /--format hermes/);
 
     const kiloCfg = JSON.parse(fs.readFileSync(path.join(root, 'kilo.jsonc'), 'utf8'));
     assert.ok(kiloCfg.instructions.includes(path.join(root, '.personal', 'context', 'personal-context.md')));
@@ -1803,11 +1804,8 @@ describe('Town boot injection and TTY-safe guard CLI', () => {
     assert.ok(!lines.some((line) => line.startsWith('Active town tasks:') || line.startsWith('ASSIST blockers:')));
   });
 
-  it('readTownBootLines prompts for role or unbound skip when unassigned', () => {
-    const lines = readTownBootLines('', '');
-    assert.ok(lines[0]?.includes('Role: unassigned'));
-    assert.ok(lines[0]?.includes('skip for normal unbound mode'));
-    assert.ok(lines[1]?.includes('Always pass a role when using another harness'));
+  it('readTownBootLines returns no boot lines when roleless', () => {
+    assert.deepEqual(readTownBootLines('', ''), []);
   });
 
   it('guard.ts boot --role master prints boot lines and exits 0', () => {
@@ -2000,7 +1998,7 @@ describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () =
       { tool_name: 'Glob', tool_input: { pattern: '*.md', directory: path.join(root, 'temp', 'beta') } },
       { tool_name: 'Glob', tool_input: { pattern: '*.md', dir: path.join(root, 'memory', 'projects', 'beta') } },
     ]) {
-      const res = evaluatePreToolHook({ ...call, cwd: root }, { rootDir: root, homeDir: root, userPrefsDir: root, env });
+      const res = evaluatePreToolHook({ ...call, cwd: root }, { rootDir: root, homeDir: root, userPrefsDir: root, role: 'master', env });
       assert.equal(res.exitCode, 2, `expected G4 block for ${call.tool_name}`);
       assert.match(String(res.reason), /G4 cross-project read/);
     }
@@ -2014,7 +2012,7 @@ describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () =
     ]) {
       const res = evaluatePreToolHook(
         { ...allowedCall, cwd: root },
-        { rootDir: root, homeDir: root, userPrefsDir: root, env },
+        { rootDir: root, homeDir: root, userPrefsDir: root, role: 'master', env },
       );
       assert.equal(res.exitCode, 0, `expected G4 allow for ${JSON.stringify(allowedCall)}: ${res.reason}`);
     }
@@ -2026,7 +2024,7 @@ describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () =
 
     const missingTag = evaluatePreToolHook(
       { tool_name: 'mcp__agent-memory__memory_store', tool_input: { content: 'x', tags: ['type:decision'] }, cwd: root },
-      { rootDir: root, homeDir: root, userPrefsDir: root, env },
+      { rootDir: root, homeDir: root, userPrefsDir: root, role: 'master', env },
     );
     assert.equal(missingTag.exitCode, 2);
     assert.match(String(missingTag.reason), /memory_store requires tag project:alpha or scope:town/);
@@ -2034,14 +2032,14 @@ describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () =
     for (const tags of [['project:alpha'], ['scope:town']]) {
       const ok = evaluatePreToolHook(
         { tool_name: 'mcp__agent-memory__memory_store', tool_input: { content: 'x', tags }, cwd: root },
-        { rootDir: root, homeDir: root, userPrefsDir: root, env },
+        { rootDir: root, homeDir: root, userPrefsDir: root, role: 'master', env },
       );
       assert.equal(ok.exitCode, 0);
     }
 
     const searchWarn = evaluatePreToolHook(
       { tool_name: 'mcp__agent-memory__memory_search', tool_input: { query: 'x', tags: [] }, cwd: root },
-      { rootDir: root, homeDir: root, userPrefsDir: root, env },
+      { rootDir: root, homeDir: root, userPrefsDir: root, role: 'master', env },
     );
     assert.equal(searchWarn.exitCode, 0);
     assert.equal(searchWarn.warnings?.length, 1);
@@ -2049,7 +2047,7 @@ describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () =
 
     const searchFiltered = evaluatePreToolHook(
       { tool_name: 'mcp__agent-memory__memory_search', tool_input: { query: 'x', tags: ['project:alpha'] }, cwd: root },
-      { rootDir: root, homeDir: root, userPrefsDir: root, env },
+      { rootDir: root, homeDir: root, userPrefsDir: root, role: 'master', env },
     );
     assert.equal(searchFiltered.exitCode, 0);
     assert.equal(searchFiltered.warnings, undefined);
@@ -2095,7 +2093,7 @@ describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () =
     const buildFix = makeActiveTaskFixture({ kind: 'build' });
     const blocked = evaluatePreToolHook(
       { tool_name: 'Bash', tool_input: { command: 'graphify update .' }, cwd: buildFix.root },
-      { rootDir: buildFix.root, homeDir: buildFix.root, userPrefsDir: buildFix.root, env: { HC_TERMINAL_ID: 't113' } },
+      { rootDir: buildFix.root, homeDir: buildFix.root, userPrefsDir: buildFix.root, role: 'master', env: { HC_TERMINAL_ID: 't113' } },
     );
     assert.equal(blocked.exitCode, 2);
     assert.match(String(blocked.reason), /graphify update is only allowed for graph-refresh tasks/);
@@ -2103,7 +2101,7 @@ describe('WP-3.5 active-task hooks (scope, G4, memory, graphify, matcher)', () =
     const refreshFix = makeActiveTaskFixture({ kind: 'graph-refresh' });
     const allowed = evaluatePreToolHook(
       { tool_name: 'Bash', tool_input: { command: 'graphify update .' }, cwd: refreshFix.root },
-      { rootDir: refreshFix.root, homeDir: refreshFix.root, userPrefsDir: refreshFix.root, env: { HC_TERMINAL_ID: 't113' } },
+      { rootDir: refreshFix.root, homeDir: refreshFix.root, userPrefsDir: refreshFix.root, role: 'master', env: { HC_TERMINAL_ID: 't113' } },
     );
     assert.equal(allowed.exitCode, 0);
   });

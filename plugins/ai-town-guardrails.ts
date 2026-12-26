@@ -8,7 +8,6 @@ import type * as GuardrailsCore from '../scripts/lib/guardrails-core.js';
 // Unrendered placeholders stay inert during direct unit testing.
 const DEFAULT_AI_TOWN_ROOT = '{{AI_TOWN_ROOT}}';
 const DEFAULT_USER_PREFS_DIR = '{{AI_TOWN_USER_DIR}}';
-const DEFAULT_OPENCODE_ROLE = '{{OPENCODE_ROLE}}';
 
 const CORE_RELATIVE = ['scripts', 'lib', 'guardrails-core.ts'];
 
@@ -17,40 +16,6 @@ function untemplated(val: any) {
   const trimmed = val.trim();
   if (!trimmed || (trimmed.startsWith('{{') && trimmed.endsWith('}}'))) return '';
   return trimmed;
-}
-
-/** Read the master role from the local config file when AI_TOWN_ROLE env is unset. */
-function resolveRoleFromConfig(rootDir: string): string {
-  if (!rootDir) return '';
-  const candidates = [
-    path.join(rootDir, '.user', 'config.json'),
-    path.join(rootDir, '.personal', 'local.config.json'),
-    path.join(rootDir, 'local.config.json'),
-  ];
-  const memoryWriteRoles = new Set(['master', 'coordinator', 'lead', 'ops']);
-  for (const candidate of candidates) {
-    try {
-      if (!fs.existsSync(candidate)) continue;
-      const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'));
-      const roles = parsed?.roles;
-      if (!roles || typeof roles !== 'object') continue;
-      for (const roleVal of Object.values(roles)) {
-        const raw = Array.isArray(roleVal) ? roleVal : typeof roleVal === 'string' ? [roleVal] : [];
-        for (const item of raw) {
-          if (typeof item !== 'string') continue;
-          for (const part of item.split(',')) {
-            const normalized = part.trim().toLowerCase();
-            if (normalized && memoryWriteRoles.has(normalized)) {
-              return normalized;
-            }
-          }
-        }
-      }
-    } catch {
-      // Ignore missing or malformed config files.
-    }
-  }
-  return '';
 }
 
 /**
@@ -93,11 +58,10 @@ interface GuardrailSettings {
   homeDir: string;
   rootDir: string;
   userPrefsDir: string;
-  role: string;
   cwd: string;
 }
 
-/** Resolve guardrail settings from explicit options, environment, and plugin context. */
+/** Resolve guardrail settings; role is resolved per session on every call. */
 function resolveGuardrailOptions(ctx: any = {}, opts: any = {}): GuardrailSettings {
   const homeDir = opts.homeDir ?? os.homedir();
   const env = opts.env ?? process.env;
@@ -108,8 +72,7 @@ function resolveGuardrailOptions(ctx: any = {}, opts: any = {}): GuardrailSettin
   const userPrefsDir =
     opts.userPrefsDir ??
     (untemplated(DEFAULT_USER_PREFS_DIR) || env.AI_TOWN_USER_DIR || path.join(homeDir, '.ai-town'));
-  const role = opts.role ?? env.AI_TOWN_ROLE ?? resolveRoleFromConfig(rootDir) ?? untemplated(DEFAULT_OPENCODE_ROLE);
-  return { env, homeDir, rootDir, userPrefsDir, role: String(role || '').trim().toLowerCase(), cwd };
+  return { env, homeDir, rootDir, userPrefsDir, cwd };
 }
 
 /** Register guardrails on an OpenCode v2 plugin context. */
@@ -127,33 +90,73 @@ export async function setupGuardrails(ctx: any = {}, opts: any = {}) {
       pane: settings.env.HC_TERMINAL_ID,
       env: settings.env,
     });
+  const bootInjected = new Set<string>();
+  const sessionRole = (sessionID: string) =>
+    core.resolveSessionRole({
+      rootDir: settings.rootDir,
+      env: settings.env,
+      sessionId: String(sessionID || '').trim(),
+      explicitRole: opts.role ?? '',
+    });
 
   await ctx.tool.hook('execute.before', async (event: any = {}) => {
     checkToolExecuteBefore({
       tool: event.tool,
       args: event.input ?? {},
       ...settings,
+      role: sessionRole(event.sessionID),
     });
   });
 
   await ctx.tool.hook('execute.after', async (event: any = {}) => {
-    if (!inTown()) return;
+    if (!inTown() || !sessionRole(event.sessionID)) return;
     applyToolExecuteAfter(event, state);
   });
 
   await ctx.session.hook('created', async (event: any = {}) => {
     if (!inTown()) return event;
-    const lines = readTownBootLines(settings.rootDir, settings.role);
+    const role = sessionRole(event.sessionID);
+    const lines = readTownBootLines(settings.rootDir, role);
     if (!lines.length) return event;
     if (!Array.isArray(event.system)) event.system = [];
     event.system.push({ type: 'text', text: lines.join('\n') });
+    if (event.sessionID) bootInjected.add(String(event.sessionID));
     return event;
   });
 
   await ctx.session.hook('compaction', async (event: any = {}) => {
-    if (!inTown()) return;
+    if (!inTown() || !sessionRole(event.sessionID)) return;
     applyCompactionContext(event, state);
   });
+
+  return {
+    'chat.message': async (input: any = {}, output: any = {}) => {
+      if (!inTown()) return;
+      const sessionId = core.resolveSessionId(settings.env, String(input.sessionID || '').trim());
+      if (!sessionId || !settings.rootDir) return;
+      const text = Array.isArray(output.parts)
+        ? output.parts
+            .filter((p: any) => p?.type === 'text' && typeof p.text === 'string')
+            .map((p: any) => p.text)
+            .join('\n')
+        : '';
+      const directive = core.parseRoleDirective(text);
+      if (!directive) return;
+      core.writeSessionRole(settings.rootDir, sessionId, directive.role, 'chat');
+      bootInjected.delete(sessionId);
+    },
+    'experimental.chat.system.transform': async (input: any = {}, output: any = {}) => {
+      if (!inTown()) return;
+      const sessionId = core.resolveSessionId(settings.env, String(input.sessionID || '').trim());
+      if (!sessionId || bootInjected.has(sessionId)) return;
+      const role = sessionRole(input.sessionID);
+      const lines = readTownBootLines(settings.rootDir, role);
+      if (!lines.length) return;
+      if (!Array.isArray(output.system)) output.system = [];
+      output.system.push(...lines);
+      bootInjected.add(sessionId);
+    },
+  };
 }
 
 /** OpenCode v2 plugin definition. */

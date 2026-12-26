@@ -17,7 +17,7 @@ import {
   resolveHarnessCommand,
   SUPPORTED_HARNESSES,
 } from '../lib/common.js';
-import { readTownBootLines } from '../lib/guardrails-core.js';
+import { readTownBootLines, TOWN_ROLES } from '../lib/guardrails-core.js';
 import { createRuntimeAdapter } from '../adapters/runtime-adapter.js';
 import { createContextProvider } from '../adapters/context-provider.js';
 import { checkManifest, type ManifestCheckReport } from './manifest.js';
@@ -119,11 +119,7 @@ if (fixTempIdx !== -1) {
 
 if (subcommand === 'boot-tokens') {
   const localCfgForBoot = loadLocalConfig(ROOT);
-  const roleNames = new Set<string>();
-  for (const val of Object.values(localCfgForBoot.roles || {})) {
-    for (const r of normalizeRoles(val as any)) roleNames.add(r);
-  }
-  if (roleNames.size === 0) roleNames.add('master');
+  const roleNames = new Set<string>(TOWN_ROLES);
 
   const files: Array<{ label: string; text: string }> = [];
   const addFile = (label: string, filePath: string) => {
@@ -335,29 +331,9 @@ function checkInstalledHarnesses(availableAgents: string[]): Check {
   return { name: 'installed harnesses', state: 'pass', detail: `${availableAgents.length} available: ${availableAgents.join(', ')}` };
 }
 
-function checkRolesConfig(localCfg: any, harnesses: Record<string, Check>): Check {
-  const entries = Object.entries(localCfg.roles || {})
-    .map(([agent, role]) => [agent, normalizeRoles(role)] as const)
-    .filter(([, parsed]) => parsed.length > 0);
-  if (entries.length === 0) {
-    return { name: 'master & roles', state: 'pass', detail: 'dynamic per-session roles (harnesses start unassigned)' };
-  }
-  const masterAgents = findMasterAgents(localCfg.roles);
-  if (masterAgents.length === 0) return { name: 'master & roles', state: 'fail', detail: 'roles configured, but no harness is assigned "master"' };
-  const installedMasters = masterAgents.filter((agent) => !harnesses[agent] || harnesses[agent].state === 'pass');
-  if (installedMasters.length === 0) {
-    return { name: 'master & roles', state: 'fail', detail: `assigned master(s) (${masterAgents.join(', ')}) not installed on this machine` };
-  }
-  const summary = entries.map(([agent, parsed]) => `${agent}=${parsed.join('+')}`).join(', ');
-  if (masterAgents.length > 1) {
-    return {
-      name: 'master & roles',
-      state: 'warn',
-      detail: `${summary} (warning: multiple masters [${masterAgents.join(', ')}]; coordination assumes one Master pane)`,
-    };
-  }
-  return { name: 'master & roles', state: 'pass', detail: summary };
-  }
+function checkRolesConfig(): Check {
+  return { name: 'master & roles', state: 'pass', detail: 'dynamic per-session roles (harnesses start unassigned)' };
+}
 
 function checkHarnessCoverage(localCfg: any): Check {
   const enabled = localCfg.agents?.enabled ?? [];
@@ -821,7 +797,7 @@ const setup: Record<string, Check> = {
   '.env (AI_TOWN_ROOT)': checkDotEnv(dotEnv),
   '.personal/local.config.json': checkLocalConfig(localCfg),
   'installed harnesses': checkInstalledHarnesses(availableAgents),
-  'master & roles': checkRolesConfig(localCfg, harnesses),
+  'master & roles': checkRolesConfig(),
   'harness config coverage': checkHarnessCoverage(localCfg),
   'tool hook coverage': checkHookCoverage(localCfg),
   '.agents/skills junction': checkSkillsJunction(),
@@ -863,10 +839,8 @@ const nvidiaProxyCheck = await checkNvidiaProxy(localCfg, declined);
 // ── Output ────────────────────────────────────────────────────────────────
 
 const missingCoreClis = Object.entries(coreClis).filter(([, i]) => i.state !== 'pass').map(([n]) => n);
-const masterAgents = findMasterAgents(localCfg.roles);
-const masterAgent = masterAgents[0] ?? null;
-const rolesState = setup['master & roles']?.state;
-const rolesConfigured = rolesState === 'pass' || rolesState === 'warn';
+const masterAgent = null;
+const rolesConfigured = false;
 const requiredReady = missingCoreClis.length === 0 && availableAgents.length > 0 && herdrReady;
 
 const legacySetup = Object.fromEntries(Object.entries(setup).map(([k, v]) => [k, { ...v, status: legacyStatus(v) }]));
@@ -889,7 +863,7 @@ const statusPayload = {
   missingRequiredClis: missingCoreClis,
   masterAgent,
   rolesConfigured,
-  roles: localCfg.roles,
+  roles: {},
   personalization: localCfg.personalization,
   declined,
   runtime: {

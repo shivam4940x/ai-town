@@ -17,6 +17,8 @@ export const FILE_WRITE_TOOLS = new Set(['write', 'edit', 'apply_patch', 'multie
 export const SHELL_TOOLS = new Set(['bash', 'shell', 'run_command', 'terminal']);
 export const ALLOWED_MEMORY_ROLES = new Set(['master', 'coordinator', 'lead', 'ops']);
 export const WORKTREE_REQUIRED_ROLES = new Set(['builder', 'co-lead']);
+export const TOWN_ROLES = ['master', 'builder', 'scout', 'reviewer', 'ops', 'co-lead'] as const;
+const SESSION_ROLES_REL = ['temp', 'guard', 'session-roles.json'];
 
 function parseRoleList(role: unknown): string[] {
   const raw = Array.isArray(role) ? role : typeof role === 'string' ? [role] : [];
@@ -34,6 +36,108 @@ function parseRoleList(role: unknown): string[] {
 function hasMemoryWriteRole(role: unknown): boolean {
   return parseRoleList(role).some((r) => ALLOWED_MEMORY_ROLES.has(r));
 }
+
+export function normalizeTownRole(value: unknown): string {
+  const raw = String(value ?? '').trim().toLowerCase();
+  return (TOWN_ROLES as readonly string[]).includes(raw) ? raw : '';
+}
+
+/** Resolve the session key used to scope runtime role state. */
+export function resolveSessionId(env: NodeJS.ProcessEnv = process.env, explicit = ''): string {
+  return String(explicit ?? '').trim() || String(env.OPENCODE_SESSION_ID ?? '').trim() || String(env.HC_TERMINAL_ID ?? '').trim() || String(env.AI_TOWN_SESSION_ID ?? '').trim();
+}
+
+function sessionRolesPath(rootDir: string): string {
+  return path.join(rootDir, ...SESSION_ROLES_REL);
+}
+
+/** Read the runtime role assigned to this session; empty means roleless unbound. */
+export function readSessionRole(rootDir: string, sessionId: string): string {
+  if (!rootDir || !sessionId) return '';
+  try {
+    const parsed = JSON.parse(fs.readFileSync(sessionRolesPath(rootDir), 'utf8'));
+    return normalizeTownRole(parsed?.sessions?.[sessionId]?.role);
+  } catch {
+    return '';
+  }
+}
+
+/** Persist a role (or '' to clear) for this session only. */
+export function writeSessionRole(rootDir: string, sessionId: string, role: string, grantedBy = 'cli'): string {
+  if (!rootDir || !sessionId) throw new Error('Session role state requires a root directory and session ID.');
+  const normalized = role === '' ? '' : normalizeTownRole(role);
+  if (role !== '' && !normalized) {
+    throw new Error(`Invalid role "${role}". Valid roles: ${TOWN_ROLES.join(', ')}`);
+  }
+  const filePath = sessionRolesPath(rootDir);
+  let parsed: any = { version: 1, sessions: {} };
+  try {
+    const disk = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    if (disk && typeof disk === 'object' && disk.sessions && typeof disk.sessions === 'object') parsed = disk;
+  } catch {
+    // Start fresh state.
+  }
+  if (normalized) {
+    parsed.sessions[sessionId] = { role: normalized, grantedBy, updatedAt: new Date().toISOString() };
+  } else {
+    delete parsed.sessions[sessionId];
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmp = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, `${JSON.stringify(parsed, null, 2)}\n`, 'utf8');
+  fs.renameSync(tmp, filePath);
+  return normalized;
+}
+
+export function clearSessionRole(rootDir: string, sessionId: string): void {
+  writeSessionRole(rootDir, sessionId, '');
+}
+
+/**
+ * Resolve the effective role on every call: explicit override > session role state >
+ * explicit spawn-time env > roleless (''). Never derives a role from local config.
+ */
+export function resolveSessionRole({
+  rootDir = '',
+  env = process.env,
+  sessionId = '',
+  explicitRole = '',
+}: {
+  rootDir?: string;
+  env?: NodeJS.ProcessEnv;
+  sessionId?: string;
+  explicitRole?: string;
+} = {}): string {
+  const explicit = normalizeTownRole(explicitRole);
+  if (explicit) return explicit;
+  const stateRole = readSessionRole(rootDir, resolveSessionId(env, sessionId));
+  if (stateRole) return stateRole;
+  return normalizeTownRole(env.AI_TOWN_ROLE);
+}
+
+const ROLE_DIRECTIVES: Array<{ re: RegExp; clear?: boolean }> = [
+  { re: /(?:^|\s)\/role\s+(clear|unbound|none|roleless)\b/gi, clear: true },
+  { re: /\b(?:clear|remove|unassign|drop)\s+(?:my\s+)?(?:ai[- ]town\s+)?role\b/gi, clear: true },
+  { re: /\b(?:work|run|stay)\s+(?:unbound|roleless|without\s+(?:a\s+)?role)\b/gi, clear: true },
+  { re: /(?:^|\s)\/role\s+(master|builder|scout|reviewer|ops|co-lead)\b/gi },
+  { re: /\byou\s+are\s+(?:the\s+)?(master|builder|scout|reviewer|ops|co-lead)\b/gi },
+  { re: /\bact\s+as\s+(?:the\s+)?(master|builder|scout|reviewer|ops|co-lead)\b/gi },
+  { re: /\b(?:switch|change|assign|set)\s+(?:my\s+)?(?:role\s+)?to\s+(?:the\s+)?(master|builder|scout|reviewer|ops|co-lead)\b/gi },
+  { re: /\bgive\s+(?:you|yourself)\s+(?:the\s+)?(master|builder|scout|reviewer|ops|co-lead)\s+role\b/gi },
+];
+
+/** Extract the last role grant (normalized) or clear ('') directive in user text. */
+export function parseRoleDirective(text: string): { role: string } | null {
+  const found: Array<{ index: number; role: string }> = [];
+  for (const { re, clear } of ROLE_DIRECTIVES) {
+    for (const match of String(text ?? '').matchAll(re)) {
+      found.push({ index: match.index ?? 0, role: clear ? '' : normalizeTownRole(match[1]) });
+    }
+  }
+  if (!found.length) return null;
+  found.sort((a, b) => a.index - b.index);
+  return { role: found[found.length - 1]!.role };
+}
 export const ALLOWED_ENV_EXAMPLES = new Set(['.env.example', '.env.sample', '.env.template']);
 export const PRIVATE_KEY_NAMES = new Set(['id_rsa', 'id_ed25519', 'id_ecdsa', 'id_dsa']);
 
@@ -44,33 +148,6 @@ export function untemplated(val: any) {
   const trimmed = val.trim();
   if (!trimmed || (trimmed.startsWith('{{') && trimmed.endsWith('}}'))) return '';
   return trimmed;
-}
-
-/** Read the master role from the local config file when AI_TOWN_ROLE env is unset. */
-function resolveRoleFromConfig(rootDir: string): string {
-  if (!rootDir) return '';
-  const candidates = [
-    path.join(rootDir, '.user', 'config.json'),
-    path.join(rootDir, '.personal', 'local.config.json'),
-    path.join(rootDir, 'local.config.json'),
-  ];
-  for (const candidate of candidates) {
-    try {
-      if (!fs.existsSync(candidate)) continue;
-      const parsed = JSON.parse(fs.readFileSync(candidate, 'utf8'));
-      const roles = parsed?.roles;
-      if (!roles || typeof roles !== 'object') continue;
-      for (const roleVal of Object.values(roles)) {
-        const parsedRoles = parseRoleList(roleVal);
-        if (parsedRoles.some((r) => ALLOWED_MEMORY_ROLES.has(r))) {
-          return parsedRoles.join(',');
-        }
-      }
-    } catch {
-      // Ignore missing or malformed config files.
-    }
-  }
-  return '';
 }
 
 function normalizeForCompare(targetPath: any) {
@@ -565,14 +642,16 @@ export function checkToolExecuteBefore({
   homeDir = os.homedir(),
   rootDir = env.AI_TOWN_ROOT || '',
   userPrefsDir = env.AI_TOWN_USER_DIR || path.join(homeDir, '.ai-town'),
-  role = env.AI_TOWN_ROLE || resolveRoleFromConfig(rootDir) || '',
+  role = '',
   cwd = '',
   pane = env.HC_TERMINAL_ID || '',
   currentTask: optCurrentTask = null,
   onWarn,
 }: ToolExecuteBeforeInput = {}) {
   const toolName = String(tool || '').trim().toLowerCase();
-  const normalizedRole = String(role || '').trim().toLowerCase();
+  const normalizedRole = resolveSessionRole({ rootDir, env, explicitRole: role });
+  // Roleless sessions are unbound: no town guardrails are enforced.
+  if (!normalizedRole) return { allowed: true };
   const paneId = String(pane || '').trim();
   const currentTask = optCurrentTask ?? resolveCurrentTask(rootDir, paneId);
   if (!isTownSessionContext({ cwd, rootDir, pane: paneId, env, currentTask })) {
@@ -930,6 +1009,9 @@ function recordTaskBriefsFromText(text: any, state: any) {
 
 /** Redact a v2 tool result and track modified files + temp/tasks briefs for compaction. */
 export function applyToolExecuteAfter(event: any = {}, state: any = { modifiedFiles: new Set(), taskBriefs: new Set() }) {
+  if (!resolveSessionRole({ rootDir: String(state?.rootDir || process.env.AI_TOWN_ROOT || '').trim() })) {
+    return event;
+  }
   const toolName = String(event.tool || '')
     .trim()
     .toLowerCase();
@@ -982,21 +1064,6 @@ export function readRecentTownLearnings(rootDir: string, limit = 3): string[] {
 /** Read live Herdr panes and configured harness roles for turn-0 peer awareness. */
 export function readHerdrTeamLines(rootDir: string): string[] {
   const out: string[] = [];
-  if (rootDir) {
-    const cfgPath = path.join(rootDir, '.personal', 'local.config.json');
-    if (fs.existsSync(cfgPath)) {
-      try {
-        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-        const roles = cfg?.roles && typeof cfg.roles === 'object' ? cfg.roles : {};
-        const rolePairs = Object.entries(roles).map(
-          ([k, v]) => `${k}=${Array.isArray(v) ? v.join('+') : String(v)}`,
-        );
-        if (rolePairs.length) out.push(`Configured team roles: ${rolePairs.join(', ')}`);
-      } catch {
-        // Ignore malformed local.config.json.
-      }
-    }
-  }
   if (process.env.AI_TOWN_SKIP_HC_PROBE !== '1') {
     try {
       const res = spawnSync('hc', ['ls', '--json'], { timeout: 1000, encoding: 'utf8', windowsHide: true });
@@ -1032,20 +1099,15 @@ function skillsForRole(roleLabel: string): string[] {
   return [...out];
 }
 
-/** Build concise turn-0 boot checklist lines injected at session start across harnesses. */
+/** Build concise boot checklist lines injected when a session has an assigned role. */
 export function readTownBootLines(rootDir: string, role = ''): string[] {
-  const roleLabel = String(role || 'unassigned').trim() || 'unassigned';
-  const roles = roleLabel.split(/[\s,+]+/).filter((r) => r && r !== 'unassigned');
-  const lines =
-    roles.length > 0
-      ? [
-          `[ai-town boot] Role: ${roleLabel} | Style: caveman ultra`,
-          `Boot: follow town/BOOT.md. Role card: ${roles.map((r) => `town/roles/${r}.md`).join(', ')}, then town/MISTAKES.md. Rules: town/RULES.md.`,
-        ]
-      : [
-          `[ai-town boot] Role: unassigned | Ask how to act (master|builder|scout|reviewer|ops|co-lead) or skip for normal unbound mode.`,
-          `Boot: if skipped, work normally without town bounds. If role chosen or dispatched, read town/BOOT.md, town/roles/<role>.md, town/MISTAKES.md. Always pass a role when using another harness.`,
-        ];
+  const roleLabel = String(role || '').trim();
+  const roles = roleLabel.split(/[\s,+]+/).filter((r) => r && TOWN_ROLES.includes(r as any));
+  if (roles.length === 0) return [];
+  const lines = [
+    `[ai-town boot] Role: ${roles.join(',')} | Style: caveman ultra`,
+    `Boot: follow town/BOOT.md. Role card: ${roles.map((r) => `town/roles/${r}.md`).join(', ')}, then town/MISTAKES.md. Rules: town/RULES.md.`,
+  ];
   const catalog = readSkillCatalog(rootDir).map((entry) => entry.name);
   const allowed = new Set(skillsForRole(roleLabel));
   const known = new Set(Object.values(ROLE_SKILLS).flat());
@@ -1086,6 +1148,7 @@ export function applyCompactionContext(
   state: any = { modifiedFiles: new Set(), taskBriefs: new Set() },
 ) {
   const rootDir = String(state?.rootDir || process.env.AI_TOWN_ROOT || '').trim();
+  if (!resolveSessionRole({ rootDir })) return event;
   const townLines = readTownCompactionLines(rootDir);
   const hasFiles = Boolean(state?.modifiedFiles?.size);
   const hasBriefs = Boolean(state?.taskBriefs?.size);

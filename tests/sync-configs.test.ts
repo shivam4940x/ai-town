@@ -24,9 +24,6 @@ function varsFor(root: string, home: string): Record<string, string> {
     AI_TOWN_ROOT: root,
     HOME: home,
     PROJECTS_ROOT: path.join(root, 'projects'),
-    CLINE_ROLE: 'builder',
-    AGY_ROLE: 'builder',
-    PI_ROLE: 'builder',
   };
 }
 
@@ -78,20 +75,20 @@ describe('WP-3.4: Herdr templates include role cards', () => {
 });
 
 describe('WP-3.6: capability registry', () => {
-  it('generates agents.json from roles and static capabilities', () => {
+  it('generates agents.json with dynamic per-session roles and static capabilities', () => {
     const root = mkRoot();
     write(root, 'town/agents.base.json', JSON.stringify({
       pi: { tier: 'fast', strengths: ['recon'], tools: ['read'], hooks: 'diff-gate' },
       claude: { tier: 'high', strengths: ['plan'], tools: ['edit'], hooks: 'native' },
     }, null, 2));
 
-    const parsed = JSON.parse(buildAgentsRegistry(root, { roles: { pi: 'scout', claude: ['master', 'reviewer'] } }));
+    const parsed = JSON.parse(buildAgentsRegistry(root, {}));
     assert.ok(!Number.isNaN(Date.parse(parsed.generated)));
-    assert.deepEqual(parsed.agents.pi.roles, ['scout']);
+    assert.deepEqual(parsed.agents.pi.roles, []);
     assert.equal(parsed.agents.pi.tier, 'fast');
     assert.deepEqual(parsed.agents.pi.strengths, ['recon']);
     assert.equal(parsed.agents.pi.hooks, 'diff-gate');
-    assert.deepEqual(parsed.agents.claude.roles, ['master', 'reviewer']);
+    assert.deepEqual(parsed.agents.claude.roles, []);
     assert.equal(parsed.agents.claude.hooks, 'native');
     assert.deepEqual(parsed.agents.pi.pass_rate, { build: null, recon: null, review: null });
   });
@@ -106,7 +103,7 @@ describe('WP-3.6: capability registry', () => {
       agents: { pi: { pass_rate: { build: 0.82 } } },
     }, null, 2));
 
-    const parsed = JSON.parse(buildAgentsRegistry(root, { roles: { pi: 'scout' } }));
+    const parsed = JSON.parse(buildAgentsRegistry(root, {}));
     assert.equal(parsed.generated, '2026-01-01T00:00:00.000Z');
     assert.equal(parsed.agents.pi.pass_rate.build, 0.82);
     assert.equal(parsed.agents.pi.pass_rate.recon, null);
@@ -118,8 +115,8 @@ describe('WP-3.6: capability registry', () => {
       pi: { tier: 'fast', strengths: ['recon'], tools: ['read'], hooks: 'diff-gate' },
     }, null, 2));
 
-    const first = buildAgentsRegistry(root, { roles: { pi: 'scout' } });
+    const first = buildAgentsRegistry(root, {});
     write(root, 'town/agents.json', first);
-    assert.equal(buildAgentsRegistry(root, { roles: { pi: 'scout' } }), first);
+    assert.equal(buildAgentsRegistry(root, {}), first);
   });
 });
